@@ -10,7 +10,6 @@ import {
   Route,
   Routes,
   useLocation,
-  useNavigate,
 } from "react-router-dom";
 import { AuthModal } from "./components/auth/AuthModal";
 import {
@@ -33,7 +32,6 @@ import { VotePage } from "./pages/VotePage";
 import type {
   AuthTokenResponse,
   Locale,
-  MediaStatusResponse,
 } from "./types/api";
 
 const PublicScoreboardPage = React.lazy(() =>
@@ -42,20 +40,7 @@ const PublicScoreboardPage = React.lazy(() =>
   }))
 );
 
-const OfficerPortalPage = React.lazy(() =>
-  import("./pages/OfficerPortalPage").then((m) => ({
-    default: m.OfficerPortalPage,
-  }))
-);
-
-const AdminFraudQueuePage = React.lazy(() =>
-  import("./pages/AdminFraudQueuePage").then((m) => ({
-    default: m.AdminFraudQueuePage,
-  }))
-);
-
 export default function App() {
-  const navigate = useNavigate();
   const location = useLocation();
 
   const { user, setSession, logout } = useAuth();
@@ -81,7 +66,6 @@ export default function App() {
   const [pendingVerifyCount, setPendingVerifyCount] = useState(1);
 
   const [authOpen, setAuthOpen] = useState(false);
-  const [authTab, setAuthTab] = useState<"CITIZEN" | "OFFICER" | "ADMIN">("CITIZEN");
   const [authReason, setAuthReason] = useState<string | null>(null);
   const pendingActionRef = useRef<(() => void) | null>(null);
 
@@ -90,9 +74,6 @@ export default function App() {
   const [captureTargetId, setCaptureTargetId] = useState<string | undefined>(
     undefined
   );
-  const officerProofCallbackRef = useRef<
-    ((trackingId: string, previewUrl: string) => void) | null
-  >(null);
 
   const [toastError, setToastError] = useState<{
     message: string;
@@ -125,11 +106,10 @@ export default function App() {
   const openAuthModal = useCallback(
     (
       reason?: string,
-      tab: "CITIZEN" | "OFFICER" | "ADMIN" = "CITIZEN",
+      _tab: "CITIZEN" | "OFFICER" | "ADMIN" = "CITIZEN",
       onAfterAuth?: () => void
     ) => {
       setAuthReason(reason ?? null);
-      setAuthTab(tab);
       pendingActionRef.current = onAfterAuth ?? null;
       setAuthOpen(true);
     },
@@ -140,21 +120,7 @@ export default function App() {
     payload: AuthTokenResponse,
     phoneMasked?: string
   ) => {
-    const signedUser = setSession(payload, phoneMasked);
-    if (signedUser.role === "ADMIN") {
-      pendingActionRef.current = null;
-      navigate("/admin");
-      return;
-    }
-    if (
-      signedUser.role === "DEPT_HEAD" ||
-      signedUser.role === "OFFICE_HEAD" ||
-      signedUser.role === "FIELD_JE"
-    ) {
-      pendingActionRef.current = null;
-      navigate("/officer");
-      return;
-    }
+    setSession(payload, phoneMasked);
     const nextAction = pendingActionRef.current;
     pendingActionRef.current = null;
     if (nextAction) nextAction();
@@ -196,24 +162,6 @@ export default function App() {
     },
     [user, openAuthModal]
   );
-
-  const openOfficerProofFlow = useCallback(
-    (onReady: (trackingId: string, previewUrl: string) => void) => {
-      officerProofCallbackRef.current = onReady;
-      setCaptureMode("OFFICER_PROOF");
-      setCaptureTargetId(undefined);
-      setCaptureOpen(true);
-    },
-    []
-  );
-
-  const handleMediaReadyForOfficer = (
-    media: MediaStatusResponse,
-    previewUrl: string
-  ) => {
-    officerProofCallbackRef.current?.(media.trackingId, previewUrl);
-    officerProofCallbackRef.current = null;
-  };
 
   // Show bottom 5-tab navigation on Stitch mobile_tab routes
   const showBottomDock =
@@ -263,11 +211,8 @@ export default function App() {
                 locale={locale}
                 onLocaleChange={setLocale}
                 user={user}
-                userLat={latitude}
-                userLng={longitude}
                 onOpenAuth={(reason, tab) => openAuthModal(reason, tab)}
                 onOpenAddEvidence={openAddEvidenceFlow}
-                onOpenOfficerProofCapture={openOfficerProofFlow}
                 onDataChanged={() => setRefreshSignal((s) => s + 1)}
                 onApiError={showApiError}
               />
@@ -326,51 +271,6 @@ export default function App() {
               />
             }
           />
-          <Route
-            path="/officer"
-            element={
-              <OfficerPortalPage
-                user={user}
-                userLat={latitude}
-                userLng={longitude}
-                gpsAccuracy={accuracy}
-                onSimulateOfficerGps={setSimulatedLocation}
-                onOpenOfficerLogin={() =>
-                  openAuthModal(
-                    "Sign in with Department Head, Office Head, or Field JE credentials.",
-                    "OFFICER"
-                  )
-                }
-                onLogout={() => {
-                  logout();
-                  navigate("/");
-                }}
-                onOpenLiveCameraProof={openOfficerProofFlow}
-                onApiError={showApiError}
-                onDataChanged={() => setRefreshSignal((s) => s + 1)}
-              />
-            }
-          />
-          <Route
-            path="/admin"
-            element={
-              <AdminFraudQueuePage
-                user={user}
-                onOpenAdminLogin={() =>
-                  openAuthModal(
-                    "Sign in with Central Admin email and password.",
-                    "ADMIN"
-                  )
-                }
-                onLogout={() => {
-                  logout();
-                  navigate("/");
-                }}
-                onApiError={showApiError}
-                onDataChanged={() => setRefreshSignal((s) => s + 1)}
-              />
-            }
-          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
@@ -389,7 +289,6 @@ export default function App() {
         open={authOpen}
         locale={locale}
         currentUser={user}
-        initialTab={authTab}
         reasonBanner={authReason}
         onLocaleChange={setLocale}
         onClose={() => setAuthOpen(false)}
@@ -411,7 +310,6 @@ export default function App() {
         onClose={() => setCaptureOpen(false)}
         onIssueCreated={() => setRefreshSignal((s) => s + 1)}
         onEvidenceAdded={() => setRefreshSignal((s) => s + 1)}
-        onMediaReadyForOfficer={handleMediaReadyForOfficer}
       />
 
       {toastError && (

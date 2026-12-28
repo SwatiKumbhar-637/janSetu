@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { extractApiError } from "../../config/apiClient";
 import {
-  loginOfficer,
   sendCitizenOtp,
   verifyCitizenOtp,
 } from "../../services/authApi";
@@ -11,7 +10,6 @@ interface AuthModalProps {
   open: boolean;
   locale: Locale;
   currentUser: AuthUser | null;
-  initialTab?: "CITIZEN" | "OFFICER" | "ADMIN";
   reasonBanner?: string | null;
   onLocaleChange: (loc: Locale) => void;
   onClose: () => void;
@@ -26,34 +24,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   open,
   locale,
   currentUser,
-  initialTab = "CITIZEN",
   reasonBanner,
   onLocaleChange,
   onClose,
   onLogout,
   onAuthenticated,
 }) => {
-  const [tab, setTab] = useState<"CITIZEN" | "OFFICER" | "ADMIN">(initialTab);
   const [phoneDigits, setPhoneDigits] = useState("");
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
   const [resendTimer, setResendTimer] = useState(0);
-
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [districtCode, setDistrictCode] = useState("SAN");
-  const [departmentCode, setDepartmentCode] = useState("RD");
-  const [officerRole, setOfficerRole] = useState<"DEPT_HEAD" | "FIELD_JE">("DEPT_HEAD");
-  const [showPassword, setShowPassword] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [demoHint, setDemoHint] = useState<string | null>(null);
 
   useEffect(() => {
-    setTab(initialTab);
     setErrorMsg(null);
-  }, [initialTab, open]);
+  }, [open]);
 
   useEffect(() => {
     if (resendTimer <= 0) return;
@@ -111,29 +99,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setOtpDigits(next);
     if (digit && idx < 5) {
       document.getElementById(`otp-box-${idx + 1}`)?.focus();
-    }
-  };
-
-  const handleOfficerSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setLoading(true);
-    try {
-      const isAdminTab = tab === "ADMIN";
-      const res = await loginOfficer(
-        email,
-        password,
-        undefined,
-        isAdminTab ? "ALL" : districtCode,
-        isAdminTab ? "RD" : departmentCode,
-        isAdminTab ? "ADMIN" : officerRole
-      );
-      onAuthenticated(res);
-      onClose();
-    } catch (err) {
-      setErrorMsg(extractApiError(err).message);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -210,57 +175,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           )}
 
-          {/* Segmented Mode Switcher */}
-          <div className="grid grid-cols-3 p-1 rounded-xl bg-surface-container-low">
-            <button
-              type="button"
-              onClick={() => {
-                setTab("CITIZEN");
-                setErrorMsg(null);
-              }}
-              className={`min-h-[42px] rounded-lg text-xs font-bold transition-all ${tab === "CITIZEN"
-                ? "bg-surface-container-lowest text-primary shadow-sm"
-                : "text-on-surface-variant"
-                }`}
-            >
-              Citizen OTP
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTab("OFFICER");
-                setErrorMsg(null);
-              }}
-              className={`min-h-[42px] rounded-lg text-xs font-bold transition-all ${tab === "OFFICER"
-                ? "bg-surface-container-lowest text-primary shadow-sm"
-                : "text-on-surface-variant"
-                }`}
-            >
-              Department
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTab("ADMIN");
-                setErrorMsg(null);
-              }}
-              className={`min-h-[42px] rounded-lg text-xs font-bold transition-all ${tab === "ADMIN"
-                ? "bg-surface-container-lowest text-primary shadow-sm"
-                : "text-on-surface-variant"
-                }`}
-            >
-              Admin
-            </button>
-          </div>
-
           {errorMsg && (
             <div className="px-3.5 py-2.5 rounded-xl bg-error-container text-on-error-container text-xs font-semibold">
               {errorMsg}
             </div>
           )}
 
-          {tab === "CITIZEN" ? (
-            <div className="space-y-4">
+          <div className="space-y-4">
               {!sessionToken ? (
                 <form onSubmit={handleSendOtp} className="space-y-3">
                   <div>
@@ -356,112 +277,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </form>
               )}
             </div>
-          ) : (
-            <form onSubmit={handleOfficerSubmit} className="space-y-3.5">
-              {tab === "OFFICER" && (
-                <>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-xs font-semibold text-on-surface mb-1">
-                        District Office
-                      </label>
-                      <select
-                        value={districtCode}
-                        onChange={(e) => setDistrictCode(e.target.value)}
-                        className="w-full min-h-[44px] px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs font-semibold focus:ring-2 focus:ring-secondary focus:outline-none"
-                      >
-                        <option value="SAN">Sangli District</option>
-                        <option value="KOL">Kolhapur District</option>
-                        <option value="MUM">Mumbai District</option>
-                        <option value="PUN">Pune District</option>
-                        <option value="SAT">Satara District</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-on-surface mb-1">
-                        Role
-                      </label>
-                      <select
-                        value={officerRole}
-                        onChange={(e) =>
-                          setOfficerRole(e.target.value as "DEPT_HEAD" | "FIELD_JE")
-                        }
-                        className="w-full min-h-[44px] px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs font-semibold focus:ring-2 focus:ring-secondary focus:outline-none"
-                      >
-                        <option value="DEPT_HEAD">Department Head</option>
-                        <option value="FIELD_JE">Lead Officer (JE)</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-on-surface mb-1">
-                      Department
-                    </label>
-                    <select
-                      value={departmentCode}
-                      onChange={(e) => setDepartmentCode(e.target.value)}
-                      className="w-full min-h-[44px] px-3 rounded-xl border border-outline-variant bg-surface-container-lowest text-xs font-semibold focus:ring-2 focus:ring-secondary focus:outline-none"
-                    >
-                      <option value="RD">Roads &amp; Bridges (RD)</option>
-                      <option value="WS">Water Supply (WS)</option>
-                      <option value="DS">Drainage (DS)</option>
-                      <option value="EL">Streetlight &amp; Power (EL)</option>
-                      <option value="SW">Solid Waste (SW)</option>
-                      <option value="EN">Encroachment (EN)</option>
-                    </select>
-                  </div>
-                </>
-              )}
-
-              <div>
-                <label className="block text-xs font-semibold text-on-surface mb-1">
-                  {tab === "ADMIN" ? "Admin Email" : "Official Email"}
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={tab === "ADMIN" ? "admin@jansetu.gov.in" : "officer@department.gov.in"}
-                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-outline-variant text-sm focus:ring-2 focus:ring-secondary focus:outline-none"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-on-surface mb-1">
-                  Password
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 pr-10 rounded-xl border border-outline-variant text-sm focus:ring-2 focus:ring-secondary focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label="Toggle password visibility"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant"
-                  >
-                    <span className="material-symbols-outlined text-[18px]">
-                      {showPassword ? "visibility_off" : "visibility"}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full min-h-[48px] rounded-xl bg-primary hover:bg-primary-container text-on-primary font-semibold text-sm"
-              >
-                {loading ? "Signing In..." : "Sign In"}
-              </button>
-            </form>
-          )}
         </div>
       </div>
     </div>

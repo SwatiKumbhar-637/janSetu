@@ -1,5 +1,5 @@
 import React from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import type { AuthUser, Locale } from "../../types/api";
 import { useTranslator } from "../../i18n/translations";
 
@@ -19,28 +19,12 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
   onOpenProfileMenu,
 }) => {
   const t = useTranslator(locale);
-  const navigate = useNavigate();
   const location = useLocation();
 
-  const isProfileActive =
-    location.pathname.startsWith("/officer") ||
-    location.pathname.startsWith("/admin") ||
-    location.pathname.startsWith("/vote");
+  const isProfileActive = location.pathname.startsWith("/vote");
 
   const handleProfileClick = (e: React.MouseEvent) => {
     e.preventDefault();
-    if (user?.role === "ADMIN") {
-      navigate("/admin");
-      return;
-    }
-    if (
-      user?.role === "DEPT_HEAD" ||
-      user?.role === "OFFICE_HEAD" ||
-      user?.role === "FIELD_JE"
-    ) {
-      navigate("/officer");
-      return;
-    }
     onOpenProfileMenu();
   };
 

@@ -3,10 +3,8 @@ import L from "leaflet";
 import { MapContainer, TileLayer, useMap } from "react-leaflet";
 import { useNavigate, useParams } from "react-router-dom";
 import { extractApiError } from "../config/apiClient";
-import { CIVIC_CATEGORIES, RED_FLAG_REASONS } from "../constants/categories";
-import { haversineMeters } from "../hooks/useGeolocation";
+import { CIVIC_CATEGORIES } from "../constants/categories";
 import { fetchIssueDetails, supportCivicIssue } from "../services/issueApi";
-import { raiseRedFlag } from "../services/workforceApi";
 import type { AuthUser, IssueDetail, Locale } from "../types/api";
 import { StitchHeader } from "../components/common/BrandHeader";
 import { SeverityBadge, StatusBadge } from "../components/common/StatusBadge";
@@ -15,13 +13,8 @@ interface IssueDetailPageProps {
   locale: Locale;
   onLocaleChange: (loc: Locale) => void;
   user: AuthUser | null;
-  userLat: number;
-  userLng: number;
   onOpenAuth: (reason?: string, tab?: "CITIZEN" | "OFFICER") => void;
   onOpenAddEvidence: (semanticId: string) => void;
-  onOpenOfficerProofCapture: (
-    onReady: (mediaTrackingId: string, previewUrl: string) => void
-  ) => void;
   onDataChanged: () => void;
   onApiError: (msg: string, code?: string, corrId?: string) => void;
 }
@@ -47,11 +40,8 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
   locale,
   onLocaleChange,
   user,
-  userLat,
-  userLng,
   onOpenAuth,
   onOpenAddEvidence,
-  onOpenOfficerProofCapture,
   onDataChanged,
   onApiError,
 }) => {
@@ -64,14 +54,6 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
   const [loading, setLoading] = useState(true);
   const [supporting, setSupporting] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
-
-  // Stitch officer_red_flag_workflow.png State A Modal
-  const [showRedFlagModal, setShowRedFlagModal] = useState(false);
-  const [flagReason, setFlagReason] = useState<string>(RED_FLAG_REASONS[0].code);
-  const [flagNote, setFlagNote] = useState("");
-  const [flagMediaId, setFlagMediaId] = useState<string | null>(null);
-  const [flagPreviewUrl, setFlagPreviewUrl] = useState<string | null>(null);
-  const [flagSubmitting, setFlagSubmitting] = useState(false);
 
   const loadIssue = useCallback(async () => {
     setLoading(true);
@@ -89,13 +71,6 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
   useEffect(() => {
     loadIssue();
   }, [loadIssue]);
-
-  const isAssignedDeptOfficer =
-    Boolean(user) &&
-    user?.role !== "CITIZEN" &&
-    (user?.role === "ADMIN" ||
-      user?.role === "OFFICE_HEAD" ||
-      user?.departmentCode === issue?.departmentCode);
 
   const handleSupport = async () => {
     if (!issue) return;
@@ -131,53 +106,6 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
     setCopiedShare(true);
     setTimeout(() => setCopiedShare(false), 1800);
   };
-
-  const handleFlagButtonClick = () => {
-    if (!user || user.role === "CITIZEN") {
-      onOpenAuth(
-        "Officer credentials required: only verified assigned-department officers can raise a Red Flag (FR-4.4.1).",
-        "OFFICER"
-      );
-      return;
-    }
-    if (!isAssignedDeptOfficer) {
-      onApiError(
-        "Cross-department red flagging is blocked for this issue.",
-        "CROSS_DEPARTMENT_FORBIDDEN"
-      );
-      return;
-    }
-    setShowRedFlagModal(true);
-  };
-
-  const handleSubmitRedFlag = async () => {
-    if (!issue || !flagMediaId) return;
-    setFlagSubmitting(true);
-    try {
-      await raiseRedFlag({
-        semanticIssueId: issue.semanticIssueId,
-        reasonCode: flagReason,
-        explanation:
-          flagNote.trim() ||
-          "Inspected physical site; no municipal asset defect exists.",
-        onSiteProofMediaTrackingId: flagMediaId,
-        officerLatitude: userLat,
-        officerLongitude: userLng,
-      });
-      await loadIssue();
-      setShowRedFlagModal(false);
-      onDataChanged();
-    } catch (err) {
-      const parsed = extractApiError(err);
-      onApiError(parsed.message, parsed.code, parsed.correlationId);
-    } finally {
-      setFlagSubmitting(false);
-    }
-  };
-
-  const officerDistance = issue
-    ? Math.round(haversineMeters(userLat, userLng, issue.latitude, issue.longitude))
-    : 0;
 
   const lifecycleSteps = issue
     ? [
@@ -265,22 +193,11 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
                 </span>
               </button>
 
-              {issue.status === "RED_FLAGGED" ? (
+              {issue.status === "RED_FLAGGED" && (
                 <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-fraud-crimson text-white shadow-sm text-xs font-bold animate-pulse">
                   <span>🚩</span>
                   <span>Flagged</span>
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleFlagButtonClick}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-low border border-error/20 hover:bg-error-container/50 text-xs font-semibold text-on-surface-variant"
-                >
-                  <span className="material-symbols-outlined text-[15px] text-error/75">
-                    flag
-                  </span>
-                  <span className="text-[11px]">Flag</span>
-                </button>
               )}
             </div>
           )
@@ -531,16 +448,6 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
                   </span>
                   <span>{copiedShare ? "Copied" : "Share"}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={handleFlagButtonClick}
-                  className="min-h-[44px] px-2 rounded-lg bg-surface-container-low text-error text-xs font-semibold flex items-center justify-center gap-1 hover:bg-error-container/50"
-                >
-                  <span className="material-symbols-outlined text-[16px] text-error">
-                    flag
-                  </span>
-                  <span>Flag</span>
-                </button>
               </div>
             </div>
 
@@ -670,124 +577,6 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
           </>
         )}
       </main>
-
-      {/* Stitch officer_red_flag_workflow.png State A Modal */}
-      {showRedFlagModal && issue && (
-        <div className="fixed inset-0 z-[70] bg-primary/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
-          <div className="w-full max-w-[400px] bg-surface-container-lowest rounded-t-3xl sm:rounded-3xl p-5 border-2 border-rose-200 shadow-2xl space-y-3.5">
-            <div className="w-12 h-1 bg-outline-variant rounded-full mx-auto" />
-            <div className="flex items-start justify-between">
-              <div>
-                <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-rose-100 text-rose-800 mb-1">
-                  Officer Red Flag Action
-                </span>
-                <h4 className="font-heading text-base font-bold text-primary-container">
-                  Flag as Not Real?
-                </h4>
-              </div>
-              <span className="text-xs font-mono font-bold text-fraud-crimson bg-rose-50 px-2 py-1 rounded-lg border border-rose-100">
-                {officerDistance}m / 50m GPS
-              </span>
-            </div>
-
-            <div className="p-2.5 rounded-xl bg-surface-container-low text-xs text-on-surface-variant flex items-center gap-2">
-              <span className="material-symbols-outlined text-[18px] text-amber-600 shrink-0">
-                warning
-              </span>
-              <span>
-                <strong>Department officers only:</strong> Must be physically
-                within 50m of spot to verify.
-              </span>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-on-surface mb-1">
-                Reason for Red Flag
-              </label>
-              <select
-                value={flagReason}
-                onChange={(e) => setFlagReason(e.target.value)}
-                className="w-full min-h-[44px] bg-surface border border-outline-variant rounded-xl px-3 text-xs font-medium text-primary-container"
-              >
-                {RED_FLAG_REASONS.map((r) => (
-                  <option key={r.code} value={r.code}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between text-xs font-semibold text-on-surface mb-1">
-                <span>Mandatory Live Site Proof</span>
-                <span className="text-[10px] text-error font-bold uppercase">
-                  Required
-                </span>
-              </div>
-              {flagPreviewUrl ? (
-                <img
-                  src={flagPreviewUrl}
-                  alt="Officer site proof"
-                  className="w-full h-28 object-cover rounded-xl border border-secondary"
-                />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenOfficerProofCapture((trackingId, previewUrl) => {
-                      setFlagMediaId(trackingId);
-                      setFlagPreviewUrl(previewUrl);
-                    })
-                  }
-                  className="w-full border-2 border-dashed border-rose-300 bg-rose-50/40 rounded-xl p-3 flex flex-col items-center justify-center text-center hover:bg-rose-50"
-                >
-                  <span className="text-xl mb-1">📷</span>
-                  <span className="font-bold text-fraud-crimson text-xs">
-                    Take Live Site Photo
-                  </span>
-                  <span className="text-[10px] text-on-surface-variant mt-0.5">
-                    Geo-tagged with live timestamp (Gallery disabled)
-                  </span>
-                </button>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-on-surface mb-1">
-                Officer Note / Remarks
-              </label>
-              <input
-                type="text"
-                value={flagNote}
-                onChange={(e) => setFlagNote(e.target.value)}
-                placeholder="e.g. Visited MG Rd at 11:20 AM, asphalt intact"
-                className="w-full min-h-[44px] bg-surface border border-outline-variant rounded-xl px-3 text-xs"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setShowRedFlagModal(false)}
-                className="min-h-[44px] rounded-xl border border-outline-variant text-on-surface text-xs font-semibold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={!flagMediaId || flagSubmitting}
-                onClick={handleSubmitRedFlag}
-                className="min-h-[44px] rounded-xl bg-fraud-crimson hover:bg-fraud-crimson-dark disabled:opacity-40 text-white font-bold text-xs flex items-center justify-center gap-1.5"
-              >
-                <span>🚩</span>
-                <span>
-                  {flagSubmitting ? "Submitting..." : "Raise Red Flag"}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

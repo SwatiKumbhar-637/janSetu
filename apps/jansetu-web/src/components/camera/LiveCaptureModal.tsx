@@ -16,7 +16,6 @@ import {
   previewIssueRouting,
   resolveJurisdiction,
   supportCivicIssue,
-  verifyCivicPhoto,
 } from "../../services/issueApi";
 import type {
   DepartmentCode,
@@ -30,7 +29,7 @@ import type {
 import { useTranslator } from "../../i18n/translations";
 import { JanSetuLogoMark } from "../common/BrandHeader";
 
-export type CaptureModalMode = "NEW_ISSUE" | "ADD_EVIDENCE" | "OFFICER_PROOF";
+export type CaptureModalMode = "NEW_ISSUE" | "ADD_EVIDENCE";
 
 interface LiveCaptureModalProps {
   open: boolean;
@@ -43,10 +42,6 @@ interface LiveCaptureModalProps {
   onClose: () => void;
   onIssueCreated?: (issue: IssueDetail) => void;
   onEvidenceAdded?: (semanticId: string) => void;
-  onMediaReadyForOfficer?: (
-    media: MediaStatusResponse,
-    previewUrl: string
-  ) => void;
 }
 
 const DraggablePinListener: React.FC<{
@@ -95,7 +90,6 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
   onClose,
   onIssueCreated,
   onEvidenceAdded,
-  onMediaReadyForOfficer,
 }) => {
   const t = useTranslator(locale);
   const {
@@ -164,9 +158,6 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
     }
     hasManualPinRef.current = false;
     setStep(mode === "NEW_ISSUE" ? 1 : 2);
-    if (mode === "OFFICER_PROOF") {
-      setCaptureKind("IMAGE");
-    }
     setPinLat(initialLat);
     setPinLng(initialLng);
     setCapturedItems([]);
@@ -281,15 +272,6 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
       setUploadedMedia(readyMedia);
       setUploadStage("PROCESSING");
 
-      if (mode === "OFFICER_PROOF") {
-        await verifyCivicPhoto(readyMedia.trackingId);
-        setUploadStage("IDLE");
-        setAnalyzingAi(false);
-        onMediaReadyForOfficer?.(readyMedia, primary.previewUrl);
-        onClose();
-        return;
-      }
-
       if (mode === "ADD_EVIDENCE" && targetSemanticId) {
         setSubmitting(true);
         await addIssueEvidence(
@@ -338,11 +320,7 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
     if (capturedItems.length >= 3) return;
     const item = cameraActive
       ? await capturePhotoFrame()
-      : await captureDemoSnapshot(
-          mode === "OFFICER_PROOF"
-            ? "OFFICER AFTER PROOF"
-            : "CITIZEN STREET DEFECT"
-        );
+      : await captureDemoSnapshot("CITIZEN STREET DEFECT");
     if (item) {
       setCapturedItems((prev) =>
         [...prev.filter((i) => i.mediaType === "IMAGE"), item].slice(0, 3)
@@ -546,9 +524,7 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
             </button>
             <JanSetuLogoMark className="h-8 w-auto shrink-0 rounded" />
             <h1 className="font-heading text-[18px] font-bold text-primary">
-              {mode === "OFFICER_PROOF"
-                ? "Live Proof"
-                : mode === "ADD_EVIDENCE"
+              {mode === "ADD_EVIDENCE"
                 ? `Evidence • ${targetSemanticId}`
                 : "Report Issue"}
             </h1>
@@ -888,8 +864,7 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
               )}
 
               <div className="p-4 bg-primary space-y-3">
-                {mode !== "OFFICER_PROOF" && (
-                  <div className="flex justify-center">
+                <div className="flex justify-center">
                     <div className="inline-flex bg-primary-container p-1 rounded-full">
                       <button
                         type="button"
@@ -921,7 +896,6 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
                       </button>
                     </div>
                   </div>
-                )}
 
                 {capturedItems.length > 0 && (
                   <div className="flex items-center gap-2 overflow-x-auto">
@@ -1012,7 +986,7 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
                       onClick={handleProceedUploadAndPreview}
                       className="min-h-[44px] px-4 rounded-xl bg-secondary hover:bg-on-secondary-fixed-variant disabled:opacity-40 text-on-secondary text-xs font-bold"
                     >
-                      {mode === "OFFICER_PROOF" ? "Use Proof →" : "Attach →"}
+                      Attach →
                     </button>
                   )}
                 </div>
