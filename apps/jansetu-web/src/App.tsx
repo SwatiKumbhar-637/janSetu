@@ -40,6 +40,12 @@ const PublicScoreboardPage = React.lazy(() =>
   }))
 );
 
+const PortalRoutes = React.lazy(() =>
+  import("./v2/PortalRoutes").then((m) => ({
+    default: m.PortalRoutes,
+  }))
+);
+
 export default function App() {
   const location = useLocation();
 
@@ -174,10 +180,14 @@ export default function App() {
   );
 
   // Show bottom 5-tab navigation on Stitch mobile_tab routes
+  const isV2Portal = /^\/(portals|dept|office|admin|je)(\/|$)/.test(
+    location.pathname
+  );
   const showBottomDock =
-    location.pathname === "/" ||
-    location.pathname === "/activity" ||
-    location.pathname === "/notifications";
+    !isV2Portal &&
+    (location.pathname === "/" ||
+      location.pathname === "/activity" ||
+      location.pathname === "/notifications");
 
   return (
     <div className="min-h-screen bg-surface text-on-surface">
@@ -192,7 +202,10 @@ export default function App() {
           </div>
         }
       >
-        <Routes>
+        {isV2Portal ? (
+          <PortalRoutes />
+        ) : (
+          <Routes>
           <Route
             path="/"
             element={
@@ -283,6 +296,7 @@ export default function App() {
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        )}
       </Suspense>
 
       {showBottomDock && (

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { extractApiError } from "../../config/apiClient";
 import {
   sendCitizenOtp,
@@ -30,6 +31,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onLogout,
   onAuthenticated,
 }) => {
+  const navigate = useNavigate();
   const [phoneDigits, setPhoneDigits] = useState("");
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
@@ -277,6 +279,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </form>
               )}
             </div>
+
+          <div className="pt-3 border-t border-surface-container flex items-center justify-between text-xs text-on-surface-variant">
+            <span>Government / Field Staff?</span>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                navigate("/portals");
+              }}
+              className="font-semibold text-secondary hover:underline"
+            >
+              Open Gov &amp; Ops Portals →
+            </button>
+          </div>
         </div>
       </div>
     </div>

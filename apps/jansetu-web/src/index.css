@@ -3,6 +3,17 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --js-primary-rgb: 0 27 46;
+    --js-surface-rgb: 248 249 255;
+  }
+
+  [data-portal="v2"] {
+    --js-primary-rgb: 37 99 235;
+    --js-surface-rgb: 247 249 251;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
   html,
   body,
   #root {
@@ -36,6 +47,32 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  .saas-card {
+    @apply bg-white border border-line rounded-xl shadow-card;
+  }
+
+  .saas-input {
+    @apply w-full bg-white border border-line rounded-lg px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary focus:ring-[3px] focus:ring-primary-ring transition;
+  }
+
+  .saas-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover text-white font-medium text-sm px-3.5 py-2 rounded-lg transition shadow-card disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .saas-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 bg-white hover:bg-canvas border border-line text-ink font-medium text-sm px-3.5 py-2 rounded-lg transition disabled:opacity-50;
+  }
+
+  .saas-btn-danger {
+    @apply inline-flex items-center justify-center gap-2 bg-danger-soft hover:bg-red-100 border border-danger-border text-danger font-medium text-sm px-3.5 py-2 rounded-lg transition;
+  }
+
+  .mono-id {
+    @apply font-mono text-xs font-medium tracking-tight text-ink-variant bg-surface-sidebar border border-line px-1.5 py-0.5 rounded;
+  }
 }
 
 /* Keep Leaflet controls & markers below floating PWA chrome (z-20..z-50) */
