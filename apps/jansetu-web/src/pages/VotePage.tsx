@@ -12,7 +12,10 @@ interface VotePageProps {
   onLocaleChange: (loc: Locale) => void;
   user: AuthUser | null;
   onRequireCitizenAuth: (reason: string) => void;
-  onOpenAttachBrokenPhoto: (semanticId: string) => void;
+  onOpenAttachBrokenPhoto: (
+    semanticId: string,
+    context?: { beforeImageUrl?: string; category?: string }
+  ) => void;
   onOpenAuth: () => void;
   onDataChanged?: () => void;
   onApiError: (msg: string, code?: string, corrId?: string) => void;
@@ -137,7 +140,12 @@ export const VotePage: React.FC<VotePageProps> = ({
                 )
               }
               onCastVote={handleVote}
-              onAttachBrokenPhoto={() => onOpenAttachBrokenPhoto(semanticId)}
+              onAttachBrokenPhoto={() =>
+                onOpenAttachBrokenPhoto(semanticId, {
+                  beforeImageUrl: ballot.beforeVisual.url,
+                  category: ballot.category,
+                })
+              }
             />
           </>
         )}

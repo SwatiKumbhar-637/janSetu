@@ -67,3 +67,110 @@ class FallbackOfficeDto(BaseModel):
     departmentName: str
     manualReviewRequired: bool = False
     uncertaintyReason: Optional[str] = None
+
+
+VerifyFixDecision = Literal[
+    "CLOSED_AI_VERIFIED",
+    "PENDING_CITIZEN_VOTE",
+    "REJECTED_RETRY",
+    "REJECTED_FAKE",
+]
+
+
+class VerifyFixRequestDto(BaseModel):
+    s3Bucket: str = ""
+    beforeImageKey: Optional[str] = None
+    afterImageKey: Optional[str] = None
+    beforeInlineBase64: Optional[str] = None
+    afterInlineBase64: Optional[str] = None
+    beforeLat: float = Field(ge=-90.0, le=90.0)
+    beforeLng: float = Field(ge=-180.0, le=180.0)
+    afterLat: float = Field(ge=-90.0, le=90.0)
+    afterLng: float = Field(ge=-180.0, le=180.0)
+    gpsAccuracyMeters: float = Field(ge=0.0)
+    captureMode: str = "ENVIRONMENT_CAMERA"
+    assignedAtEpoch: int
+    capturedAtEpoch: int
+    issueCategory: str
+    departmentCode: DeptCode = "RD"
+    isNightCapture: bool = False
+
+
+class VerifyFixVisionSchema(BaseModel):
+    sceneMatchScore: int = Field(ge=0, le=100)
+    fixConfidenceScore: int = Field(ge=0, le=100)
+    categoryVisibility: Literal["VISUAL", "UNDERGROUND"]
+    reasoning: str
+
+
+class VerifyFixResultDto(BaseModel):
+    decision: VerifyFixDecision
+    gate1Passed: bool
+    gate1FailureReason: Optional[str] = None
+    distanceMeters: float
+    pHashDistance: int
+    clarityScore: float
+    sceneMatchScore: Optional[int] = None
+    fixConfidenceScore: Optional[int] = None
+    categoryVisibility: Optional[Literal["VISUAL", "UNDERGROUND"]] = None
+    reasoning: str
+    providerUsed: Optional[Literal["BEDROCK_HAIKU", "GEMINI_FLASH"]] = None
+
+
+VerifyReopenDecision = Literal["REOPENED", "REJECTED_KEEP_CLOSED"]
+
+
+class VerifyReopenRequestDto(BaseModel):
+    s3Bucket: str = ""
+    beforeImageKey: Optional[str] = None
+    reopenImageKey: Optional[str] = None
+    beforeInlineBase64: Optional[str] = None
+    reopenInlineBase64: Optional[str] = None
+    afterImageKey: Optional[str] = None
+    afterInlineBase64: Optional[str] = None
+    beforeLat: float = Field(ge=-90.0, le=90.0)
+    beforeLng: float = Field(ge=-180.0, le=180.0)
+    reopenLat: float = Field(ge=-90.0, le=90.0)
+    reopenLng: float = Field(ge=-180.0, le=180.0)
+    captureMode: str = "ENVIRONMENT_CAMERA"
+    closedAtEpoch: int
+    capturedAtEpoch: int
+    issueCategory: str
+
+
+class VerifyReopenVisionSchema(BaseModel):
+    sceneMatchScore: int = Field(ge=0, le=100)
+    defectStillVisibleScore: int = Field(ge=0, le=100)
+    reasoning: str
+
+
+class VerifyReopenResultDto(BaseModel):
+    decision: VerifyReopenDecision
+    reopenGate1Passed: bool
+    gate1FailureReason: Optional[str] = None
+    distanceMeters: float
+    pHashDistance: int
+    clarityScore: float
+    sceneMatchScore: Optional[int] = None
+    defectStillVisibleScore: Optional[int] = None
+    reasoning: str
+    providerUsed: Optional[Literal["BEDROCK_HAIKU", "GEMINI_FLASH"]] = None
+
+
+class FrameHintRequestDto(BaseModel):
+    liveFrameBase64: str
+    s3Bucket: str = ""
+    beforeImageKey: Optional[str] = None
+    beforeInlineBase64: Optional[str] = None
+    issueCategory: str = "Civic Issue"
+    mode: Literal["REOPEN", "RESOLUTION", "FLAG"] = "REOPEN"
+
+
+class FrameHintVisionSchema(BaseModel):
+    landmarksAligned: bool
+    alignmentScore: int = Field(ge=0, le=100)
+    guidanceText: str
+
+
+class FrameHintResultDto(FrameHintVisionSchema):
+    providerUsed: Literal["BEDROCK_HAIKU", "GEMINI_FLASH"]

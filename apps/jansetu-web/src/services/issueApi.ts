@@ -228,3 +228,36 @@ export async function fetchMyIssues(): Promise<IssueDetail[]> {
   }
   return Array.from(deduped.values());
 }
+
+export interface LiveFrameHintResult {
+  landmarksAligned: boolean;
+  alignmentScore: number;
+  guidanceText: string;
+}
+
+export async function requestLiveFrameHint(params: {
+  liveFrameBase64: string;
+  beforeImageKey?: string;
+  beforeInlineBase64?: string;
+  issueCategory?: string;
+  mode?: "REOPEN" | "RESOLUTION" | "FLAG";
+}): Promise<LiveFrameHintResult> {
+  if (!isBackendConfigured()) {
+    return {
+      landmarksAligned: true,
+      alignmentScore: 86,
+      guidanceText: "Landmarks aligned — ready to capture",
+    };
+  }
+  const res = await apiClient.post<ApiResponseEnvelope<LiveFrameHintResult>>(
+    "/internal/v1/ai/frame-hint",
+    {
+      liveFrameBase64: params.liveFrameBase64,
+      beforeImageKey: params.beforeImageKey,
+      beforeInlineBase64: params.beforeInlineBase64,
+      issueCategory: params.issueCategory ?? "Civic Issue",
+      mode: params.mode ?? "REOPEN",
+    }
+  );
+  return res.data.data;
+}

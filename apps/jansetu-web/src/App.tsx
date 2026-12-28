@@ -74,6 +74,12 @@ export default function App() {
   const [captureTargetId, setCaptureTargetId] = useState<string | undefined>(
     undefined
   );
+  const [captureContext, setCaptureContext] = useState<{
+    beforeImageUrl?: string;
+    category?: string;
+    lat?: number;
+    lng?: number;
+  }>({});
 
   const [toastError, setToastError] = useState<{
     message: string;
@@ -144,10 +150,14 @@ export default function App() {
   }, [user, openAuthModal]);
 
   const openAddEvidenceFlow = useCallback(
-    (semanticId: string) => {
+    (
+      semanticId: string,
+      ctx?: { beforeImageUrl?: string; category?: string; lat?: number; lng?: number }
+    ) => {
       const launch = () => {
-        setCaptureMode("ADD_EVIDENCE");
+        setCaptureMode(ctx?.beforeImageUrl ? "REOPEN_PROOF" : "ADD_EVIDENCE");
         setCaptureTargetId(semanticId);
+        setCaptureContext(ctx ?? {});
         setCaptureOpen(true);
       };
       if (!user) {
@@ -307,6 +317,10 @@ export default function App() {
         initialLng={longitude}
         gpsAccuracy={accuracy}
         targetSemanticId={captureTargetId}
+        targetBeforeImageUrl={captureContext.beforeImageUrl}
+        targetIssueLat={captureContext.lat}
+        targetIssueLng={captureContext.lng}
+        targetIssueCategory={captureContext.category}
         onClose={() => setCaptureOpen(false)}
         onIssueCreated={() => setRefreshSignal((s) => s + 1)}
         onEvidenceAdded={() => setRefreshSignal((s) => s + 1)}

@@ -287,3 +287,163 @@ def test_ai_gateway_service_and_controller_envelopes(monkeypatch):
     )
     assert r4.status_code == 200
     assert r4.json()["data"]["officeId"] == "MUM_KW"
+
+
+def _make_textured_image_b64(seed: int = 1) -> str:
+    import base64
+    from PIL import ImageDraw
+
+    img = Image.new("RGB", (160, 120), color=(90, 95, 100))
+    draw = ImageDraw.Draw(img)
+    for i in range(0, 160, 12):
+        color = (220, 220, 220) if (i + seed * 7) % 24 == 0 else (25, 30, 35)
+        draw.rectangle([i, (i * seed) % 80, i + 8, ((i * seed) % 80) + 28], fill=color)
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def test_verify_fix_gate1_and_3_tier_decisions(monkeypatch):
+    import base64
+
+    before_b64 = _make_textured_image_b64(seed=1)
+    # Use a distinct checkerboard/vertical pattern for after image so pHash differs >= 4 bits
+    from PIL import ImageDraw
+    after_img = Image.new("RGB", (160, 120), color=(210, 215, 220))
+    draw = ImageDraw.Draw(after_img)
+    for y in range(0, 120, 20):
+        draw.rectangle([0, y, 160, y + 8], fill=(30, 35, 40))
+    buf = io.BytesIO()
+    after_img.save(buf, format="JPEG")
+    after_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+    mock_router = MagicMock()
+    svc = AiGatewayServiceImpl(
+        s3_client=MagicMock(),
+        guardrails=MagicMock(),
+        cache_repo=MagicMock(),
+        router=mock_router,
+    )
+    monkeypatch.setattr(ai_controller, "get_ai_service", lambda: svc)
+    client = TestClient(app)
+
+    base_payload = {
+        "beforeInlineBase64": before_b64,
+        "afterInlineBase64": after_b64,
+        "beforeLat": 19.1198,
+        "beforeLng": 72.8465,
+        "afterLat": 19.11985,
+        "afterLng": 72.84655,
+        "gpsAccuracyMeters": 12.0,
+        "captureMode": "ENVIRONMENT_CAMERA",
+        "assignedAtEpoch": 1000,
+        "capturedAtEpoch": 2000,
+        "issueCategory": "Deep Pothole",
+        "departmentCode": "RD",
+        "isNightCapture": False,
+    }
+
+    # 1. Gate 1 reject: GPS > 30m
+    far_payload = {**base_payload, "afterLat": 19.1205}
+    r_far = client.post("/internal/v1/ai/verify-fix", json=far_payload)
+    assert r_far.status_code == 200
+    assert r_far.json()["data"]["gate1Passed"] is False
+    assert r_far.json()["data"]["decision"] == "REJECTED_RETRY"
+    mock_router.compare_before_after.assert_not_called()
+
+    # 2. Gate 3 High confidence -> CLOSED_AI_VERIFIED
+    from app.dto.ai_perception_dto import VerifyFixVisionSchema, VerifyReopenVisionSchema
+
+    mock_router.compare_before_after.return_value = (
+        VerifyFixVisionSchema(
+            sceneMatchScore=92,
+            fixConfidenceScore=89,
+            categoryVisibility="VISUAL",
+            reasoning="Same corner pole and freshly patched asphalt.",
+        ),
+        "GEMINI_FLASH",
+    )
+    r_high = client.post("/internal/v1/ai/verify-fix", json=base_payload)
+    assert r_high.status_code == 200
+    assert r_high.json()["data"]["gate1Passed"] is True
+    assert r_high.json()["data"]["decision"] == "CLOSED_AI_VERIFIED"
+
+    # 3. Gate 3 Underground -> PENDING_CITIZEN_VOTE
+    mock_router.compare_before_after.return_value = (
+        VerifyFixVisionSchema(
+            sceneMatchScore=88,
+            fixConfidenceScore=90,
+            categoryVisibility="UNDERGROUND",
+            reasoning="Subsurface drain repair requires community confirmation.",
+        ),
+        "GEMINI_FLASH",
+    )
+    r_med = client.post("/internal/v1/ai/verify-fix", json=base_payload)
+    assert r_med.status_code == 200
+    assert r_med.json()["data"]["decision"] == "PENDING_CITIZEN_VOTE"
+
+    # 4. Gate 3 Low/Fake -> REJECTED_FAKE
+    mock_router.compare_before_after.return_value = (
+        VerifyFixVisionSchema(
+            sceneMatchScore=35,
+            fixConfidenceScore=40,
+            categoryVisibility="VISUAL",
+            reasoning="Landmarks do not match Before photo.",
+        ),
+        "GEMINI_FLASH",
+    )
+    r_fake = client.post("/internal/v1/ai/verify-fix", json=base_payload)
+    assert r_fake.status_code == 200
+    assert r_fake.json()["data"]["decision"] == "REJECTED_FAKE"
+
+    # 5. Citizen Reopen Gate 2 -> REOPENED
+    mock_router.compare_reopen_evidence.return_value = (
+        VerifyReopenVisionSchema(
+            sceneMatchScore=82,
+            defectStillVisibleScore=85,
+            reasoning="Same junction and pothole remains open.",
+        ),
+        "GEMINI_FLASH",
+    )
+    r_reopen = client.post(
+        "/internal/v1/ai/verify-reopen",
+        json={
+            "beforeInlineBase64": before_b64,
+            "reopenInlineBase64": after_b64,
+            "beforeLat": 19.1198,
+            "beforeLng": 72.8465,
+            "reopenLat": 19.11984,
+            "reopenLng": 72.84654,
+            "captureMode": "ENVIRONMENT_CAMERA",
+            "closedAtEpoch": 3000,
+            "capturedAtEpoch": 4000,
+            "issueCategory": "Deep Pothole",
+        },
+    )
+    assert r_reopen.status_code == 200
+    assert r_reopen.json()["data"]["reopenGate1Passed"] is True
+    assert r_reopen.json()["data"]["decision"] == "REOPENED"
+
+    # 6. Live frame-hint for continuous area alignment
+    from app.dto.ai_perception_dto import FrameHintVisionSchema
+
+    mock_router.check_live_frame_alignment.return_value = (
+        FrameHintVisionSchema(
+            landmarksAligned=True,
+            alignmentScore=88,
+            guidanceText="Landmarks aligned — ready to capture",
+        ),
+        "GEMINI_FLASH",
+    )
+    r_hint = client.post(
+        "/internal/v1/ai/frame-hint",
+        json={
+            "liveFrameBase64": after_b64,
+            "beforeInlineBase64": before_b64,
+            "issueCategory": "Deep Pothole",
+            "mode": "REOPEN",
+        },
+    )
+    assert r_hint.status_code == 200
+    assert r_hint.json()["data"]["landmarksAligned"] is True
+    assert r_hint.json()["data"]["alignmentScore"] == 88

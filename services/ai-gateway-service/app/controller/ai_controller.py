@@ -1,6 +1,12 @@
 import time
 from fastapi import APIRouter, Request
-from app.pojo.req.ai_analyze_req import AiAnalyzeReq, AiFallbackOfficeReq
+from app.pojo.req.ai_analyze_req import (
+    AiAnalyzeReq,
+    AiFallbackOfficeReq,
+    AiFrameHintReq,
+    AiVerifyFixReq,
+    AiVerifyReopenReq,
+)
 from app.service.helper.guardrails_helper import GuardrailRejectionError
 from app.service.impl.ai_gateway_impl import AiGatewayServiceImpl
 from app.service.interfaces.ai_gateway_interface import IAiGatewayService
@@ -114,3 +120,132 @@ def fallback_office(req: AiFallbackOfficeReq, request: Request):
             correlation_id,
             500,
         )
+
+
+@router.post("/verify-fix")
+def verify_fix(req: AiVerifyFixReq, request: Request):
+    started = int(time.time() * 1000)
+    correlation_id = get_correlation_id(dict(request.headers))
+    path = str(request.url.path)
+
+    try:
+        result = get_ai_service().verify_fix_proof(req)
+        log_structured(
+            correlation_id=correlation_id,
+            service="ai-gateway-service",
+            route=path,
+            status=200,
+            latency_ms=int(time.time() * 1000) - started,
+            extra={"decision": result.decision, "gate1Passed": result.gate1Passed},
+        )
+        return ok_envelope(
+            result.model_dump(),
+            "3-gate fix verification completed.",
+            path,
+            correlation_id,
+            200,
+        )
+    except ValueError as val_err:
+        return fastapi_error_response(
+            ErrorCodeEnum.VALIDATION_ERROR.value,
+            "Invalid fix verification request.",
+            str(val_err),
+            path,
+            correlation_id,
+            400,
+        )
+    except Exception as exc:
+        err_msg = str(exc)
+        status = 503 if ErrorCodeEnum.AI_PROVIDER_UNAVAILABLE.value in err_msg else 500
+        code = (
+            ErrorCodeEnum.AI_PROVIDER_UNAVAILABLE.value
+            if status == 503
+            else ErrorCodeEnum.INTERNAL_ERROR.value
+        )
+        return fastapi_error_response(code, "Fix verification failed.", err_msg, path, correlation_id, status)
+
+
+@router.post("/verify-reopen")
+def verify_reopen(req: AiVerifyReopenReq, request: Request):
+    started = int(time.time() * 1000)
+    correlation_id = get_correlation_id(dict(request.headers))
+    path = str(request.url.path)
+
+    try:
+        result = get_ai_service().verify_reopen_proof(req)
+        log_structured(
+            correlation_id=correlation_id,
+            service="ai-gateway-service",
+            route=path,
+            status=200,
+            latency_ms=int(time.time() * 1000) - started,
+            extra={"decision": result.decision, "reopenGate1Passed": result.reopenGate1Passed},
+        )
+        return ok_envelope(
+            result.model_dump(),
+            "Citizen reopen verification completed.",
+            path,
+            correlation_id,
+            200,
+        )
+    except ValueError as val_err:
+        return fastapi_error_response(
+            ErrorCodeEnum.VALIDATION_ERROR.value,
+            "Invalid reopen verification request.",
+            str(val_err),
+            path,
+            correlation_id,
+            400,
+        )
+    except Exception as exc:
+        err_msg = str(exc)
+        status = 503 if ErrorCodeEnum.AI_PROVIDER_UNAVAILABLE.value in err_msg else 500
+        code = (
+            ErrorCodeEnum.AI_PROVIDER_UNAVAILABLE.value
+            if status == 503
+            else ErrorCodeEnum.INTERNAL_ERROR.value
+        )
+        return fastapi_error_response(code, "Reopen verification failed.", err_msg, path, correlation_id, status)
+
+
+@router.post("/frame-hint")
+def live_frame_hint(req: AiFrameHintReq, request: Request):
+    started = int(time.time() * 1000)
+    correlation_id = get_correlation_id(dict(request.headers))
+    path = str(request.url.path)
+
+    try:
+        result = get_ai_service().analyze_live_frame_hint(req)
+        log_structured(
+            correlation_id=correlation_id,
+            service="ai-gateway-service",
+            route=path,
+            status=200,
+            latency_ms=int(time.time() * 1000) - started,
+            extra={"landmarksAligned": result.landmarksAligned, "mode": req.mode},
+        )
+        return ok_envelope(
+            result.model_dump(),
+            "Live frame alignment hint generated.",
+            path,
+            correlation_id,
+            200,
+        )
+    except ValueError as val_err:
+        return fastapi_error_response(
+            ErrorCodeEnum.VALIDATION_ERROR.value,
+            "Invalid frame-hint request.",
+            str(val_err),
+            path,
+            correlation_id,
+            400,
+        )
+    except Exception as exc:
+        err_msg = str(exc)
+        status = 503 if ErrorCodeEnum.AI_PROVIDER_UNAVAILABLE.value in err_msg else 500
+        code = (
+            ErrorCodeEnum.AI_PROVIDER_UNAVAILABLE.value
+            if status == 503
+            else ErrorCodeEnum.INTERNAL_ERROR.value
+        )
+        return fastapi_error_response(code, "Frame hint failed.", err_msg, path, correlation_id, status)

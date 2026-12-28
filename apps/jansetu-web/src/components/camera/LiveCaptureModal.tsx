@@ -10,12 +10,15 @@ import {
 } from "../../hooks/useLiveCamera";
 import { uploadCameraMediaToS3 } from "../../services/mediaApi";
 import { reverseGeocodeLocation } from "../../services/geocodeApi";
+import { haversineMeters } from "../../hooks/useGeolocation";
 import {
   addIssueEvidence,
   createCivicIssue,
   previewIssueRouting,
+  requestLiveFrameHint,
   resolveJurisdiction,
   supportCivicIssue,
+  type LiveFrameHintResult,
 } from "../../services/issueApi";
 import type {
   DepartmentCode,
@@ -27,9 +30,10 @@ import type {
   RoutingPreviewResponse,
 } from "../../types/api";
 import { useTranslator } from "../../i18n/translations";
+import { checkBlobClarity } from "../../utils/imageClarity";
 import { JanSetuLogoMark } from "../common/BrandHeader";
 
-export type CaptureModalMode = "NEW_ISSUE" | "ADD_EVIDENCE";
+export type CaptureModalMode = "NEW_ISSUE" | "ADD_EVIDENCE" | "REOPEN_PROOF";
 
 interface LiveCaptureModalProps {
   open: boolean;
@@ -39,6 +43,10 @@ interface LiveCaptureModalProps {
   initialLng: number;
   gpsAccuracy: number;
   targetSemanticId?: string;
+  targetBeforeImageUrl?: string;
+  targetIssueLat?: number;
+  targetIssueLng?: number;
+  targetIssueCategory?: string;
   onClose: () => void;
   onIssueCreated?: (issue: IssueDetail) => void;
   onEvidenceAdded?: (semanticId: string) => void;
@@ -87,6 +95,10 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
   initialLng,
   gpsAccuracy,
   targetSemanticId,
+  targetBeforeImageUrl,
+  targetIssueLat,
+  targetIssueLng,
+  targetIssueCategory,
   onClose,
   onIssueCreated,
   onEvidenceAdded,
@@ -100,6 +112,8 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
     elapsedSeconds,
     audioLevel,
     compressing,
+    clarityState,
+    clarityMessage,
     startCamera,
     stopCamera,
     capturePhotoFrame,
@@ -122,6 +136,8 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
   const [reportedAddress, setReportedAddress] = useState(
     "Near Navrang Cinema, MG Road, Andheri West, Mumbai"
   );
+  const [showGhostOverlay, setShowGhostOverlay] = useState(true);
+  const [alignmentHint, setAlignmentHint] = useState<LiveFrameHintResult | null>(null);
 
   const [captureKind, setCaptureKind] = useState<"IMAGE" | "VIDEO">("IMAGE");
   const [capturedItems, setCapturedItems] = useState<CapturedMediaItem[]>([]);
@@ -250,6 +266,71 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
     return createdIssue.semanticIssueId.split("-");
   }, [createdIssue]);
 
+  const reopenDistanceMeters = useMemo(() => {
+    if (
+      mode !== "REOPEN_PROOF" ||
+      targetIssueLat === undefined ||
+      targetIssueLng === undefined
+    ) {
+      return null;
+    }
+    return Math.round(
+      haversineMeters(pinLat, pinLng, targetIssueLat, targetIssueLng)
+    );
+  }, [mode, pinLat, pinLng, targetIssueLat, targetIssueLng]);
+
+  useEffect(() => {
+    if (
+      !open ||
+      step !== 2 ||
+      mode !== "REOPEN_PROOF" ||
+      !cameraActive ||
+      clarityState !== "CLEAR" ||
+      !targetBeforeImageUrl
+    ) {
+      if (!open || step !== 2) setAlignmentHint(null);
+      return;
+    }
+    let cancelled = false;
+    const id = window.setInterval(async () => {
+      const videoEl = videoRef.current;
+      if (!videoEl || videoEl.readyState < 2 || cancelled) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 384;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(videoEl, 0, 0, 512, 384);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+      const liveB64 = dataUrl.split(",")[1];
+      if (!liveB64) return;
+      try {
+        const res = await requestLiveFrameHint({
+          liveFrameBase64: liveB64,
+          beforeImageKey: targetBeforeImageUrl,
+          issueCategory: targetIssueCategory || "Civic Issue",
+          mode: "REOPEN",
+        });
+        if (!cancelled) setAlignmentHint(res);
+      } catch {
+        // Keep camera responsive if hint request fails
+      }
+    }, 2500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [
+    open,
+    step,
+    mode,
+    cameraActive,
+    clarityState,
+    targetBeforeImageUrl,
+    targetIssueCategory,
+    videoRef,
+  ]);
+
   if (!open) return null;
 
   const uploadAndAnalyzeItem = async (primary: CapturedMediaItem) => {
@@ -318,10 +399,27 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
   const handleCapturePhoto = async () => {
     setRejectionError(null);
     if (capturedItems.length >= 3) return;
+    if (
+      mode === "REOPEN_PROOF" &&
+      reopenDistanceMeters !== null &&
+      reopenDistanceMeters > 30
+    ) {
+      setRejectionError(
+        `Move closer to the issue spot (${reopenDistanceMeters}m away, 30m max required for reopen proof).`
+      );
+      return;
+    }
     const item = cameraActive
       ? await capturePhotoFrame()
       : await captureDemoSnapshot("CITIZEN STREET DEFECT");
     if (item) {
+      if (cameraActive) {
+        const clarity = await checkBlobClarity(item.blob);
+        if (!clarity.isClear) {
+          setRejectionError(clarity.message);
+          return;
+        }
+      }
       setCapturedItems((prev) =>
         [...prev.filter((i) => i.mediaType === "IMAGE"), item].slice(0, 3)
       );
@@ -361,6 +459,13 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
     if (!file) return;
     try {
       const item = await captureEnvironmentFallbackFile(file);
+      if (item.mediaType === "IMAGE") {
+        const clarity = await checkBlobClarity(item.blob);
+        if (!clarity.isClear) {
+          setRejectionError(clarity.message);
+          return;
+        }
+      }
       if (item.mediaType === "VIDEO") setCapturedItems([item]);
       else setCapturedItems((prev) => [...prev, item].slice(0, 3));
       if (mode === "NEW_ISSUE") {
@@ -524,7 +629,9 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
             </button>
             <JanSetuLogoMark className="h-8 w-auto shrink-0 rounded" />
             <h1 className="font-heading text-[18px] font-bold text-primary">
-              {mode === "ADD_EVIDENCE"
+              {mode === "REOPEN_PROOF"
+                ? `Reopen Proof • ${targetSemanticId}`
+                : mode === "ADD_EVIDENCE"
                 ? `Evidence • ${targetSemanticId}`
                 : "Report Issue"}
             </h1>
@@ -787,6 +894,64 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
                   <div className="absolute bottom-0 left-0 w-6 h-6 border-b-2 border-l-2 border-white/80 rounded-bl-md" />
                   <div className="absolute bottom-0 right-0 w-6 h-6 border-b-2 border-r-2 border-white/80 rounded-br-md" />
                 </div>
+
+                {mode === "REOPEN_PROOF" && targetBeforeImageUrl && showGhostOverlay && (
+                  <img
+                    src={targetBeforeImageUrl}
+                    alt="Before landmark ghost overlay"
+                    className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-30 mix-blend-screen"
+                  />
+                )}
+
+                {cameraActive && captureKind === "IMAGE" && (
+                  <div className="absolute top-3 left-3 flex flex-col gap-1.5 items-start">
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold backdrop-blur-sm ${
+                        clarityState === "CLEAR"
+                          ? "bg-emerald-600/85 text-white"
+                          : clarityState === "TOO_DARK"
+                          ? "bg-amber-600/90 text-white"
+                          : "bg-rose-600/90 text-white"
+                      }`}
+                    >
+                      {clarityState === "CLEAR"
+                        ? "Clear — ready"
+                        : clarityMessage}
+                    </span>
+                    {mode === "REOPEN_PROOF" && reopenDistanceMeters !== null && (
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold backdrop-blur-sm ${
+                          reopenDistanceMeters <= 30
+                            ? "bg-emerald-700/85 text-white"
+                            : "bg-rose-700/90 text-white"
+                        }`}
+                      >
+                        {reopenDistanceMeters}m / 30m {reopenDistanceMeters <= 30 ? "✓" : "— Move closer"}
+                      </span>
+                    )}
+                    {mode === "REOPEN_PROOF" && alignmentHint && (
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold backdrop-blur-sm ${
+                          alignmentHint.landmarksAligned
+                            ? "bg-teal-700/85 text-white"
+                            : "bg-amber-700/90 text-white"
+                        }`}
+                      >
+                        {alignmentHint.guidanceText} ({alignmentHint.alignmentScore}%)
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {mode === "REOPEN_PROOF" && targetBeforeImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setShowGhostOverlay((v) => !v)}
+                    className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/65 text-white text-[11px] font-semibold backdrop-blur-sm"
+                  >
+                    {showGhostOverlay ? "Ghost ON" : "Ghost OFF"}
+                  </button>
+                )}
 
                 {captureKind === "VIDEO" && (
                   <div className="absolute top-3 right-3 flex items-center justify-end">

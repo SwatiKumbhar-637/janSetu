@@ -4,6 +4,12 @@ from app.dto.ai_perception_dto import (
     AiPerceptionResultDto,
     FallbackOfficeDto,
     FallbackOfficeReqDto,
+    FrameHintRequestDto,
+    FrameHintResultDto,
+    VerifyFixRequestDto,
+    VerifyFixResultDto,
+    VerifyReopenRequestDto,
+    VerifyReopenResultDto,
 )
 
 
@@ -13,3 +19,12 @@ class IAiGatewayService(ABC):
 
     @abstractmethod
     def predict_fallback_office(self, dto: FallbackOfficeReqDto) -> FallbackOfficeDto: ...
+
+    @abstractmethod
+    def verify_fix_proof(self, dto: VerifyFixRequestDto) -> VerifyFixResultDto: ...
+
+    @abstractmethod
+    def verify_reopen_proof(self, dto: VerifyReopenRequestDto) -> VerifyReopenResultDto: ...
+
+    @abstractmethod
+    def analyze_live_frame_hint(self, dto: FrameHintRequestDto) -> FrameHintResultDto: ...

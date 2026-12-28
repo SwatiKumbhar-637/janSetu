@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import imageCompression from "browser-image-compression";
 import type { MediaType } from "../types/api";
+import { checkVideoFrameClarity, type ClarityState } from "../utils/imageClarity";
 
 export const MAX_PHOTO_BYTES = 2 * 1024 * 1024; // 2 MB
 export const MAX_VIDEO_SECONDS = 15;
@@ -47,6 +48,10 @@ export function useLiveCamera() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [audioLevel, setAudioLevel] = useState(0);
   const [compressing, setCompressing] = useState(false);
+  const [clarityState, setClarityState] = useState<ClarityState>("CLEAR");
+  const [clarityMessage, setClarityMessage] = useState<string>(
+    "Clear image — ready to capture."
+  );
 
   const stopCamera = useCallback(() => {
     if (timerRef.current) {
@@ -327,6 +332,24 @@ export function useLiveCamera() {
   }, []);
 
   useEffect(() => {
+    if (!cameraActive) {
+      setClarityState("CLEAR");
+      setClarityMessage("Clear image — ready to capture.");
+      return;
+    }
+    const id = window.setInterval(() => {
+      const videoEl = videoRef.current;
+      if (!videoEl) return;
+      const res = checkVideoFrameClarity(videoEl);
+      if (res) {
+        setClarityState(res.state);
+        setClarityMessage(res.message);
+      }
+    }, 400);
+    return () => window.clearInterval(id);
+  }, [cameraActive]);
+
+  useEffect(() => {
     return () => stopCamera();
   }, [stopCamera]);
 
@@ -338,6 +361,8 @@ export function useLiveCamera() {
     elapsedSeconds,
     audioLevel,
     compressing,
+    clarityState,
+    clarityMessage,
     startCamera,
     stopCamera,
     capturePhotoFrame,

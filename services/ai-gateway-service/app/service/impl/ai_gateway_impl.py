@@ -7,6 +7,12 @@ from app.dto.ai_perception_dto import (
     AiPerceptionResultDto,
     FallbackOfficeDto,
     FallbackOfficeReqDto,
+    FrameHintRequestDto,
+    FrameHintResultDto,
+    VerifyFixRequestDto,
+    VerifyFixResultDto,
+    VerifyReopenRequestDto,
+    VerifyReopenResultDto,
 )
 from app.repository.impl.dynamo_semantic_cache_repo import (
     DynamoSemanticCacheRepo,
@@ -16,6 +22,12 @@ from app.repository.interfaces.semantic_cache_interface import ISemanticCacheRep
 from app.service.helper.guardrails_helper import GuardrailsHelper, ensure_jpeg_bytes
 from app.service.helper.msi_router_helper import MsiRouterHelper
 from app.service.helper.timeline_predictor import predict_resolution_hours
+from app.service.helper.verification_gate_helper import (
+    decide_fix_gate3,
+    decide_reopen_gate2,
+    evaluate_fix_gate1,
+    evaluate_reopen_gate1,
+)
 from app.service.interfaces.ai_gateway_interface import IAiGatewayService
 
 
@@ -92,3 +104,133 @@ class AiGatewayServiceImpl(IAiGatewayService):
 
     def predict_fallback_office(self, dto: FallbackOfficeReqDto) -> FallbackOfficeDto:
         return self.router.infer_fallback_office(dto)
+
+    def _resolve_jpeg(self, bucket: str, key: str | None, inline_b64: str | None, label: str) -> bytes:
+        if inline_b64:
+            return ensure_jpeg_bytes(base64.b64decode(inline_b64))
+        if not key or not bucket:
+            raise ValueError(f"Missing {label} S3 key or inlineImageBase64.")
+        return self._download_jpeg_frames(bucket, [key])[0]
+
+    def verify_fix_proof(self, dto: VerifyFixRequestDto) -> VerifyFixResultDto:
+        before_jpeg = self._resolve_jpeg(
+            dto.s3Bucket, dto.beforeImageKey, dto.beforeInlineBase64, "beforeImage"
+        )
+        after_jpeg = self._resolve_jpeg(
+            dto.s3Bucket, dto.afterImageKey, dto.afterInlineBase64, "afterImage"
+        )
+
+        before_phash = compute_average_phash(before_jpeg)
+        after_phash = compute_average_phash(after_jpeg)
+
+        # Gate 1: Deterministic Telemetry & Anti-Cheat
+        gate1_ok, fail_reason, dist_m, phash_dist, clarity = evaluate_fix_gate1(
+            dto, before_phash, after_phash, after_jpeg
+        )
+        if not gate1_ok:
+            return VerifyFixResultDto(
+                decision="REJECTED_RETRY",
+                gate1Passed=False,
+                gate1FailureReason=fail_reason,
+                distanceMeters=dist_m,
+                pHashDistance=phash_dist,
+                clarityScore=clarity,
+                reasoning=fail_reason or "Failed Gate 1 telemetry checks.",
+                providerUsed=None,
+            )
+
+        # Gate 2: Multimodal AI Visual Comparison
+        vision, provider = self.router.compare_before_after(
+            before_jpeg=before_jpeg,
+            after_jpeg=after_jpeg,
+            issue_category=dto.issueCategory,
+        )
+
+        # Gate 3: Deterministic Confidence Policy Decision
+        decision = decide_fix_gate3(dto, dist_m, vision)
+        return VerifyFixResultDto(
+            decision=decision,
+            gate1Passed=True,
+            gate1FailureReason=None,
+            distanceMeters=dist_m,
+            pHashDistance=phash_dist,
+            clarityScore=clarity,
+            sceneMatchScore=vision.sceneMatchScore,
+            fixConfidenceScore=vision.fixConfidenceScore,
+            categoryVisibility=vision.categoryVisibility,
+            reasoning=vision.reasoning,
+            providerUsed=provider,  # type: ignore[arg-type]
+        )
+
+    def verify_reopen_proof(self, dto: VerifyReopenRequestDto) -> VerifyReopenResultDto:
+        before_jpeg = self._resolve_jpeg(
+            dto.s3Bucket, dto.beforeImageKey, dto.beforeInlineBase64, "beforeImage"
+        )
+        reopen_jpeg = self._resolve_jpeg(
+            dto.s3Bucket, dto.reopenImageKey, dto.reopenInlineBase64, "reopenImage"
+        )
+        after_jpeg = None
+        if dto.afterInlineBase64 or (dto.afterImageKey and dto.s3Bucket):
+            after_jpeg = self._resolve_jpeg(
+                dto.s3Bucket, dto.afterImageKey, dto.afterInlineBase64, "afterImage"
+            )
+
+        old_phashes = [compute_average_phash(before_jpeg)]
+        if after_jpeg is not None:
+            old_phashes.append(compute_average_phash(after_jpeg))
+        reopen_phash = compute_average_phash(reopen_jpeg)
+
+        # Reopen Gate 1: Telemetry & Anti-Cheat
+        gate1_ok, fail_reason, dist_m, phash_dist, clarity = evaluate_reopen_gate1(
+            dto, old_phashes, reopen_phash, reopen_jpeg
+        )
+        if not gate1_ok:
+            return VerifyReopenResultDto(
+                decision="REJECTED_KEEP_CLOSED",
+                reopenGate1Passed=False,
+                gate1FailureReason=fail_reason,
+                distanceMeters=dist_m,
+                pHashDistance=phash_dist,
+                clarityScore=clarity,
+                reasoning=fail_reason or "Failed Reopen Gate 1 telemetry checks.",
+                providerUsed=None,
+            )
+
+        # Reopen Gate 2: AI Landmark + Defect-Still-Visible Check
+        vision, provider = self.router.compare_reopen_evidence(
+            before_jpeg=before_jpeg,
+            reopen_jpeg=reopen_jpeg,
+            issue_category=dto.issueCategory,
+            after_jpeg=after_jpeg,
+        )
+        decision = decide_reopen_gate2(vision)
+        return VerifyReopenResultDto(
+            decision=decision,
+            reopenGate1Passed=True,
+            gate1FailureReason=None,
+            distanceMeters=dist_m,
+            pHashDistance=phash_dist,
+            clarityScore=clarity,
+            sceneMatchScore=vision.sceneMatchScore,
+            defectStillVisibleScore=vision.defectStillVisibleScore,
+            reasoning=vision.reasoning,
+            providerUsed=provider,  # type: ignore[arg-type]
+        )
+
+    def analyze_live_frame_hint(self, dto: FrameHintRequestDto) -> FrameHintResultDto:
+        before_jpeg = self._resolve_jpeg(
+            dto.s3Bucket, dto.beforeImageKey, dto.beforeInlineBase64, "beforeImage"
+        )
+        live_jpeg = ensure_jpeg_bytes(base64.b64decode(dto.liveFrameBase64))
+        vision, provider = self.router.check_live_frame_alignment(
+            before_jpeg=before_jpeg,
+            live_jpeg=live_jpeg,
+            issue_category=dto.issueCategory,
+            mode=dto.mode,
+        )
+        return FrameHintResultDto(
+            landmarksAligned=vision.landmarksAligned,
+            alignmentScore=vision.alignmentScore,
+            guidanceText=vision.guidanceText,
+            providerUsed=provider,  # type: ignore[arg-type]
+        )

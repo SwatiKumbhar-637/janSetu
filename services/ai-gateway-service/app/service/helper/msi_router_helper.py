@@ -7,7 +7,14 @@ from botocore.config import Config
 from google import genai
 from google.genai import types
 from pydantic import BaseModel
-from app.dto.ai_perception_dto import FallbackOfficeDto, FallbackOfficeReqDto, LlmClassificationSchema
+from app.dto.ai_perception_dto import (
+    FallbackOfficeDto,
+    FallbackOfficeReqDto,
+    FrameHintVisionSchema,
+    LlmClassificationSchema,
+    VerifyFixVisionSchema,
+    VerifyReopenVisionSchema,
+)
 
 CLASSIFICATION_PROMPT = """You are JanSetu's Civic Infrastructure Triage AI in India.
 Analyze the citizen camera frame(s) and optional context carefully.
@@ -81,8 +88,8 @@ class MsiRouterHelper:
         self.bedrock_model_id = os.getenv(
             "BEDROCK_MODEL_ID", "apac.amazon.nova-lite-v1:0"
         )
-        self.gemini_model_id = os.getenv("GEMINI_MODEL_ID", "gemini-2.0-flash")
-        self.gemini_alt_model_id = os.getenv("GEMINI_ALT_MODEL_ID", "gemini-1.5-flash")
+        self.gemini_model_id = os.getenv("GEMINI_MODEL_ID", "gemini-3.5-flash-lite")
+        self.gemini_alt_model_id = os.getenv("GEMINI_ALT_MODEL_ID", "gemini-3.1-flash-lite")
 
         if bedrock_client is not None:
             self.bedrock = bedrock_client
@@ -404,3 +411,118 @@ class MsiRouterHelper:
             manualReviewRequired=True,
             uncertaintyReason="Inferred via AI geo fallback outside verified GeoJSON boundaries; manual review recommended.",
         )
+
+    def _run_structured_vision(
+        self,
+        prompt: str,
+        jpeg_frames: List[bytes],
+        schema_cls: type[BaseModel],
+    ) -> Tuple[Any, str]:
+        """Runs multimodal structured JSON inference with Bedrock -> Gemini Flash failover."""
+        try:
+            content_blocks: List[Dict[str, Any]] = [{"text": prompt}]
+            for frame_bytes in jpeg_frames[:3]:
+                content_blocks.append(
+                    {"image": {"format": "jpeg", "source": {"bytes": frame_bytes}}}
+                )
+            resp = self.bedrock.converse(
+                modelId=self.bedrock_model_id,
+                messages=[{"role": "user", "content": content_blocks}],
+                inferenceConfig={"maxTokens": 400, "temperature": 0.1},
+            )
+            raw_text = _strip_json_fences(resp["output"]["message"]["content"][0]["text"])
+            return schema_cls.model_validate_json(raw_text), "BEDROCK_HAIKU"
+        except Exception as bedrock_err:
+            print(f"[AI Circuit Breaker] Vision comparison Bedrock failed ({bedrock_err}); failing over to Gemini")
+
+        if not self.gemini_client:
+            raise RuntimeError("AI_PROVIDER_UNAVAILABLE: Bedrock failed and GEMINI_API_KEY is unset.")
+
+        gemini_models = [self.gemini_model_id]
+        if self.gemini_alt_model_id and self.gemini_alt_model_id != self.gemini_model_id:
+            gemini_models.append(self.gemini_alt_model_id)
+
+        last_err = None
+        for g_model in gemini_models:
+            try:
+                contents: list = [prompt]
+                for frame_bytes in jpeg_frames[:3]:
+                    contents.append(types.Part.from_bytes(data=frame_bytes, mime_type="image/jpeg"))
+                cfg_kwargs: Dict[str, Any] = {
+                    "response_mime_type": "application/json",
+                    "response_json_schema": schema_cls.model_json_schema(),
+                    "temperature": 0.1,
+                }
+                if "2.5" in g_model:
+                    cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_level="low")
+                gem_resp = self.gemini_client.models.generate_content(
+                    model=g_model,
+                    contents=contents,
+                    config=types.GenerateContentConfig(**cfg_kwargs),
+                )
+                return schema_cls.model_validate_json(_strip_json_fences(gem_resp.text)), "GEMINI_FLASH"
+            except Exception as gem_err:
+                last_err = gem_err
+
+        raise RuntimeError(
+            f"AI_PROVIDER_UNAVAILABLE: Vision comparison failed on all providers ({last_err})."
+        ) from last_err
+
+    def compare_before_after(
+        self,
+        before_jpeg: bytes,
+        after_jpeg: bytes,
+        issue_category: str,
+    ) -> Tuple[VerifyFixVisionSchema, str]:
+        prompt = (
+            "You are JanSetu's Civic Resolution Verification AI.\n"
+            "Image 1 is the BEFORE photo of a reported civic issue. Image 2 is the AFTER photo.\n"
+            f"Issue Category: {issue_category}\n"
+            "Evaluate:\n"
+            "1. sceneMatchScore (0-100): Do Image 1 and Image 2 show the exact same physical spot/landmarks (poles, buildings, road edges, walls)?\n"
+            "2. fixConfidenceScore (0-100): Is the reported civic problem visibly fixed in Image 2?\n"
+            "3. categoryVisibility: 'VISUAL' if the fix can be clearly judged from surface photos, or 'UNDERGROUND' for buried pipes/subsurface/drains.\n"
+            "4. reasoning: One concise sentence explaining your scores.\n"
+            "Respond strictly in JSON."
+        )
+        return self._run_structured_vision(prompt, [before_jpeg, after_jpeg], VerifyFixVisionSchema)
+
+    def compare_reopen_evidence(
+        self,
+        before_jpeg: bytes,
+        reopen_jpeg: bytes,
+        issue_category: str,
+        after_jpeg: Optional[bytes] = None,
+    ) -> Tuple[VerifyReopenVisionSchema, str]:
+        frames = [before_jpeg, reopen_jpeg] + ([after_jpeg] if after_jpeg else [])
+        prompt = (
+            "You are JanSetu's Citizen Reopen Verification AI.\n"
+            "Image 1 is the original BEFORE photo. Image 2 is the citizen's NEW REOPEN photo"
+            f"{' (Image 3 is the officer AFTER photo)' if after_jpeg else ''}.\n"
+            f"Issue Category: {issue_category}\n"
+            "Evaluate:\n"
+            "1. sceneMatchScore (0-100): Do Image 1 and Image 2 show the exact same location/landmarks?\n"
+            "2. defectStillVisibleScore (0-100): Is the civic defect still visibly broken/unfixed in Image 2?\n"
+            "3. reasoning: One concise sentence explaining your scores.\n"
+            "Respond strictly in JSON."
+        )
+        return self._run_structured_vision(prompt, frames, VerifyReopenVisionSchema)
+
+    def check_live_frame_alignment(
+        self,
+        before_jpeg: bytes,
+        live_jpeg: bytes,
+        issue_category: str,
+        mode: str,
+    ) -> Tuple[FrameHintVisionSchema, str]:
+        prompt = (
+            f"You are JanSetu's Live Camera Framing Assistant ({mode} mode).\n"
+            "Image 1 is the original BEFORE photo. Image 2 is the live camera viewfinder frame.\n"
+            f"Issue Category: {issue_category}\n"
+            "Check if Image 2 is aimed at the same physical spot/landmarks as Image 1.\n"
+            "Return JSON with:\n"
+            "- landmarksAligned: true if same spot/landmarks are clearly visible, else false\n"
+            "- alignmentScore: 0-100\n"
+            "- guidanceText: short 5-10 word instruction (e.g. 'Landmarks aligned — ready to capture' or 'Step back 2m to include the street pole')."
+        )
+        return self._run_structured_vision(prompt, [before_jpeg, live_jpeg], FrameHintVisionSchema)
