@@ -5,14 +5,8 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Scoped theme tokens (Citizen PWA default vs. [data-portal="v2"] Ops Portals)
-        primary: {
-          DEFAULT: "rgb(var(--js-primary-rgb) / <alpha-value>)",
-          dark: "#004AC6",
-          hover: "#1D4ED8",
-          soft: "#EFF6FF",
-          ring: "#DBEAFE",
-        },
+        // Exact Stitch "Civic Trust & Clarity" Token Palette
+        primary: "#001b2e",
         "on-primary": "#ffffff",
         "primary-container": "#123047",
         "on-primary-container": "#7c98b4",
@@ -45,43 +39,7 @@ export default {
         "error-container": "#ffdad6",
         "on-error-container": "#93000a",
 
-        surface: {
-          DEFAULT: "rgb(var(--js-surface-rgb) / <alpha-value>)",
-          lowest: "#ffffff",
-          low: "#f2f4f6",
-          base: "#eceef0",
-          high: "#e6e8ea",
-          highest: "#e0e3e5",
-          sidebar: "#F1F5F9",
-        },
-        canvas: "#F8FAFC",
-        ink: {
-          DEFAULT: "#0F172A",
-          variant: "#434655",
-          muted: "#64748B",
-        },
-        line: {
-          DEFAULT: "#E2E8F0",
-          subtle: "#E5E7EB",
-          strong: "#CBD5E1",
-        },
-        success: {
-          DEFAULT: "#059669",
-          dark: "#006243",
-          soft: "#ECFDF5",
-          border: "#A7F3D0",
-        },
-        warning: {
-          DEFAULT: "#D97706",
-          soft: "#FFFBEB",
-          border: "#FDE68A",
-        },
-        danger: {
-          DEFAULT: "#DC2626",
-          dark: "#BA1A1A",
-          soft: "#FEF2F2",
-          border: "#FECACA",
-        },
+        surface: "#f8f9ff",
         background: "#f8f9ff",
         "surface-bright": "#f8f9ff",
         "surface-dim": "#cbdbf5",
@@ -115,8 +73,6 @@ export default {
         card: "0 1px 3px rgba(18, 48, 71, 0.06), 0 1px 2px rgba(18, 48, 71, 0.04)",
         float: "0 10px 25px -5px rgba(18, 48, 71, 0.14)",
         fab: "0 4px 12px rgba(0, 106, 97, 0.30)",
-        popover: "0 8px 24px -4px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04)",
-        focus: "0 0 0 3px #DBEAFE",
       },
     },
   },
