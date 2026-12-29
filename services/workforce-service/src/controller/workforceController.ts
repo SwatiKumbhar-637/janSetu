@@ -133,6 +133,10 @@ export function createWorkforceHandler(
         const id = decodeURIComponent(path.match(/^\/v1\/je\/tasks\/([^/]+)\/red-flag$/)![1]);
         data = await jeService.redFlag(claims, id, body);
         message = "Issue red-flagged for Office Head review.";
+      } else if (method === "POST" && path.match(/^\/v1\/je\/tasks\/([^/]+)\/progress$/)) {
+        const id = decodeURIComponent(path.match(/^\/v1\/je\/tasks\/([^/]+)\/progress$/)![1]);
+        data = await jeService.postProgress(claims, id, body);
+        message = "Progress update recorded.";
       } else if (method === "POST" && path.match(/^\/v1\/je\/tasks\/([^/]+)\/submit-proof$/)) {
         const id = decodeURIComponent(path.match(/^\/v1\/je\/tasks\/([^/]+)\/submit-proof$/)![1]);
         data = await jeService.submitProof(claims, id, body, correlationId);

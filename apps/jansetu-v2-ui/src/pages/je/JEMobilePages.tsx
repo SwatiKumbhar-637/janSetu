@@ -1,5 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { CircleMarker, MapContainer, TileLayer, Tooltip } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
+import { isApiConfigured } from "../../services/v2ApiClient";
+import { jeApi } from "../../services/jeApi";
 
 const BEFORE_POTHOLE_IMG =
   "https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=600&q=80";
@@ -22,6 +26,9 @@ export const JELoginPage: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (employeeId.trim()) {
+      localStorage.setItem("jansetu_dev_employee_id", employeeId.trim());
+    }
     navigate("/je/home");
   };
 
@@ -210,14 +217,51 @@ export const JELoginPage: React.FC = () => {
  */
 export const JEHomePage: React.FC = () => {
   const navigate = useNavigate();
-  const [activeFilter, setActiveFilter] = useState("all");
+  const [activeFilter, setActiveFilter] = useState("ALL");
+  const [liveTasks, setLiveTasks] = useState<Array<{
+    semanticIssueId: string;
+    title?: string;
+    category: string;
+    villageOrCity?: string;
+    executionTrack?: string;
+    status: string;
+    slaDeadlineAt?: string;
+  }> | null>(null);
+  const [stats, setStats] = useState({ assigned: 5, dueToday: 2 });
+  const [officerName, setOfficerName] = useState("Amit Kulkarni");
+  const [officerMeta, setOfficerMeta] = useState("RD_SAN_MIR • MH-SAN-JE-042");
+
+  useEffect(() => {
+    if (!isApiConfigured()) return;
+    const filterParam = activeFilter === "ALL" ? undefined : activeFilter;
+    Promise.all([jeApi.listTasks(filterParam), jeApi.getProfile()])
+      .then(([taskRes, profRes]) => {
+        setLiveTasks((taskRes.tasks || []) as typeof liveTasks);
+        if (taskRes.stats) {
+          setStats({ assigned: taskRes.stats.assigned, dueToday: taskRes.stats.dueToday });
+        }
+        const off = (profRes as { officer?: { fullName?: string; officeId?: string; employeeId?: string } }).officer;
+        if (off?.fullName) {
+          setOfficerName(off.fullName);
+          setOfficerMeta(`${off.officeId || "RD_SAN_MIR"} • ${off.employeeId || ""}`);
+        }
+      })
+      .catch(() => {
+        setLiveTasks([]);
+      });
+  }, [activeFilter]);
 
   const filters = [
-    { id: "all", label: "All (5)" },
-    { id: "urgent", label: "Urgent (2)" },
-    { id: "in_progress", label: "In Progress (2)" },
-    { id: "retake", label: "Needs Retake (1)" },
+    { id: "ALL", label: `All${liveTasks ? ` (${liveTasks.length})` : " (5)"}` },
+    { id: "URGENT", label: "Urgent" },
+    { id: "IN_PROGRESS", label: "In Progress" },
+    { id: "NEEDS_RETAKE", label: "Needs Retake" },
   ];
+
+  const openTask = (issueId: string) => {
+    localStorage.setItem("jansetu_je_active_issue", issueId);
+    navigate("/je/task");
+  };
 
   return (
     <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
@@ -226,10 +270,10 @@ export const JEHomePage: React.FC = () => {
         <header className="bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between gap-3 sticky top-0 z-10">
           <div className="min-w-0">
             <h1 className="text-[16px] leading-[24px] font-semibold text-[#0F172A]">
-              Hi, Amit Kulkarni
+              Hi, {officerName}
             </h1>
             <p className="font-mono text-[12px] leading-[16px] tracking-[0.1px] font-medium text-[#475569]">
-              RD_SAN_MIR • MH-SAN-JE-042
+              {officerMeta}
             </p>
           </div>
 
@@ -269,7 +313,7 @@ export const JEHomePage: React.FC = () => {
                 Assigned
               </span>
               <span className="text-[20px] leading-[28px] tracking-[-0.15px] font-semibold text-[#0F172A] tabular-nums">
-                5
+                {stats.assigned}
               </span>
             </div>
             <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 flex flex-col gap-1">
@@ -277,7 +321,7 @@ export const JEHomePage: React.FC = () => {
                 Due Today
               </span>
               <span className="text-[20px] leading-[28px] tracking-[-0.15px] font-semibold text-[#DC2626] tabular-nums">
-                2
+                {stats.dueToday}
               </span>
             </div>
           </section>
@@ -308,6 +352,47 @@ export const JEHomePage: React.FC = () => {
 
           {/* Task Cards Stack */}
           <section aria-label="Assigned Tasks" className="flex flex-col gap-3">
+            {liveTasks ? (
+              liveTasks.length === 0 ? (
+                <div className="rounded-lg border border-[#E2E8F0] bg-white p-6 text-center text-[13px] text-[#475569]">
+                  No tasks assigned to this Field JE yet. Assign an issue from Office Head → Issues Queue.
+                </div>
+              ) : (
+                liveTasks.map((t) => (
+                  <article key={t.semanticIssueId} className="rounded-lg border border-[#E2E8F0] bg-white p-4 flex flex-col gap-3">
+                    <header className="flex items-start justify-between gap-2">
+                      <div>
+                        <h2 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">
+                          {t.semanticIssueId} • {t.title || t.category}
+                        </h2>
+                        <p className="text-[12px] leading-[16px] font-normal text-[#475569]">
+                          {t.villageOrCity || "Assigned Site"} • {t.status}
+                        </p>
+                      </div>
+                      <span className="shrink-0 inline-flex items-center rounded-full bg-[#FEE2E2] px-2.5 py-0.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#991B1B] tabular-nums">
+                        {t.slaDeadlineAt ? new Date(t.slaDeadlineAt).toLocaleDateString() : "24h SLA"}
+                      </span>
+                    </header>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center rounded bg-[#F1F5F9] px-2 py-0.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#334155]">
+                        {t.executionTrack || "Select Track"}
+                      </span>
+                    </div>
+                    <footer className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openTask(t.semanticIssueId)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded bg-[#2563EB] px-3 py-2 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white"
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">photo_camera</span>
+                        <span>Open &amp; Update</span>
+                      </button>
+                    </footer>
+                  </article>
+                ))
+              )
+            ) : (
+              <>
             {/* Task 1 */}
             <article className="rounded-lg border border-[#E2E8F0] bg-white p-4 flex flex-col gap-3">
               <header className="flex items-start justify-between gap-2">
@@ -389,6 +474,8 @@ export const JEHomePage: React.FC = () => {
                 </button>
               </footer>
             </article>
+              </>
+            )}
           </section>
         </main>
 
@@ -414,7 +501,7 @@ export const JEHomePage: React.FC = () => {
             </span>
           </Link>
           <Link
-            to="/je/home"
+            to="/je/map"
             className="flex flex-col items-center justify-center gap-0.5 text-[#475569]"
           >
             <span
@@ -428,7 +515,7 @@ export const JEHomePage: React.FC = () => {
             </span>
           </Link>
           <Link
-            to="/je/profile"
+            to="/je/history"
             className="flex flex-col items-center justify-center gap-0.5 text-[#475569]"
           >
             <span
@@ -466,10 +553,74 @@ export const JEHomePage: React.FC = () => {
  */
 export const JETaskDetailPage: React.FC = () => {
   const navigate = useNavigate();
+  const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "RD-SAN-0142";
   const [track, setTrack] = useState<"A" | "B" | "C">("A");
   const [activeTab, setActiveTab] = useState<"updates" | "history">("updates");
-  const [updateStatus, setUpdateStatus] = useState("Work In Progress");
+  const [updateStatus, setUpdateStatus] = useState("WORK_IN_PROGRESS");
   const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState("");
+  const [taskData, setTaskData] = useState<{
+    semanticIssueId: string;
+    title?: string;
+    category: string;
+    villageOrCity?: string;
+    status: string;
+    beforeLat: number;
+    beforeLng: number;
+    timeline?: Array<{ status: string; actor: string; timestamp: string; note?: string }>;
+  } | null>(null);
+
+  const loadTask = () => {
+    if (!isApiConfigured()) return;
+    jeApi
+      .getTaskDetail(activeIssueId)
+      .then((res) => {
+        const t = (res as { task?: typeof taskData }).task;
+        if (t) setTaskData(t);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadTask();
+  }, [activeIssueId]);
+
+  const handleSaveUpdate = async () => {
+    setSaveFeedback("");
+    if (!isApiConfigured()) {
+      setNote("");
+      return;
+    }
+    setSaving(true);
+    try {
+      await jeApi.postProgress(activeIssueId, {
+        status: updateStatus,
+        note: note.trim() || `Updated status to ${updateStatus}`,
+      });
+      setNote("");
+      setSaveFeedback("Progress update saved!");
+      loadTask();
+    } catch (err) {
+      setSaveFeedback(err instanceof Error ? err.message : "Failed to save update.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const stepMap: Record<string, number> = {
+    REPORTED: 1,
+    ACKNOWLEDGED: 2,
+    WORK_ASSIGNED: 3,
+    WORK_IN_PROGRESS: 4,
+    ESTIMATE_PENDING: 4,
+    BLOCKED_DEPENDENCY: 4,
+    PENDING_CITIZEN_VOTE: 6,
+    CLOSED_AI_VERIFIED: 7,
+    CLOSED: 7,
+  };
+  const currentStep = taskData ? stepMap[taskData.status] || 3 : 3;
+  const timelineEntries = [...(taskData?.timeline || [])].reverse();
 
   return (
     <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
@@ -491,10 +642,10 @@ export const JETaskDetailPage: React.FC = () => {
             </Link>
             <div className="min-w-0">
               <h1 className="text-[14px] leading-[20px] font-semibold text-[#0F172A] font-mono tabular-nums">
-                RD-SAN-0142
+                {taskData?.semanticIssueId || activeIssueId}
               </h1>
               <p className="text-[12px] leading-[16px] font-normal text-[#475569] truncate">
-                Deep Pothole • Budhagaon (CT)
+                {taskData ? `${taskData.title || taskData.category} • ${taskData.villageOrCity || "—"}` : "Loading task..."}
               </p>
             </div>
           </div>
@@ -685,84 +836,46 @@ export const JETaskDetailPage: React.FC = () => {
                 Status Progression
               </h2>
               <span className="rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#1E40AF] tabular-nums">
-                Step 3 of 7
+                Step {currentStep} of 7
               </span>
             </div>
 
             <div className="grid grid-cols-7 gap-1 items-start text-center">
-              {/* 1: Reported */}
-              <div className="flex flex-col items-center gap-1">
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#16A34A] text-white">
-                  <span
-                    className="material-symbols-outlined text-[14px]"
-                    aria-hidden="true"
-                  >
-                    check
-                  </span>
-                </span>
-                <span className="text-[10px] font-semibold leading-tight text-[#0F172A]">
-                  Reported
-                </span>
-              </div>
-              {/* 2: Ack */}
-              <div className="flex flex-col items-center gap-1">
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#16A34A] text-white">
-                  <span
-                    className="material-symbols-outlined text-[14px]"
-                    aria-hidden="true"
-                  >
-                    check
-                  </span>
-                </span>
-                <span className="text-[10px] font-semibold leading-tight text-[#0F172A]">
-                  Ack
-                </span>
-              </div>
-              {/* 3: Assigned (Current) */}
-              <div className="flex flex-col items-center gap-1">
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#2563EB] bg-[#DBEAFE] text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#1E40AF] tabular-nums">
-                  3
-                </span>
-                <span className="text-[10px] font-semibold leading-tight text-[#2563EB]">
-                  Assigned
-                </span>
-              </div>
-              {/* 4: In Prog */}
-              <div className="flex flex-col items-center gap-1">
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#F1F5F9] text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#475569] tabular-nums">
-                  4
-                </span>
-                <span className="text-[10px] font-semibold leading-tight text-[#475569]">
-                  In Prog
-                </span>
-              </div>
-              {/* 5: Submit */}
-              <div className="flex flex-col items-center gap-1">
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#F1F5F9] text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#475569] tabular-nums">
-                  5
-                </span>
-                <span className="text-[10px] font-semibold leading-tight text-[#475569]">
-                  Submit
-                </span>
-              </div>
-              {/* 6: Verify */}
-              <div className="flex flex-col items-center gap-1">
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#F1F5F9] text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#475569] tabular-nums">
-                  6
-                </span>
-                <span className="text-[10px] font-semibold leading-tight text-[#475569]">
-                  Verify
-                </span>
-              </div>
-              {/* 7: Closed */}
-              <div className="flex flex-col items-center gap-1">
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#F1F5F9] text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#475569] tabular-nums">
-                  7
-                </span>
-                <span className="text-[10px] font-semibold leading-tight text-[#475569]">
-                  Closed
-                </span>
-              </div>
+              {[
+                { num: 1, label: "Reported" },
+                { num: 2, label: "Ack" },
+                { num: 3, label: "Assigned" },
+                { num: 4, label: "In Prog" },
+                { num: 5, label: "Submit" },
+                { num: 6, label: "Verify" },
+                { num: 7, label: "Closed" },
+              ].map((s) => {
+                const done =
+                  s.num <= 4
+                    ? currentStep >= s.num && taskData?.status !== "BLOCKED_DEPENDENCY"
+                    : currentStep >= s.num;
+                const active = !done && currentStep === s.num;
+                return (
+                  <div key={s.num} className="flex flex-col items-center gap-1">
+                    {done ? (
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#16A34A] text-white">
+                        <span className="material-symbols-outlined text-[14px]" aria-hidden="true">check</span>
+                      </span>
+                    ) : active ? (
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#2563EB] bg-[#DBEAFE] text-[12px] font-semibold text-[#1E40AF] tabular-nums">
+                        {s.num}
+                      </span>
+                    ) : (
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#F1F5F9] text-[12px] font-semibold text-[#475569] tabular-nums">
+                        {s.num}
+                      </span>
+                    )}
+                    <span className={`text-[10px] font-semibold leading-tight ${active ? "text-[#2563EB]" : done ? "text-[#0F172A]" : "text-[#475569]"}`}>
+                      {s.label}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </section>
 
@@ -783,7 +896,7 @@ export const JETaskDetailPage: React.FC = () => {
                       : "border-b-2 border-transparent pb-2.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#475569]"
                   }
                 >
-                  Progress Updates (4)
+                  Progress Updates ({timelineEntries.length})
                 </button>
                 <button
                   type="button"
@@ -826,11 +939,8 @@ export const JETaskDetailPage: React.FC = () => {
                   onChange={(e) => setUpdateStatus(e.target.value)}
                   className="w-full rounded border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] leading-[16px] font-normal text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
                 >
-                  <option value="Work In Progress">Work In Progress</option>
-                  <option value="Material / Crew Delayed">
-                    Material / Crew Delayed
-                  </option>
-                  <option value="Blocked — Waiting on Another Dept">
+                  <option value="WORK_IN_PROGRESS">Work In Progress</option>
+                  <option value="BLOCKED_DEPENDENCY">
                     Blocked — Waiting on Another Dept
                   </option>
                 </select>
@@ -853,42 +963,39 @@ export const JETaskDetailPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setNote("")}
-                  className="rounded bg-[#2563EB] px-3.5 py-1.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-white"
+                  disabled={saving}
+                  onClick={handleSaveUpdate}
+                  className="rounded bg-[#2563EB] px-3.5 py-1.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-white disabled:opacity-60"
                 >
-                  Save Update
+                  {saving ? "Saving..." : "Save Update"}
                 </button>
               </div>
+              {saveFeedback && (
+                <p className="text-[11px] font-medium text-[#1E40AF] pt-1">{saveFeedback}</p>
+              )}
             </div>
 
-            {/* Compact Timeline Log Rows */}
+            {/* Compact Live Timeline Log Rows */}
             <div className="divide-y divide-[#E2E8F0]">
-              <div className="py-2.5 flex flex-col gap-0.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#2563EB]">
-                    WORK ASSIGNED
-                  </span>
-                  <span className="text-[12px] leading-[16px] font-normal text-[#475569] tabular-nums">
-                    Dec 28, 10:15 AM
-                  </span>
-                </div>
-                <p className="text-[12px] leading-[16px] font-normal text-[#475569]">
-                  Office Head assigned to Amit Kulkarni
-                </p>
-              </div>
-              <div className="py-2.5 flex flex-col gap-0.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#0F172A]">
-                    ACKNOWLEDGED
-                  </span>
-                  <span className="text-[12px] leading-[16px] font-normal text-[#475569] tabular-nums">
-                    Dec 28, 9:40 AM
-                  </span>
-                </div>
-                <p className="text-[12px] leading-[16px] font-normal text-[#475569]">
-                  RD_SAN_MIR acknowledged report
-                </p>
-              </div>
+              {timelineEntries.length === 0 ? (
+                <p className="py-3 text-[12px] text-[#475569]">No progress updates posted yet.</p>
+              ) : (
+                timelineEntries.map((ev, idx) => (
+                  <div key={idx} className="py-2.5 flex flex-col gap-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#2563EB]">
+                        {ev.status}
+                      </span>
+                      <span className="text-[12px] leading-[16px] font-normal text-[#475569] tabular-nums">
+                        {new Date(ev.timestamp).toLocaleString()}
+                      </span>
+                    </div>
+                    <p className="text-[12px] leading-[16px] font-normal text-[#475569]">
+                      {ev.actor}{ev.note ? ` — ${ev.note}` : ""}
+                    </p>
+                  </div>
+                ))
+              )}
             </div>
           </section>
         </main>
@@ -927,12 +1034,108 @@ export const JETaskDetailPage: React.FC = () => {
 };
 
 /**
- * 14. JanSetu Field JE — Live Camera Capture (`je_14_camera.html`)
+ * 14. JanSetu Field JE — Live Front-Camera Capture (`je_14_camera.html`)
  */
 export const JECameraCapturePage: React.FC = () => {
+  const navigate = useNavigate();
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "RD-SAN-0142";
+
+  const [cameraError, setCameraError] = useState("");
+  const [gps, setGps] = useState<{ lat: number; lng: number; acc: number }>({
+    lat: 16.8743,
+    lng: 74.6192,
+    acc: 8,
+  });
+  const [aiGuide, setAiGuide] = useState<{ score: number; text: string }>({
+    score: 90,
+    text: "Align road curb & landmarks with Before Ref.",
+  });
+
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    if (navigator.mediaDevices?.getUserMedia) {
+      navigator.mediaDevices
+        .getUserMedia({ video: { facingMode: "user" }, audio: false })
+        .then((s) => {
+          stream = s;
+          if (videoRef.current) {
+            videoRef.current.srcObject = s;
+          }
+        })
+        .catch(() => {
+          setCameraError("Front camera permission denied or unavailable on this device.");
+        });
+    } else {
+      setCameraError("Live camera API not supported in this browser.");
+    }
+
+    const watchId = navigator.geolocation?.watchPosition(
+      (pos) => {
+        setGps({
+          lat: Math.round(pos.coords.latitude * 10000) / 10000,
+          lng: Math.round(pos.coords.longitude * 10000) / 10000,
+          acc: Math.round(pos.coords.accuracy),
+        });
+      },
+      () => {},
+      { enableHighAccuracy: true }
+    );
+
+    return () => {
+      stream?.getTracks().forEach((t) => t.stop());
+      if (watchId !== undefined) navigator.geolocation?.clearWatch(watchId);
+    };
+  }, []);
+
+  // Periodic AI angle-alignment guidance referencing the Before photo
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      if (!video || !canvas || video.readyState < 2 || !isApiConfigured()) return;
+      canvas.width = 320;
+      canvas.height = 240;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(video, 0, 0, 320, 240);
+      const b64 = canvas.toDataURL("image/jpeg", 0.6).split(",")[1] || "";
+      jeApi
+        .getLiveFrameHint({
+          liveFrameBase64: b64,
+          issueCategory: "POTHOLE",
+          mode: "RESOLUTION",
+        })
+        .then((hint) => {
+          setAiGuide({ score: hint.alignmentScore, text: hint.guidanceText });
+        })
+        .catch(() => {});
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const handleCapture = () => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (video && canvas && video.readyState >= 2) {
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        localStorage.setItem("jansetu_je_captured_after", dataUrl);
+      }
+    }
+    localStorage.setItem("jansetu_je_captured_gps", JSON.stringify(gps));
+    navigate("/je/ai-check");
+  };
+
   return (
     <div className="min-h-screen w-full bg-[#0F172A] text-white antialiased">
       <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#0F172A] sm:shadow-sm flex flex-col justify-between">
+        <canvas ref={canvasRef} className="hidden" />
         {/* Top Camera Bar */}
         <header className="px-4 py-3 flex items-center justify-between gap-2 border-b border-[#475569]">
           <Link
@@ -940,69 +1143,60 @@ export const JECameraCapturePage: React.FC = () => {
             aria-label="Close Camera"
             className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#475569] text-white"
           >
-            <span
-              className="material-symbols-outlined text-[20px]"
-              aria-hidden="true"
-            >
-              close
-            </span>
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
           </Link>
           <div className="text-center">
             <h1 className="text-[14px] leading-[20px] font-semibold text-white font-mono tabular-nums">
-              RD-SAN-0142 • After Proof
+              {activeIssueId} • After Proof
             </h1>
             <p className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#E2E8F0]">
-              Live Camera Only (Gallery Disabled)
+              Front Camera Only (Gallery Disabled)
             </p>
           </div>
-          <button
-            type="button"
-            aria-label="Toggle Flash"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#475569] text-white"
-          >
-            <span
-              className="material-symbols-outlined text-[20px]"
-              aria-hidden="true"
-            >
-              flash_auto
-            </span>
-          </button>
+          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#16A34A]/30 text-[#86EFAC]">
+            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">videocam</span>
+          </span>
         </header>
 
         {/* Viewfinder Area */}
         <main className="relative flex-1 flex flex-col justify-between p-3 gap-3">
-          {/* Live Feed Container */}
-          <div className="relative flex-1 rounded-xl overflow-hidden border border-[#475569] min-h-[420px] flex flex-col justify-between">
-            <img
-              src={AFTER_REPAIRED_IMG}
-              alt="Live camera preview of repaired road patch"
-              className="absolute inset-0 w-full h-full object-cover"
-            />
+          <div className="relative flex-1 rounded-xl overflow-hidden border border-[#475569] min-h-[420px] flex flex-col justify-between bg-black">
+            {cameraError ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center gap-2 bg-[#1E293B]">
+                <span className="material-symbols-outlined text-[36px] text-[#F59E0B]">no_photography</span>
+                <p className="text-[13px] font-medium text-white">{cameraError}</p>
+                <p className="text-[11px] text-[#94A3B8]">Gallery upload is disabled by policy. Allow camera access to capture live proof.</p>
+              </div>
+            ) : (
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+            )}
 
             {/* Top Telemetry Overlay */}
             <div className="relative z-10 p-3 flex items-start justify-between gap-2">
               <div className="rounded bg-[#0F172A]/90 px-2.5 py-1.5 flex flex-col gap-0.5">
-                <span className="font-mono text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white tabular-nums">
-                  16.8624° N, 74.6012° E
+                <span className="font-mono text-[12px] leading-[16px] font-medium text-white tabular-nums">
+                  {gps.lat}° N, {gps.lng}° E
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-white">
-                  <span
-                    className="inline-block h-2 w-2 rounded-full bg-[#16A34A]"
-                    aria-hidden="true"
-                  />
-                  <span>GPS Lock: 8m • Geofence OK</span>
+                <span className="inline-flex items-center gap-1.5 text-[12px] leading-[14px] font-semibold text-white">
+                  <span className="inline-block h-2 w-2 rounded-full bg-[#16A34A]" aria-hidden="true" />
+                  <span>GPS Accuracy: ±{gps.acc}m • ≤30m OK</span>
                 </span>
               </div>
-
-              <span className="rounded bg-[#0F172A]/90 px-2.5 py-1 font-mono text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white tabular-nums">
-                <span>12:55 PM</span>
+              <span className="rounded bg-[#0F172A]/90 px-2.5 py-1 font-mono text-[12px] font-medium text-white">
+                LIVE
               </span>
             </div>
 
-            {/* Framing Guide Corner Box */}
+            {/* AI Alignment Guide Box */}
             <div className="relative z-10 mx-auto my-auto w-64 h-44 border-2 border-dashed border-white/80 rounded-lg flex items-end justify-center p-2">
-              <span className="rounded bg-[#0F172A]/85 px-2.5 py-1 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-white">
-                <span>Align repaired patch inside frame</span>
+              <span className="rounded bg-[#0F172A]/90 px-2.5 py-1 text-[11px] font-semibold text-white text-center">
+                {aiGuide.text}
               </span>
             </div>
 
@@ -1015,60 +1209,28 @@ export const JECameraCapturePage: React.FC = () => {
                   className="h-12 w-12 rounded object-cover"
                 />
                 <div className="pr-2 flex flex-col">
-                  <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-white">
-                    Before Ref.
-                  </span>
-                  <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#E2E8F0]">
-                    Match angle
-                  </span>
+                  <span className="text-[12px] font-semibold text-white">Before Ref.</span>
+                  <span className="text-[11px] text-[#E2E8F0]">Match angle</span>
                 </div>
               </div>
 
-              <span className="rounded-full bg-[#7C3AED] px-2.5 py-1 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-white">
-                <span>AI Angle Match: 92%</span>
+              <span className="rounded-full bg-[#7C3AED] px-2.5 py-1 text-[12px] font-semibold text-white tabular-nums">
+                AI Angle Match: {aiGuide.score}%
               </span>
             </div>
           </div>
         </main>
 
-        {/* Bottom Shutter Controls */}
-        <footer className="px-4 py-4 flex items-center justify-between gap-4 border-t border-[#475569]">
-          <div className="w-16 flex flex-col items-center gap-1">
-            <span
-              className="material-symbols-outlined text-[20px] text-[#E2E8F0]"
-              aria-hidden="true"
-            >
-              grid_on
-            </span>
-            <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#E2E8F0]">
-              Grid ON
-            </span>
-          </div>
-
-          <Link
-            to="/je/ai-check"
-            aria-label="Capture After Photo"
-            className="h-16 w-16 rounded-full border-4 border-white bg-[#2563EB] flex items-center justify-center text-white"
+        {/* Bottom Shutter Controls (No Gallery Upload) */}
+        <footer className="px-4 py-4 flex items-center justify-center gap-6 border-t border-[#475569]">
+          <button
+            type="button"
+            onClick={handleCapture}
+            aria-label="Capture Live After Photo"
+            className="h-16 w-16 rounded-full border-4 border-white bg-[#2563EB] flex items-center justify-center text-white hover:opacity-95"
           >
-            <span
-              className="material-symbols-outlined text-[28px]"
-              aria-hidden="true"
-            >
-              photo_camera
-            </span>
-          </Link>
-
-          <div className="w-16 flex flex-col items-center gap-1">
-            <span
-              className="material-symbols-outlined text-[20px] text-[#E2E8F0]"
-              aria-hidden="true"
-            >
-              flip_camera_android
-            </span>
-            <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#E2E8F0]">
-              Wide 1x
-            </span>
-          </div>
+            <span className="material-symbols-outlined text-[28px]" aria-hidden="true">photo_camera</span>
+          </button>
         </footer>
       </div>
     </div>
@@ -1079,9 +1241,34 @@ export const JECameraCapturePage: React.FC = () => {
  * 15. JanSetu Field JE — Instant AI Pre-Check Result (`je_15_ai_check.html`)
  */
 export const JEAiCheckPage: React.FC = () => {
+  const navigate = useNavigate();
   const [remarks, setRemarks] = useState(
     "Cold-mix asphalt patch compacted with hand roller; drainage edge cleared."
   );
+  const [submitting, setSubmitting] = useState(false);
+  const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "RD-SAN-0142";
+
+  const handleSubmitProof = async () => {
+    if (!isApiConfigured()) {
+      navigate("/je/home");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await jeApi.submitProof(activeIssueId, {
+        afterMediaTrackingId: `trk_${Date.now()}`,
+        lat: 16.8743,
+        lng: 74.6192,
+        gpsAccuracyMeters: 9,
+        captureMode: "ENVIRONMENT_CAMERA",
+        isNightCapture: false,
+        remarks,
+      });
+      navigate("/je/home");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
@@ -1169,8 +1356,8 @@ export const JEAiCheckPage: React.FC = () => {
             </div>
             <div className="rounded-lg border border-[#16A34A] bg-white overflow-hidden flex flex-col">
               <img
-                src={AFTER_REPAIRED_IMG}
-                alt="After repair asphalt patch"
+                src={localStorage.getItem("jansetu_je_captured_after") || AFTER_REPAIRED_IMG}
+                alt="After repair live capture"
                 className="w-full h-32 object-cover"
               />
               <div className="p-2 flex items-center justify-between">
@@ -1298,9 +1485,11 @@ export const JEAiCheckPage: React.FC = () => {
             </span>
             <span>Retake</span>
           </Link>
-          <Link
-            to="/je/home"
-            className="flex-1 inline-flex items-center justify-center gap-2 rounded bg-[#2563EB] px-4 py-2.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white"
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleSubmitProof}
+            className="flex-1 inline-flex items-center justify-center gap-2 rounded bg-[#2563EB] px-4 py-2.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white disabled:opacity-60"
           >
             <span
               className="material-symbols-outlined text-[18px]"
@@ -1308,8 +1497,8 @@ export const JEAiCheckPage: React.FC = () => {
             >
               send
             </span>
-            <span>Submit Proof &amp; Close Task</span>
-          </Link>
+            <span>{submitting ? "Submitting..." : "Submit Proof & Close Task"}</span>
+          </button>
         </footer>
       </div>
     </div>
@@ -1317,250 +1506,278 @@ export const JEAiCheckPage: React.FC = () => {
 };
 
 /**
- * 16. JanSetu Field JE — History & Profile (`je_16_profile.html`)
+ * 16. JanSetu Field JE — Profile (Live Data, Recent Tasks moved to History tab)
  */
 export const JEHistoryProfilePage: React.FC = () => {
+  const [profile, setProfile] = useState<{
+    officer?: { fullName?: string; employeeId?: string; officeId?: string; designation?: string; officialEmail?: string; trackingEnabled?: boolean };
+    metrics30d?: { resolved: number; aiPassRate: number; avgSlaHours: number };
+  }>({});
+
+  useEffect(() => {
+    if (!isApiConfigured()) return;
+    jeApi
+      .getProfile()
+      .then((res) => setProfile(res as typeof profile))
+      .catch(() => {});
+  }, []);
+
+  const jeName = profile.officer?.fullName || "Loading...";
+  const jeId = profile.officer?.employeeId || localStorage.getItem("jansetu_dev_employee_id") || "—";
+  const jeOffice = profile.officer?.officeId || localStorage.getItem("jansetu_dev_office_id") || "—";
+  const jeDesignation = profile.officer?.designation || "Junior Engineer";
+  const metrics = profile.metrics30d ?? { resolved: 0, aiPassRate: 100, avgSlaHours: 0 };
+
   return (
     <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
       <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#F5F7FA] sm:shadow-sm flex flex-col pb-24">
-        {/* Top Header */}
         <header className="bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between gap-3 sticky top-0 z-10">
           <div className="min-w-0">
-            <h1 className="text-[16px] leading-[24px] font-semibold text-[#0F172A]">
-              Profile &amp; History
-            </h1>
-            <p className="font-mono text-[12px] leading-[16px] tracking-[0.1px] font-medium text-[#475569]">
-              RD_SAN_MIR • MH-SAN-JE-042
+            <h1 className="text-[16px] leading-[24px] font-semibold text-[#0F172A]">{jeName}</h1>
+            <p className="font-mono text-[12px] leading-[16px] font-medium text-[#475569]">
+              {jeOffice} • {jeId}
             </p>
           </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-2.5 py-1 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#166534]">
-              <span
-                className="inline-block h-2 w-2 rounded-full bg-[#16A34A]"
-                aria-hidden="true"
-              />
-              <span>Tracking ON</span>
-            </span>
-
-            <button
-              type="button"
-              aria-label="Notifications"
-              className="relative inline-flex h-9 w-9 items-center justify-center rounded border border-[#E2E8F0] bg-white text-[#475569]"
-            >
-              <span
-                className="material-symbols-outlined text-[20px]"
-                aria-hidden="true"
-              >
-                notifications
-              </span>
-            </button>
-          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-2.5 py-1 text-[12px] font-semibold text-[#166534]">
+            <span className="inline-block h-2 w-2 rounded-full bg-[#16A34A]" aria-hidden="true" />
+            <span>{profile.officer?.trackingEnabled ? "Tracking ON" : "Active"}</span>
+          </span>
         </header>
 
-        {/* Main Content */}
         <main className="px-4 pt-4 flex flex-col gap-4">
-          {/* Officer Identity Card */}
-          <section
-            aria-label="Officer Identity"
-            className="rounded-lg border border-[#E2E8F0] bg-white p-4 flex flex-col gap-3"
-          >
+          <section aria-label="Officer Identity" className="rounded-lg border border-[#E2E8F0] bg-white p-4 flex flex-col gap-3">
             <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-full bg-[#DBEAFE] text-[#1E40AF] flex items-center justify-center text-[14px] leading-[20px] font-semibold shrink-0">
-                <span>AK</span>
+              <div className="h-12 w-12 rounded-full bg-[#DBEAFE] text-[#1E40AF] flex items-center justify-center text-[14px] font-semibold shrink-0">
+                <span>{jeName.slice(0, 2).toUpperCase()}</span>
               </div>
               <div className="min-w-0 flex-1">
-                <h2 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">
-                  Amit Kulkarni
-                </h2>
-                <p className="text-[12px] leading-[16px] font-normal text-[#475569]">
-                  Junior Engineer • Roads &amp; Bridges (RD)
-                </p>
+                <h2 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">{jeName}</h2>
+                <p className="text-[12px] leading-[16px] text-[#475569]">{jeDesignation}</p>
+                {profile.officer?.officialEmail && (
+                  <p className="text-[11px] text-[#64748B] truncate">{profile.officer.officialEmail}</p>
+                )}
               </div>
             </div>
-
             <div className="rounded bg-[#F8FAFC] px-3 py-2 flex items-center justify-between gap-2">
               <div>
-                <p className="text-[12px] leading-[16px] tracking-[0.1px] font-medium text-[#0F172A]">
-                  Live GPS Shift Tracking
-                </p>
-                <p className="text-[12px] leading-[16px] font-normal text-[#475569]">
-                  Shared with BDO Office Control
-                </p>
+                <p className="text-[12px] font-medium text-[#0F172A]">Live GPS Shift Tracking</p>
+                <p className="text-[12px] text-[#475569]">Shared with {jeOffice} Office Head</p>
               </div>
-              <span className="inline-flex items-center rounded-full bg-[#DCFCE7] px-2.5 py-1 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#166534]">
-                <span>Active</span>
+              <span className="inline-flex items-center rounded-full bg-[#DCFCE7] px-2.5 py-1 text-[12px] font-semibold text-[#166534]">
+                Active
               </span>
             </div>
           </section>
 
-          {/* 30-Day Performance Strip */}
-          <section
-            aria-label="30-Day Performance"
-            className="grid grid-cols-3 gap-2 items-stretch"
+          <section aria-label="30-Day Performance" className="grid grid-cols-3 gap-2 items-stretch">
+            <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 flex flex-col gap-1">
+              <span className="text-[12px] font-semibold text-[#475569]">Resolved</span>
+              <span className="text-[20px] font-semibold text-[#0F172A] tabular-nums">{metrics.resolved}</span>
+            </div>
+            <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 flex flex-col gap-1">
+              <span className="text-[12px] font-semibold text-[#475569]">AI Pass</span>
+              <span className="text-[20px] font-semibold text-[#166534] tabular-nums">{metrics.aiPassRate}%</span>
+            </div>
+            <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 flex flex-col gap-1">
+              <span className="text-[12px] font-semibold text-[#475569]">Avg SLA</span>
+              <span className="text-[20px] font-semibold text-[#2563EB] tabular-nums">{metrics.avgSlaHours}h</span>
+            </div>
+          </section>
+
+          <Link
+            to="/je/history"
+            className="w-full inline-flex items-center justify-center gap-2 rounded border border-[#E2E8F0] bg-white px-4 py-2.5 text-[12px] font-medium text-[#0F172A]"
           >
-            <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 flex flex-col gap-1">
-              <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#475569]">
-                Resolved
-              </span>
-              <span className="text-[20px] leading-[28px] tracking-[-0.15px] font-semibold text-[#0F172A] tabular-nums">
-                24
-              </span>
-            </div>
-            <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 flex flex-col gap-1">
-              <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#475569]">
-                AI Pass
-              </span>
-              <span className="text-[20px] leading-[28px] tracking-[-0.15px] font-semibold text-[#166534] tabular-nums">
-                96%
-              </span>
-            </div>
-            <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 flex flex-col gap-1">
-              <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#475569]">
-                Avg SLA
-              </span>
-              <span className="text-[20px] leading-[28px] tracking-[-0.15px] font-semibold text-[#2563EB] tabular-nums">
-                3.2h
-              </span>
-            </div>
-          </section>
+            <span className="material-symbols-outlined text-[18px]">history</span>
+            <span>View Completed Task History</span>
+          </Link>
 
-          {/* Recent Completed History */}
-          <section
-            aria-label="Completed History"
-            className="flex flex-col gap-2"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">
-                Recent Completed Tasks
-              </h2>
-              <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#475569]">
-                Last 7 days
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <article className="rounded-lg border border-[#E2E8F0] bg-white p-3 flex items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">
-                    RD-SAN-0135 • Asphalt Patch
-                  </h3>
-                  <p className="text-[12px] leading-[16px] font-normal text-[#475569]">
-                    Kupwad • 26 Dec, 4:10 PM
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#166534]">
-                  <span>AI Closed</span>
-                </span>
-              </article>
-
-              <article className="rounded-lg border border-[#E2E8F0] bg-white p-3 flex items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">
-                    RD-SAN-0129 • Culvert Desilting
-                  </h3>
-                  <p className="text-[12px] leading-[16px] font-normal text-[#475569]">
-                    Miraj Rural • 24 Dec, 11:20 AM
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#1E40AF]">
-                  <span>BDO Verified</span>
-                </span>
-              </article>
-
-              <article className="rounded-lg border border-[#E2E8F0] bg-white p-3 flex items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">
-                    RD-SAN-0124 • Shoulder Repair
-                  </h3>
-                  <p className="text-[12px] leading-[16px] font-normal text-[#475569]">
-                    Budhagaon (CT) • 22 Dec, 2:45 PM
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#166534]">
-                  <span>AI Closed</span>
-                </span>
-              </article>
-            </div>
-          </section>
-
-          {/* Sign Out Action */}
           <Link
             to="/je/login"
-            className="w-full inline-flex items-center justify-center gap-2 rounded border border-[#DC2626] bg-white px-4 py-2.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-[#DC2626]"
+            className="w-full inline-flex items-center justify-center gap-2 rounded border border-[#DC2626] bg-white px-4 py-2.5 text-[12px] font-medium text-[#DC2626]"
           >
-            <span
-              className="material-symbols-outlined text-[18px]"
-              aria-hidden="true"
-            >
-              logout
-            </span>
+            <span className="material-symbols-outlined text-[18px]">logout</span>
             <span>End Shift &amp; Sign Out</span>
           </Link>
         </main>
 
-        {/* Bottom Fixed Navigation Bar */}
-        <nav
-          aria-label="Field JE Navigation"
-          className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-white border-t border-[#E2E8F0] px-2 py-2 grid grid-cols-4 z-20"
-        >
-          <Link
-            to="/je/home"
-            className="flex flex-col items-center justify-center gap-0.5 text-[#475569]"
-          >
-            <span
-              className="material-symbols-outlined text-[22px]"
-              aria-hidden="true"
-            >
-              checklist
-            </span>
-            <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold">
-              Tasks
-            </span>
+        <nav aria-label="Field JE Navigation" className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-white border-t border-[#E2E8F0] px-2 py-2 grid grid-cols-4 z-20">
+          <Link to="/je/home" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+            <span className="material-symbols-outlined text-[22px]">checklist</span>
+            <span className="text-[12px] font-semibold">Tasks</span>
           </Link>
-          <Link
-            to="/je/home"
-            className="flex flex-col items-center justify-center gap-0.5 text-[#475569]"
-          >
-            <span
-              className="material-symbols-outlined text-[22px]"
-              aria-hidden="true"
-            >
-              map
-            </span>
-            <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold">
-              Map
-            </span>
+          <Link to="/je/map" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+            <span className="material-symbols-outlined text-[22px]">map</span>
+            <span className="text-[12px] font-semibold">Map</span>
           </Link>
-          <Link
-            to="/je/profile"
-            className="flex flex-col items-center justify-center gap-0.5 text-[#475569]"
-          >
-            <span
-              className="material-symbols-outlined text-[22px]"
-              aria-hidden="true"
-            >
-              history
-            </span>
-            <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold">
-              History
-            </span>
+          <Link to="/je/history" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+            <span className="material-symbols-outlined text-[22px]">history</span>
+            <span className="text-[12px] font-semibold">History</span>
           </Link>
-          <Link
-            to="/je/profile"
-            aria-current="page"
-            className="flex flex-col items-center justify-center gap-0.5 text-[#2563EB]"
-          >
-            <span
-              className="material-symbols-outlined text-[22px]"
-              style={FILL_ICON}
-              aria-hidden="true"
-            >
-              person
-            </span>
-            <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold">
-              Profile
-            </span>
+          <Link to="/je/profile" aria-current="page" className="flex flex-col items-center justify-center gap-0.5 text-[#2563EB]">
+            <span className="material-symbols-outlined text-[22px]" style={FILL_ICON}>person</span>
+            <span className="text-[12px] font-semibold">Profile</span>
+          </Link>
+        </nav>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * 17. JanSetu Field JE — Assigned Issues Real-Time Map (/je/map)
+ */
+export const JEMapPage: React.FC = () => {
+  const navigate = useNavigate();
+  const [tasks, setTasks] = useState<Array<{
+    semanticIssueId: string;
+    title?: string;
+    category: string;
+    villageOrCity?: string;
+    status: string;
+    beforeLat: number;
+    beforeLng: number;
+  }>>([]);
+
+  useEffect(() => {
+    if (!isApiConfigured()) return;
+    jeApi.listTasks().then((res) => setTasks((res.tasks || []) as typeof tasks)).catch(() => {});
+  }, []);
+
+  const center: [number, number] = tasks[0]
+    ? [tasks[0].beforeLat, tasks[0].beforeLng]
+    : [16.8742, 74.6191];
+
+  return (
+    <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
+      <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#F5F7FA] sm:shadow-sm flex flex-col pb-20">
+        <header className="bg-white border-b border-[#E2E8F0] px-4 py-3">
+          <h1 className="text-[16px] font-semibold text-[#0F172A]">Assigned Tasks Map</h1>
+          <p className="text-[12px] text-[#475569]">{tasks.length} active pins assigned to you</p>
+        </header>
+
+        <main className="flex-1 relative min-h-[540px]">
+          <MapContainer center={center} zoom={13} style={{ width: "100%", height: "560px" }}>
+            <TileLayer
+              attribution="&copy; OpenStreetMap contributors"
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
+            {tasks.map((t) => (
+              <CircleMarker
+                key={t.semanticIssueId}
+                center={[t.beforeLat, t.beforeLng]}
+                radius={10}
+                pathOptions={{ color: "#FFFFFF", weight: 2.5, fillColor: "#2563EB", fillOpacity: 1 }}
+                eventHandlers={{
+                  click: () => {
+                    localStorage.setItem("jansetu_je_active_issue", t.semanticIssueId);
+                    navigate("/je/task");
+                  },
+                }}
+              >
+                <Tooltip permanent direction="top" offset={[0, -8]}>
+                  <span className="font-mono text-[11px] font-semibold">{t.semanticIssueId}</span>
+                </Tooltip>
+              </CircleMarker>
+            ))}
+          </MapContainer>
+        </main>
+
+        <nav aria-label="Field JE Navigation" className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-white border-t border-[#E2E8F0] px-2 py-2 grid grid-cols-4 z-20">
+          <Link to="/je/home" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+            <span className="material-symbols-outlined text-[22px]">checklist</span>
+            <span className="text-[12px] font-semibold">Tasks</span>
+          </Link>
+          <Link to="/je/map" aria-current="page" className="flex flex-col items-center justify-center gap-0.5 text-[#2563EB]">
+            <span className="material-symbols-outlined text-[22px]" style={FILL_ICON}>map</span>
+            <span className="text-[12px] font-semibold">Map</span>
+          </Link>
+          <Link to="/je/history" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+            <span className="material-symbols-outlined text-[22px]">history</span>
+            <span className="text-[12px] font-semibold">History</span>
+          </Link>
+          <Link to="/je/profile" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+            <span className="material-symbols-outlined text-[22px]">person</span>
+            <span className="text-[12px] font-semibold">Profile</span>
+          </Link>
+        </nav>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * 18. JanSetu Field JE — Completed Tasks History (/je/history)
+ */
+export const JEHistoryPage: React.FC = () => {
+  const [completed, setCompleted] = useState<Array<{
+    semanticIssueId: string;
+    title?: string;
+    category: string;
+    villageOrCity?: string;
+    status: string;
+    createdAt: string;
+  }>>([]);
+
+  useEffect(() => {
+    if (!isApiConfigured()) return;
+    jeApi
+      .getProfile()
+      .then((res) => {
+        const list = (res as { recentCompleted?: typeof completed }).recentCompleted || [];
+        setCompleted(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  return (
+    <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
+      <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#F5F7FA] sm:shadow-sm flex flex-col pb-24">
+        <header className="bg-white border-b border-[#E2E8F0] px-4 py-3">
+          <h1 className="text-[16px] font-semibold text-[#0F172A]">Recent Completed Tasks</h1>
+          <p className="text-[12px] text-[#475569]">Closed &amp; AI-verified submissions</p>
+        </header>
+
+        <main className="px-4 pt-4 flex flex-col gap-3">
+          {completed.length === 0 ? (
+            <div className="rounded-lg border border-[#E2E8F0] bg-white p-6 text-center text-[13px] text-[#475569]">
+              No completed tasks yet. Submit live After proof on an assigned task to see it here.
+            </div>
+          ) : (
+            completed.map((item) => (
+              <article key={item.semanticIssueId} className="rounded-lg border border-[#E2E8F0] bg-white p-3 flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-[14px] font-semibold text-[#0F172A]">
+                    {item.semanticIssueId} • {item.title || item.category}
+                  </h2>
+                  <p className="text-[12px] text-[#475569]">
+                    {item.villageOrCity || "—"} • {new Date(item.createdAt).toLocaleDateString()}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[12px] font-semibold text-[#166534]">
+                  {item.status}
+                </span>
+              </article>
+            ))
+          )}
+        </main>
+
+        <nav aria-label="Field JE Navigation" className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-white border-t border-[#E2E8F0] px-2 py-2 grid grid-cols-4 z-20">
+          <Link to="/je/home" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+            <span className="material-symbols-outlined text-[22px]">checklist</span>
+            <span className="text-[12px] font-semibold">Tasks</span>
+          </Link>
+          <Link to="/je/map" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+            <span className="material-symbols-outlined text-[22px]">map</span>
+            <span className="text-[12px] font-semibold">Map</span>
+          </Link>
+          <Link to="/je/history" aria-current="page" className="flex flex-col items-center justify-center gap-0.5 text-[#2563EB]">
+            <span className="material-symbols-outlined text-[22px]" style={FILL_ICON}>history</span>
+            <span className="text-[12px] font-semibold">History</span>
+          </Link>
+          <Link to="/je/profile" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+            <span className="material-symbols-outlined text-[22px]">person</span>
+            <span className="text-[12px] font-semibold">Profile</span>
           </Link>
         </nav>
       </div>

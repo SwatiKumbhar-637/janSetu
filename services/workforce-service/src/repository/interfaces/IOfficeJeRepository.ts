@@ -103,6 +103,12 @@ export interface IOfficeJeRepository {
     proofKey: string | undefined,
     actor: string
   ): Promise<void>;
+  postJeProgressUpdate(
+    semanticIssueId: string,
+    nextStatus: string,
+    note: string,
+    actor: string
+  ): Promise<{ status: string; timestamp: string }>;
   recordAiVerificationOutcome(params: {
     semanticIssueId: string;
     afterImageKey?: string;

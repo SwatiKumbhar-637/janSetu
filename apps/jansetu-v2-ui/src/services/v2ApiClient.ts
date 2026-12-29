@@ -35,10 +35,14 @@ export async function v2Request<T>(
       : `corr_${Date.now()}`;
 
   const token = getAuthToken();
+  const devOfficeId = localStorage.getItem("jansetu_dev_office_id") || "";
+  const devEmployeeId = localStorage.getItem("jansetu_dev_employee_id") || "";
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "X-Correlation-ID": correlationId,
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(devOfficeId ? { "X-Dev-Office-Id": devOfficeId } : {}),
+    ...(devEmployeeId ? { "X-Dev-Employee-Id": devEmployeeId } : {}),
     ...((options.headers as Record<string, string>) || {}),
   };
 

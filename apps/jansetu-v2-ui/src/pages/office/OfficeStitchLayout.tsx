@@ -1,6 +1,8 @@
-import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import "./officeStitch.css";
+import { isApiConfigured } from "../../services/v2ApiClient";
+import { officeApi } from "../../services/officeApi";
 
 export type OfficeNavKey =
   | "dashboard"
@@ -36,12 +38,44 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
   profileLabel = "Pravin Shinde • Office Head",
   showHeaderSearch = false,
   sidebarBorderClass = "border-sidebar-hover",
-  hideReviewsNav = false,
-  transfersLabel = "Transfers & Dependencies",
-  transfersIcon = "swap_horiz",
+  hideReviewsNav = true,
+  transfersLabel = "Blocked Dependencies",
+  transfersIcon = "block",
   children,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [alerts, setAlerts] = useState<Array<{ semanticIssueId: string; type: string; message: string }>>([]);
+  const [officeBadge, setOfficeBadge] = useState(
+    localStorage.getItem("jansetu_dev_office_id") || "RD_SAN_MIR"
+  );
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!isApiConfigured()) return;
+    officeApi
+      .getDashboard()
+      .then((res) => {
+        if (res.office?.officeId) {
+          setOfficeBadge(`${res.office.officeId} • ${res.office.officeName}`);
+        }
+        if (Array.isArray(res.recentAlerts)) {
+          setAlerts(res.recentAlerts);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSwitchDevOffice = () => {
+    const current = localStorage.getItem("jansetu_dev_office_id") || "RD_SAN_MIR";
+    const next = window.prompt(
+      "Switch Office Context (e.g. RD_SAN_MIR, WS_SAN_MIR, ED_SAN_MIR):",
+      current === "RD_SAN_MIR" ? "WS_SAN_MIR" : "RD_SAN_MIR"
+    );
+    if (!next) return;
+    localStorage.setItem("jansetu_dev_office_id", next.trim());
+    window.location.reload();
+  };
 
   const navItemClass = (key: OfficeNavKey) =>
     activeNav === key
@@ -108,15 +142,6 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
               </span>
               <span className="font-label text-label-lg">Issues Queue</span>
             </span>
-            <span
-              className={
-                activeNav === "issues"
-                  ? "inline-flex min-w-6 items-center justify-center rounded-full bg-primary-container px-2 py-0.5 font-label text-label-sm text-on-primary-container tabular-nums"
-                  : "inline-flex min-w-6 items-center justify-center rounded-full bg-sidebar-hover px-2 py-0.5 font-label text-label-sm text-on-sidebar tabular-nums"
-              }
-            >
-              <span>24</span>
-            </span>
           </Link>
 
           <Link
@@ -130,15 +155,6 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
                 engineering
               </span>
               <span className="font-label text-label-lg">Field Officers</span>
-            </span>
-            <span
-              className={
-                activeNav === "officers"
-                  ? "inline-flex min-w-6 items-center justify-center rounded-full bg-primary-container px-2 py-0.5 font-label text-label-sm text-on-primary-container tabular-nums"
-                  : "inline-flex min-w-6 items-center justify-center rounded-full bg-sidebar-hover px-2 py-0.5 font-label text-label-sm text-on-sidebar tabular-nums"
-              }
-            >
-              <span>8</span>
             </span>
           </Link>
 
@@ -155,25 +171,6 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
               <span className="font-label text-label-lg">Territory &amp; Live Map</span>
             </span>
           </Link>
-
-          {!hideReviewsNav && (
-            <Link
-              to="/office/issues"
-              aria-current={activeNav === "reviews" ? "page" : undefined}
-              onClick={() => setMobileOpen(false)}
-              className={navItemClass("reviews")}
-            >
-              <span className="flex items-center gap-gutter-md">
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                  verified_user
-                </span>
-                <span className="font-label text-label-lg">AI Reviews &amp; Disputes</span>
-              </span>
-              <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-ai-info px-2 py-0.5 font-label text-label-sm text-on-ai-info tabular-nums">
-                <span>3</span>
-              </span>
-            </Link>
-          )}
 
           <Link
             to="/office/transfers"
@@ -302,9 +299,17 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
               </span>
             </nav>
 
-            <span className="hidden xl:inline-flex items-center rounded-full bg-primary-container px-3 py-1 font-label text-label-md text-on-primary-container whitespace-nowrap shrink-0">
-              <span>RD_SAN_MIR • Miraj Block Panchayat Samiti (BOTH)</span>
-            </span>
+            <button
+              type="button"
+              onClick={handleSwitchDevOffice}
+              title="Click to switch active office (local testing)"
+              className="hidden xl:inline-flex items-center gap-1.5 rounded-full bg-primary-container px-3 py-1 font-label text-label-md text-on-primary-container whitespace-nowrap shrink-0 hover:opacity-90 cursor-pointer"
+            >
+              <span>{officeBadge}</span>
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                swap_horiz
+              </span>
+            </button>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-gutter-md shrink-0">
@@ -325,22 +330,71 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
               </div>
             )}
 
-            {/* Notification Bell */}
-            <button
-              type="button"
-              aria-label="Notifications (3 unread)"
-              className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-state-change"
-            >
-              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                notifications
-              </span>
-              <span
-                aria-hidden="true"
-                className="absolute -top-1 -right-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-error px-1 font-label text-label-sm text-on-error tabular-nums"
+            {/* Notification Bell + Dropdown */}
+            <div className="relative">
+              <button
+                type="button"
+                aria-label={`Notifications (${alerts.length} unread)`}
+                aria-expanded={notifOpen}
+                onClick={() => setNotifOpen((o) => !o)}
+                className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-state-change"
               >
-                3
-              </span>
-            </button>
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  notifications
+                </span>
+                {alerts.length > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-error px-1 font-label text-label-sm text-on-error tabular-nums"
+                  >
+                    {alerts.length}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 rounded-lg border border-outline-variant bg-surface-container-lowest shadow-lg z-[500] overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-outline-variant px-4 py-2.5">
+                    <span className="font-title text-title-sm text-on-surface">
+                      Notifications ({alerts.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setNotifOpen(false)}
+                      className="text-on-surface-variant hover:text-on-surface text-xs"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-outline-variant">
+                    {alerts.length === 0 ? (
+                      <p className="px-4 py-6 text-center font-body text-body-sm text-on-surface-variant">
+                        No new alerts or escalations right now.
+                      </p>
+                    ) : (
+                      alerts.map((al) => (
+                        <button
+                          key={al.semanticIssueId}
+                          type="button"
+                          onClick={() => {
+                            setNotifOpen(false);
+                            navigate(`/office/issues/${al.semanticIssueId}`);
+                          }}
+                          className="w-full text-left px-4 py-3 hover:bg-surface-container-low flex flex-col gap-0.5"
+                        >
+                          <span className="font-mono text-mono-sm text-primary">
+                            {al.semanticIssueId}
+                          </span>
+                          <span className="font-body text-body-sm text-on-surface">
+                            {al.message}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
 
             {/* Profile Dropdown */}
             <button

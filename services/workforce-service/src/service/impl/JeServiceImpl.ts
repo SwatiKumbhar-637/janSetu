@@ -162,6 +162,23 @@ export class JeServiceImpl {
     return { semanticIssueId, status: "RED_FLAGGED" };
   }
 
+  async postProgress(
+    claims: WorkforceClaims,
+    semanticIssueId: string,
+    body: { status?: string; note: string }
+  ) {
+    const { officeId, employeeId } = this.assertJe(claims);
+    const issue = await this.assertAssignedTask(semanticIssueId, officeId, employeeId);
+    const nextStatus = body.status || issue.status || "WORK_IN_PROGRESS";
+    const res = await this.repo.postJeProgressUpdate(
+      semanticIssueId,
+      nextStatus,
+      body.note || "Progress update posted",
+      employeeId
+    );
+    return { semanticIssueId, ...res };
+  }
+
   async submitProof(
     claims: WorkforceClaims,
     semanticIssueId: string,

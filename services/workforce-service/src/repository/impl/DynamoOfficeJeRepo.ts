@@ -609,6 +609,31 @@ export class DynamoOfficeJeRepo implements IOfficeJeRepository {
     );
   }
 
+  async postJeProgressUpdate(
+    semanticIssueId: string,
+    nextStatus: string,
+    note: string,
+    actor: string
+  ): Promise<{ status: string; timestamp: string }> {
+    const now = new Date().toISOString();
+    await this.docClient.send(
+      new UpdateCommand({
+        TableName: this.tableName,
+        Key: { PK: DynamoKeys.issuePk(semanticIssueId), SK: DynamoKeys.metaSk() },
+        UpdateExpression:
+          "SET #st = :st, GSI1_SK = :g1sk, timeline = list_append(if_not_exists(timeline, :empty), :entry)",
+        ExpressionAttributeNames: { "#st": "status" },
+        ExpressionAttributeValues: {
+          ":st": nextStatus,
+          ":g1sk": `STATUS#${nextStatus}#${now}`,
+          ":empty": [],
+          ":entry": [{ status: nextStatus, actor, timestamp: now, note }],
+        },
+      })
+    );
+    return { status: nextStatus, timestamp: now };
+  }
+
   async recordAiVerificationOutcome(params: {
     semanticIssueId: string;
     afterImageKey?: string;

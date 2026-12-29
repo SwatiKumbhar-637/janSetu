@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "build": "tsc",
+    "dev:local": "npm run build && node dist/localServer.js",
     "test": "npm run build && node --test dist/test/workforceService.test.js"
   },
   "dependencies": {

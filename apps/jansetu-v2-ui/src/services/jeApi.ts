@@ -55,6 +55,12 @@ export const jeApi = {
       { method: "POST", body: JSON.stringify(body) }
     ),
 
+  postProgress: (semanticIssueId: string, body: { status: string; note: string }) =>
+    v2Request<{ semanticIssueId: string; status: string; timestamp: string }>(
+      `/v1/je/tasks/${encodeURIComponent(semanticIssueId)}/progress`,
+      { method: "POST", body: JSON.stringify(body) }
+    ),
+
   submitProof: (semanticIssueId: string, body: JeSubmitProofPayload) =>
     v2Request<JeSubmitProofRes>(
       `/v1/je/tasks/${encodeURIComponent(semanticIssueId)}/submit-proof`,
