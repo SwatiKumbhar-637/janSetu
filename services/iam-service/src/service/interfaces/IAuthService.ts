@@ -1,4 +1,11 @@
-import { AuthTokenDto, OfficerAuthDto, OtpSessionDto, UserClaimsDto } from "../../dto/UserClaimsDto";
+import {
+  AuthTokenDto,
+  DeptAuthDto,
+  DeptOtpSendDto,
+  OfficerAuthDto,
+  OtpSessionDto,
+  UserClaimsDto,
+} from "../../dto/UserClaimsDto";
 
 export interface RegisterOfficerInput {
   name: string;
@@ -27,6 +34,14 @@ export interface OfficerSummaryDto {
 export interface IAuthService {
   sendCitizenOtp(phoneNumber: string, locale: string): Promise<OtpSessionDto>;
   verifyCitizenOtp(sessionToken: string, otpCode: string): Promise<AuthTokenDto>;
+  sendDeptOtp(email: string, portal?: "DEPT" | "ADMIN"): Promise<DeptOtpSendDto>;
+  verifyDeptOtp(email: string, otp: string, sessionToken: string): Promise<DeptAuthDto>;
+  loginJe(
+    identifier: string,
+    pinOrOtp: string,
+    authType?: "PIN" | "OTP",
+    trackingEnabled?: boolean
+  ): Promise<DeptAuthDto>;
   loginOfficer(
     email: string,
     password: string,

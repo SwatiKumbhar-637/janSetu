@@ -1,8 +1,12 @@
 import { APIGatewayProxyEventV2, APIGatewayProxyResultV2, APIGatewayRequestAuthorizerEventV2 } from "aws-lambda";
+import { isValidRole } from "../constant/RoleEnum";
 import { errEnvelope, lambdaJsonResponse, okEnvelope } from "../contracts/envelope";
 import { ErrorCodeEnum } from "../contracts/errorCodes";
 import { getCorrelationId, logStructured } from "../contracts/logger";
 import { AuthException } from "../exception/AuthException";
+import { DeptOtpSendReq } from "../pojo/req/DeptOtpSendReq";
+import { DeptOtpVerifyReq } from "../pojo/req/DeptOtpVerifyReq";
+import { JeLoginReq } from "../pojo/req/JeLoginReq";
 import { OfficerLoginReq } from "../pojo/req/OfficerLoginReq";
 import { OtpSendReq } from "../pojo/req/OtpSendReq";
 import { OtpVerifyReq } from "../pojo/req/OtpVerifyReq";
@@ -35,6 +39,32 @@ export const handler = async (
       const data = await authService.verifyCitizenOtp(req.sessionToken, req.otpCode);
       logStructured({ correlationId, service: "iam-service", route: path, status: 200, latencyMs: Date.now() - startedAt });
       return lambdaJsonResponse(okEnvelope(data, "Authentication successful.", path, correlationId, 200));
+    }
+
+    if (path.endsWith("/dept/send-otp")) {
+      const req = body as DeptOtpSendReq;
+      const data = await authService.sendDeptOtp(req.email, req.portal);
+      logStructured({ correlationId, service: "iam-service", route: path, status: 200, latencyMs: Date.now() - startedAt });
+      return lambdaJsonResponse(okEnvelope(data, "Department OTP sent successfully.", path, correlationId, 200));
+    }
+
+    if (path.endsWith("/dept/verify-otp")) {
+      const req = body as DeptOtpVerifyReq;
+      const data = await authService.verifyDeptOtp(req.email, req.otp, req.sessionToken);
+      logStructured({ correlationId, service: "iam-service", route: path, status: 200, latencyMs: Date.now() - startedAt });
+      return lambdaJsonResponse(okEnvelope(data, "Department authentication successful.", path, correlationId, 200));
+    }
+
+    if (path.endsWith("/je/login")) {
+      const req = body as JeLoginReq;
+      const data = await authService.loginJe(
+        req.identifier,
+        req.pinOrOtp,
+        req.authType,
+        req.trackingEnabled
+      );
+      logStructured({ correlationId, service: "iam-service", route: path, status: 200, latencyMs: Date.now() - startedAt });
+      return lambdaJsonResponse(okEnvelope(data, "Field JE authenticated.", path, correlationId, 200));
     }
 
     if (path.endsWith("/officer/login")) {
@@ -139,6 +169,9 @@ export const authorizerHandler = async (
 
   try {
     const claims = await authService.authorizeRequest(token, rawPath, method);
+    if (!claims?.role || !isValidRole(claims.role)) {
+      return { isAuthorized: false };
+    }
     return {
       isAuthorized: true,
       context: {
@@ -153,3 +186,7 @@ export const authorizerHandler = async (
     return { isAuthorized: false };
   }
 };
+
+export const deptSendOtpHandler = handler;
+export const deptVerifyOtpHandler = handler;
+export const jeLoginHandler = handler;

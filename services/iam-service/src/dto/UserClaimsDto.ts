@@ -38,3 +38,29 @@ export interface OfficerAuthDto {
     districtCode: string;
   };
 }
+
+export interface DeptOtpSendDto {
+  sessionToken: string;
+  expiresInSec: number;
+  maskedEmail: string;
+  demoMode?: boolean;
+  demoOtpHint?: string;
+}
+
+export interface DeptAuthUserDto {
+  userId: string;
+  role: string;
+  deptCode: string;
+  districtCode: string;
+  officeId: string;
+  name: string;
+  designation: string;
+  email: string;
+  trackingEnabled?: boolean;
+}
+
+export interface DeptAuthDto {
+  accessToken: string;
+  expiresInSec: number;
+  user: DeptAuthUserDto;
+}
