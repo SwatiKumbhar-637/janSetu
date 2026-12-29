@@ -5,7 +5,11 @@ import {
   isAllowedGovEmail,
   v2ApiClient,
 } from "../../services/v2ApiClient";
-import type { AdminDepartmentAreaType, DeptDistrictItem } from "../../types/v2Api";
+import type {
+  AdminDepartmentAreaType,
+  DeptDistrictItem,
+  DeptIssueCategoryItem,
+} from "../../types/v2Api";
 import { AdminStitchLayout } from "./AdminStitchLayout";
 
 export function AdminAddDepartmentPage() {
@@ -23,8 +27,9 @@ export function AdminAddDepartmentPage() {
   const [deptCode, setDeptCode] = useState("");
   const [areaType, setAreaType] = useState<AdminDepartmentAreaType>("BOTH");
 
-  // Dynamic issue category chips (add + remove)
+  // Dynamic issue category chips (add + remove + live S3 suggestions per deptCode)
   const [categories, setCategories] = useState<string[]>([]);
+  const [suggestedIssues, setSuggestedIssues] = useState<DeptIssueCategoryItem[]>([]);
   const [categoryInput, setCategoryInput] = useState("");
 
   // Dept Head fields (controlled, empty defaults)
@@ -67,6 +72,20 @@ export function AdminAddDepartmentPage() {
     void loadDistricts(controller.signal);
     return () => controller.abort();
   }, [loadDistricts]);
+
+  useEffect(() => {
+    const cleanCode = deptCode.trim().toUpperCase();
+    if (!cleanCode || cleanCode.length < 2) {
+      setSuggestedIssues([]);
+      return;
+    }
+    const controller = new AbortController();
+    v2ApiClient.dept
+      .getIssueCategories(cleanCode, controller.signal)
+      .then((items) => setSuggestedIssues(items))
+      .catch(() => setSuggestedIssues([]));
+    return () => controller.abort();
+  }, [deptCode]);
 
   const states = useMemo(() => {
     const map = new Map<string, string>();
@@ -286,7 +305,7 @@ export function AdminAddDepartmentPage() {
               {/* District / Scope */}
               <div>
                 <label className="block font-label-lg text-label-lg text-on-surface mb-1.5">
-                  District / Scope
+                  District ({filteredDistricts.length})
                 </label>
                 <select
                   value={districtCode}
@@ -413,7 +432,7 @@ export function AdminAddDepartmentPage() {
             <div className="w-full min-h-[52px] px-3.5 py-2.5 bg-surface-container-low border border-outline-variant rounded-lg flex flex-wrap items-center gap-2">
               {categories.length === 0 ? (
                 <span className="font-body-sm text-body-sm text-on-surface-variant">
-                  No categories added yet. Add at least one issue category above.
+                  No categories added yet. Add or pick below.
                 </span>
               ) : (
                 categories.map((cat) => (
@@ -434,9 +453,37 @@ export function AdminAddDepartmentPage() {
                 ))
               )}
             </div>
-            <p className="font-body-sm text-body-sm text-on-surface-variant mt-2.5">
-              Offices created under this department can only pick from these categories.
-            </p>
+            {suggestedIssues.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="font-label-md text-label-md text-on-surface-variant">
+                  Quick add ({deptCode}):
+                </span>
+                {suggestedIssues.map((item) => {
+                  const alreadyAdded = categories.some(
+                    (c) => c.toLowerCase() === item.issueName.toLowerCase()
+                  );
+                  return (
+                    <button
+                      key={item.issueCode}
+                      type="button"
+                      disabled={alreadyAdded}
+                      onClick={() =>
+                        setCategories((prev) =>
+                          prev.includes(item.issueName) ? prev : [...prev, item.issueName]
+                        )
+                      }
+                      className={`px-2.5 py-1 rounded-full border font-label-md text-label-md transition-colors ${
+                        alreadyAdded
+                          ? "bg-primary-fixed/40 border-primary-container/30 text-primary opacity-60 cursor-default"
+                          : "bg-surface-container-lowest border-outline-variant text-on-surface hover:border-primary-container"
+                      }`}
+                    >
+                      + {item.issueName}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           {/* Card 3: 3. Department Head Details */}

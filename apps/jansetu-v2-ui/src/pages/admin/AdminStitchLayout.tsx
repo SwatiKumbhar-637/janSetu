@@ -253,9 +253,9 @@ export function AdminStitchLayout({
   );
 
   return (
-    <div className="min-h-screen w-full max-w-full bg-background text-on-surface flex overflow-x-hidden">
+    <div className="min-h-screen w-full max-w-full bg-background text-on-surface flex overflow-x-clip">
       {/* Desktop Fixed 240px Left Sidebar */}
-      <aside className="hidden lg:flex w-60 shrink-0 bg-surface-container-low border-r border-outline-variant flex-col justify-between sticky top-0 h-screen">
+      <aside className="hidden lg:flex w-60 shrink-0 bg-surface-container-low border-r border-outline-variant flex-col justify-between sticky top-0 h-screen overflow-y-auto">
         {renderSidebarContent()}
       </aside>
 

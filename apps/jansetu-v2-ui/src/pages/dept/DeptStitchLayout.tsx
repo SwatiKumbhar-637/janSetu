@@ -221,12 +221,12 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
 
   return (
     <div
-      className={`bg-surface text-on-surface flex w-full overflow-x-hidden ${
+      className={`bg-surface text-on-surface flex w-full overflow-x-clip ${
         fullHeight ? "min-h-screen lg:h-screen lg:overflow-hidden" : "min-h-screen"
       }`}
     >
       {/* Desktop Fixed 240px Sidebar */}
-      <aside className="hidden lg:flex w-[240px] shrink-0 bg-surface-container-low border-r border-outline-variant/60 flex-col justify-between sticky top-0 h-screen select-none">
+      <aside className="hidden lg:flex w-[240px] shrink-0 bg-surface-container-low border-r border-outline-variant/60 flex-col justify-between sticky top-0 h-screen overflow-y-auto select-none">
         {renderSidebarContent()}
       </aside>
 

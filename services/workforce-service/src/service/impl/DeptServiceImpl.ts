@@ -270,10 +270,38 @@ export class DeptServiceImpl implements IDeptService {
     claims: UserClaimsDto,
     query?: DeptScopeQuery
   ): Promise<IssueMapSeedItem[]> {
-    const scope = this.assertAuthorized(claims, "READ", query);
-    const items = await this.seedRepo.getIssueMap(scope.deptCode);
+    if (!claims || !claims.userId || !claims.role) {
+      throw new DeptException(401, ErrorCodeEnum.UNAUTHORIZED, "Authentication claims are missing");
+    }
+    if (claims.role !== "DEPT_HEAD" && claims.role !== "ADMIN") {
+      throw new DeptException(
+        403,
+        ErrorCodeEnum.CROSS_DEPARTMENT_FORBIDDEN,
+        `Role ${claims.role} is not permitted to read issue categories`
+      );
+    }
+    const targetDept = (
+      claims.role === "ADMIN" ? query?.deptCode || claims.deptCode : claims.deptCode
+    )
+      .trim()
+      .toUpperCase();
+    if (!targetDept || targetDept === "ALL") {
+      return [];
+    }
+    if (
+      claims.role === "DEPT_HEAD" &&
+      query?.deptCode &&
+      query.deptCode.trim().toUpperCase() !== targetDept
+    ) {
+      throw new DeptException(
+        403,
+        ErrorCodeEnum.CROSS_DEPARTMENT_FORBIDDEN,
+        `Cross-department access forbidden: token=${targetDept}, requested=${query.deptCode}`
+      );
+    }
+    const items = await this.seedRepo.getIssueMap(targetDept);
     return items.filter(
-      (item) => !item.deptCode || item.deptCode.trim().toUpperCase() === scope.deptCode
+      (item) => !item.deptCode || item.deptCode.trim().toUpperCase() === targetDept
     );
   }
 
