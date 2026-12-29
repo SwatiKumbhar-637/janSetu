@@ -1,0 +1,26 @@
+[
+  {
+    "stateCode": "MH",
+    "districtCode": "MUS",
+    "taluka": "K-West",
+    "areaType": "URBAN",
+    "unitCode": "KW",
+    "unitName": "Ward K-West (Andheri West)",
+    "areaId": "MUS_KW",
+    "areaName": "Ward K-West (Andheri West)",
+    "defaultOfficeCode": "KW",
+    "gramPanchayatOrULB": "BMC Ward K-West"
+  },
+  {
+    "stateCode": "MH",
+    "districtCode": "MUS",
+    "taluka": "L",
+    "areaType": "URBAN",
+    "unitCode": "L",
+    "unitName": "Ward L (Kurla)",
+    "areaId": "MUS_L",
+    "areaName": "Ward L (Kurla)",
+    "defaultOfficeCode": "L",
+    "gramPanchayatOrULB": "BMC Ward L"
+  }
+]

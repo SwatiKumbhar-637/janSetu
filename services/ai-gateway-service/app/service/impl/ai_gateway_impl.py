@@ -6,6 +6,8 @@ import boto3
 from app.dto.ai_perception_dto import (
     AiAnalyzeRequestDto,
     AiPerceptionResultDto,
+    CivicCheckRequestDto,
+    CivicCheckResultDto,
     CompareDuplicateRequestDto,
     CompareDuplicateResultDto,
     FallbackOfficeDto,
@@ -22,7 +24,7 @@ from app.repository.impl.dynamo_semantic_cache_repo import (
     compute_average_phash,
 )
 from app.repository.interfaces.semantic_cache_interface import ISemanticCacheRepo
-from app.service.helper.guardrails_helper import GuardrailsHelper, ensure_jpeg_bytes
+from app.service.helper.guardrails_helper import GuardrailRejectionError, GuardrailsHelper, ensure_jpeg_bytes
 from app.service.helper.msi_router_helper import MsiRouterHelper
 from app.service.helper.timeline_predictor import predict_resolution_hours
 from app.service.helper.verification_gate_helper import (
@@ -73,12 +75,17 @@ class AiGatewayServiceImpl(IAiGatewayService):
         phash = compute_average_phash(primary_jpeg)
         cached = self.cache_repo.lookup_by_phash(phash)
         if cached and not dto.citizenDescription:
-            return AiPerceptionResultDto(
-                **cached,
-                providerUsed="CACHE",
-                cacheHit=True,
-                detectedLabels=detected_labels,
-            )
+            cached_sub = str(cached.get("subcategory", "")).lower()
+            if cached.get("isCivicIssue", True) and not any(
+                tok in cached_sub
+                for tok in ("selfie", "portrait", "non-civic", "not a civic", "screenshot")
+            ):
+                return AiPerceptionResultDto(
+                    **cached,
+                    providerUsed="CACHE",
+                    cacheHit=True,
+                    detectedLabels=detected_labels,
+                )
 
         # Stage 3: Bedrock -> Gemini Flash failover
         llm_res, provider = self.router.classify_with_failover(
@@ -86,6 +93,18 @@ class AiGatewayServiceImpl(IAiGatewayService):
             citizen_description=dto.citizenDescription or "",
             address=dto.reverseGeocodedAddress or "",
         )
+
+        # Enforce Vision LLM civic guardrail even when Rekognition is unavailable locally
+        sub_lower = (llm_res.subcategory or "").lower()
+        if (not llm_res.isCivicIssue) or any(
+            tok in sub_lower
+            for tok in ("selfie", "portrait", "non-civic", "not a civic", "screenshot")
+        ):
+            raise GuardrailRejectionError(
+                "NON_CIVIC_IMAGE_REJECTED",
+                llm_res.rejectionReason
+                or "Photo does not show an outdoor civic issue (selfie/portrait/non-civic image blocked). Please capture the road, water, drain, light, or garbage issue directly.",
+            )
 
         # Stage 4: Dynamic Complexity Timeline Predictor
         estimated_hours = predict_resolution_hours(
@@ -296,5 +315,24 @@ class AiGatewayServiceImpl(IAiGatewayService):
             matchedIssueId=vision.matchedIssueId,
             similarityScore=vision.similarityScore,
             reasoning=vision.reasoning,
+            providerUsed=provider,  # type: ignore[arg-type]
+        )
+
+    def quick_civic_check(self, dto: CivicCheckRequestDto) -> CivicCheckResultDto:
+        jpeg_bytes = ensure_jpeg_bytes(base64.b64decode(dto.imageBase64))
+        try:
+            self.guardrails.moderate_and_validate(jpeg_bytes)
+        except GuardrailRejectionError as exc:
+            return CivicCheckResultDto(
+                isCivicIssue=False,
+                reason=exc.message,
+                detectedLabel="Non-Civic Image",
+                providerUsed="REKOGNITION",
+            )
+        vision, provider = self.router.quick_civic_check(jpeg_bytes)
+        return CivicCheckResultDto(
+            isCivicIssue=vision.isCivicIssue,
+            reason=vision.reason,
+            detectedLabel=vision.detectedLabel,
             providerUsed=provider,  # type: ignore[arg-type]
         )

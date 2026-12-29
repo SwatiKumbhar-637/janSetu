@@ -307,3 +307,26 @@ export async function requestLiveFrameHint(params: {
   );
   return res.data.data;
 }
+
+export interface QuickCivicCheckResult {
+  isCivicIssue: boolean;
+  reason: string;
+  detectedLabel: string;
+}
+
+export async function quickCivicCheck(
+  imageBase64: string
+): Promise<QuickCivicCheckResult> {
+  if (!isBackendConfigured()) {
+    return {
+      isCivicIssue: true,
+      reason: "Outdoor civic scene ready to capture",
+      detectedLabel: "Civic Issue",
+    };
+  }
+  const res = await apiClient.post<ApiResponseEnvelope<QuickCivicCheckResult>>(
+    "/v1/ai/civic-check",
+    { imageBase64 }
+  );
+  return res.data.data;
+}

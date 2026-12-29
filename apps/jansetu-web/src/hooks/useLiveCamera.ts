@@ -13,6 +13,7 @@ export interface CapturedMediaItem {
   blob: Blob;
   mimeType: string;
   previewUrl: string;
+  keyframeDataUrl?: string;
   durationSeconds: number;
   capturedAt: number;
   captureMode: "ENVIRONMENT_CAMERA";
@@ -37,6 +38,8 @@ export function useLiveCamera() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const discardRecorderRef = useRef(false);
+  const videoKeyframeRef = useRef<string | null>(null);
   const timerRef = useRef<number | null>(null);
   const hardStopRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -71,7 +74,12 @@ export function useLiveCamera() {
       audioCtxRef.current = null;
     }
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
-      recorderRef.current.stop();
+      discardRecorderRef.current = true;
+      try {
+        recorderRef.current.stop();
+      } catch {
+        // Ignore already-stopped recorder
+      }
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
@@ -262,12 +270,35 @@ export function useLiveCamera() {
     [compressPhotoFile]
   );
 
+  const grabVideoKeyframeDataUrl = useCallback((): string | null => {
+    const videoEl = videoRef.current;
+    if (!videoEl || videoEl.readyState < 2) return null;
+    const srcW = videoEl.videoWidth || 640;
+    const srcH = videoEl.videoHeight || 360;
+    const maxW = 720;
+    const scale = srcW > maxW ? maxW / srcW : 1;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(srcW * scale));
+    canvas.height = Math.max(1, Math.round(srcH * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  }, []);
+
   const startVideoRecording = useCallback(
     (onCompleted: (item: CapturedMediaItem) => void) => {
-      if (!streamRef.current || recording) return;
+      if (
+        !streamRef.current ||
+        (recorderRef.current && recorderRef.current.state === "recording")
+      ) {
+        return;
+      }
       const mimeType = selectSupportedVideoMime();
       const chunks: BlobPart[] = [];
       const startedAt = Date.now();
+      discardRecorderRef.current = false;
+      videoKeyframeRef.current = grabVideoKeyframeDataUrl();
 
       const recorder = new MediaRecorder(streamRef.current, {
         mimeType,
@@ -289,10 +320,16 @@ export function useLiveCamera() {
           hardStopRef.current = null;
         }
         setRecording(false);
+        if (discardRecorderRef.current) {
+          discardRecorderRef.current = false;
+          return;
+        }
         const durationSeconds = Math.min(
           MAX_VIDEO_SECONDS,
           Math.max(1, Math.round((Date.now() - startedAt) / 100) / 10)
         );
+        const finalKeyframe =
+          grabVideoKeyframeDataUrl() || videoKeyframeRef.current || undefined;
         const blob = new Blob(chunks, { type: mimeType });
         if (blob.size > 0 && blob.size <= MAX_VIDEO_BYTES) {
           onCompleted({
@@ -300,7 +337,8 @@ export function useLiveCamera() {
             mediaType: "VIDEO",
             blob,
             mimeType,
-            previewUrl: URL.createObjectURL(blob),
+            previewUrl: finalKeyframe || URL.createObjectURL(blob),
+            keyframeDataUrl: finalKeyframe,
             durationSeconds,
             capturedAt: Date.now(),
             captureMode: "ENVIRONMENT_CAMERA",
@@ -318,18 +356,37 @@ export function useLiveCamera() {
 
       hardStopRef.current = window.setTimeout(() => {
         if (recorder.state !== "inactive") {
+          videoKeyframeRef.current =
+            grabVideoKeyframeDataUrl() || videoKeyframeRef.current;
+          setRecording(false);
           recorder.stop();
         }
       }, MAX_VIDEO_SECONDS * 1000);
     },
-    [recording]
+    [grabVideoKeyframeDataUrl]
   );
 
   const stopVideoRecording = useCallback(() => {
-    if (recorderRef.current && recorderRef.current.state !== "inactive") {
-      recorderRef.current.stop();
+    discardRecorderRef.current = false;
+    if (timerRef.current) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
     }
-  }, []);
+    if (hardStopRef.current) {
+      window.clearTimeout(hardStopRef.current);
+      hardStopRef.current = null;
+    }
+    videoKeyframeRef.current =
+      grabVideoKeyframeDataUrl() || videoKeyframeRef.current;
+    setRecording(false);
+    if (recorderRef.current && recorderRef.current.state !== "inactive") {
+      try {
+        recorderRef.current.stop();
+      } catch {
+        // Ignore already-stopped recorder
+      }
+    }
+  }, [grabVideoKeyframeDataUrl]);
 
   useEffect(() => {
     if (!cameraActive) {

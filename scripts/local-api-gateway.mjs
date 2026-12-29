@@ -29,6 +29,9 @@ const [
   issueHandler,
   mediaHandler,
   analyticsHandler,
+  workforceControllerMod,
+  workforceDeptSvcMod,
+  workforceAdminSvcMod,
 ] = await Promise.all([
   loadHandler("services/iam-service/dist/controller/authController.js", "handler"),
   loadHandler("services/iam-service/dist/controller/authController.js", "authorizerHandler"),
@@ -36,6 +39,9 @@ const [
   loadHandler("services/issue-core-service/dist/controller/issueController.js", "handler"),
   loadHandler("services/media-service/api-presigner-ts/dist/controller/mediaController.js", "handler"),
   loadHandler("services/analytics-map-service/dist/controller/publicMapController.js", "handler"),
+  import(pathToFileURL(path.join(ROOT, "services/workforce-service/dist/controller/deptController.js")).href),
+  import(pathToFileURL(path.join(ROOT, "services/workforce-service/dist/service/impl/DeptServiceImpl.js")).href),
+  import(pathToFileURL(path.join(ROOT, "services/workforce-service/dist/service/impl/AdminServiceImpl.js")).href),
 ]);
 
 // Local in-memory store used ONLY when AWS credentials are absent
@@ -50,6 +56,9 @@ function saveLocalMedia(rec) {
     const safeId = path.basename(String(rec.trackingId || ""));
     if (!safeId) return;
     fs.writeFileSync(path.join(LOCAL_MEDIA_DIR, `${safeId}.bin`), rec.buffer || Buffer.alloc(0));
+    if (rec.keyframeBase64) {
+      fs.writeFileSync(path.join(LOCAL_MEDIA_DIR, `${safeId}.kf.jpg`), Buffer.from(rec.keyframeBase64, "base64"));
+    }
     fs.writeFileSync(
       path.join(LOCAL_MEDIA_DIR, `${safeId}.json`),
       JSON.stringify({
@@ -74,10 +83,13 @@ function getLocalMedia(trackingId) {
       const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
       const buffer = fs.readFileSync(binPath);
       const base64 = buffer.toString("base64");
+      const kfPath = path.join(LOCAL_MEDIA_DIR, `${safeId}.kf.jpg`);
+      const keyframeBase64 = fs.existsSync(kfPath) ? fs.readFileSync(kfPath).toString("base64") : "";
       const rec = {
         ...meta,
         buffer,
         base64,
+        keyframeBase64,
         dataUrl: `data:${meta.mimeType || "image/jpeg"};base64,${base64}`,
       };
       localMedia.set(trackingId, rec);
@@ -165,9 +177,279 @@ function haversineMeters(lat1, lon1, lat2, lon2) {
 
 function setCorsHeaders(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,X-Correlation-ID");
 }
+
+// =====================================================================
+// Local LLD-1 Workforce (Admin + Dept Head + S3 Excel Seed) Store
+// =====================================================================
+const LOCAL_WORKFORCE_PATH = path.join(__dirname, ".local-workforce.json");
+const localDeptOtpSessions = new Map();
+
+function createInitialWorkforceState() {
+  const nowIso = new Date().toISOString();
+  const departments = [
+    {
+      PK: "DEPT#MH#SAN", SK: "CODE#RD", GSI1_PK: "DEPT#ALL", GSI1_SK: "MH#SAN#RD", entityType: "DEPARTMENT",
+      deptCode: "RD", deptName: "Roads & Bridges Department", stateCode: "MH", stateName: "Maharashtra",
+      districtCode: "SAN", districtName: "Sangli", areaType: "BOTH",
+      categories: ["Potholes", "Culverts", "Road Surface", "Resurfacing"],
+      headName: "Rajesh Deshmukh", headDesignation: "Superintending Engineer", headEmail: "rajesh.deshmukh@maharashtra.gov.in",
+      headPhone: "+91 9820011001", aisId: "MH-RD-DH-001", status: "ACTIVE", otpStatus: "VERIFIED",
+      officesCount: 2, slaCompliancePct: 91.4, aiResolvedPct: 78.2, createdAt: nowIso, updatedAt: nowIso,
+    },
+    {
+      PK: "DEPT#MH#SAN", SK: "CODE#WS", GSI1_PK: "DEPT#ALL", GSI1_SK: "MH#SAN#WS", entityType: "DEPARTMENT",
+      deptCode: "WS", deptName: "Water Supply Department", stateCode: "MH", stateName: "Maharashtra",
+      districtCode: "SAN", districtName: "Sangli", areaType: "BOTH",
+      categories: ["Pipe Leakage", "Drinking Water", "Valve Repair"],
+      headName: "Priya Kulkarni", headDesignation: "Executive Engineer", headEmail: "priya.kulkarni@maharashtra.gov.in",
+      headPhone: "+91 9820011002", aisId: "MH-WS-DH-002", status: "ACTIVE", otpStatus: "VERIFIED",
+      officesCount: 1, slaCompliancePct: 88.0, aiResolvedPct: 74.5, createdAt: nowIso, updatedAt: nowIso,
+    },
+    {
+      PK: "DEPT#MH#MUS", SK: "CODE#DS", GSI1_PK: "DEPT#ALL", GSI1_SK: "MH#MUS#DS", entityType: "DEPARTMENT",
+      deptCode: "DS", deptName: "Stormwater & Drainage Department", stateCode: "MH", stateName: "Maharashtra",
+      districtCode: "MUS", districtName: "Mumbai Suburban", areaType: "BOTH",
+      categories: ["Drain Blockage", "Storm Drain Slab", "Waterlogging"],
+      headName: "Sanjay Patil", headDesignation: "Chief Engineer (SWD)", headEmail: "sanjay.patil@maharashtra.gov.in",
+      aisId: "MH-DS-DH-003", status: "ACTIVE", otpStatus: "VERIFIED", officesCount: 0, slaCompliancePct: 84.0, aiResolvedPct: 62.0, createdAt: nowIso, updatedAt: nowIso,
+    },
+    {
+      PK: "DEPT#MH#MUS", SK: "CODE#EL", GSI1_PK: "DEPT#ALL", GSI1_SK: "MH#MUS#EL", entityType: "DEPARTMENT",
+      deptCode: "EL", deptName: "Streetlight & Electrical Department", stateCode: "MH", stateName: "Maharashtra",
+      districtCode: "MUS", districtName: "Mumbai Suburban", areaType: "BOTH",
+      categories: ["Streetlights", "Pole/Wire Hazard", "Transformer"],
+      headName: "Anjali Joshi", headDesignation: "Regional Director", headEmail: "anjali.joshi@maharashtra.gov.in",
+      aisId: "MH-EL-DH-004", status: "ACTIVE", otpStatus: "VERIFIED", officesCount: 1, slaCompliancePct: 93.1, aiResolvedPct: 81.0, createdAt: nowIso, updatedAt: nowIso,
+    },
+    {
+      PK: "DEPT#MH#SAN", SK: "CODE#SW", GSI1_PK: "DEPT#ALL", GSI1_SK: "MH#SAN#SW", entityType: "DEPARTMENT",
+      deptCode: "SW", deptName: "Solid Waste Management Department", stateCode: "MH", stateName: "Maharashtra",
+      districtCode: "SAN", districtName: "Sangli", areaType: "BOTH",
+      categories: ["Garbage Pile", "Uncollected Waste", "Dead Animal"],
+      headName: "Dr. Vikram Shinde", headDesignation: "Commissioner SWM", headEmail: "vikram.shinde@maharashtra.gov.in",
+      aisId: "MH-SW-DH-005", status: "ACTIVE", otpStatus: "VERIFIED", officesCount: 0, slaCompliancePct: 95.0, aiResolvedPct: 89.0, createdAt: nowIso, updatedAt: nowIso,
+    },
+    {
+      PK: "DEPT#MH#SAN", SK: "CODE#EN", GSI1_PK: "DEPT#ALL", GSI1_SK: "MH#SAN#EN", entityType: "DEPARTMENT",
+      deptCode: "EN", deptName: "Encroachment & Public Spaces", stateCode: "MH", stateName: "Maharashtra",
+      districtCode: "SAN", districtName: "Sangli", areaType: "URBAN",
+      categories: ["Footpath Encroachment", "Illegal Stall", "Hawkers"],
+      headName: "Meena Nair", headDesignation: "Additional Commissioner", headEmail: "meena.nair@maharashtra.gov.in",
+      aisId: "MH-EN-DH-006", status: "ACTIVE", otpStatus: "VERIFIED", officesCount: 0, slaCompliancePct: 86.2, aiResolvedPct: 71.0, createdAt: nowIso, updatedAt: nowIso,
+    },
+  ];
+  const offices = [
+    {
+      PK: "OFFICE#RD_SAN_MIR", SK: "META", GSI1_PK: "DEPT#RD#SAN", GSI1_SK: "OFFICE#RD_SAN_MIR", entityType: "OFFICE",
+      officeId: "RD_SAN_MIR", officeCode: "MIR", directoryKey: "SAN|MIR|RD",
+      name: "Miraj Block Panchayat Samiti - Roads Cell", deptCode: "RD", stateCode: "MH", districtCode: "SAN", taluka: "Miraj",
+      headName: "Suresh Chavan", headDesignation: "Office Head (BDO)", headEmail: "bdo.miraj@maharashtra.gov.in",
+      officeType: "BOTH", is24x7: false, coveredAreas: ["Budhagaon (CT)", "Kupwad City", "Bedag", "Arag", "Sangli Ward 12 (Wanlesswadi)"],
+      categories: ["Potholes", "Culverts", "Road Surface"], status: "ACTIVE", otpStatus: "VERIFIED", createdAt: nowIso, updatedAt: nowIso,
+    },
+    {
+      PK: "OFFICE#WS_SAN_MIR", SK: "META", GSI1_PK: "DEPT#WS#SAN", GSI1_SK: "OFFICE#WS_SAN_MIR", entityType: "OFFICE",
+      officeId: "WS_SAN_MIR", officeCode: "MIR", directoryKey: "SAN|MIR|WS",
+      name: "Miraj Rural & Urban Water Supply Office", deptCode: "WS", stateCode: "MH", districtCode: "SAN", taluka: "Miraj",
+      headName: "Nitin Pawar", headDesignation: "Sub-Divisional Engineer", headEmail: "ws.miraj@maharashtra.gov.in",
+      officeType: "BOTH", is24x7: false, coveredAreas: ["Budhagaon (CT)", "Kupwad City", "Bedag"],
+      categories: ["Pipe Leakage", "Drinking Water"], status: "ACTIVE", otpStatus: "VERIFIED", createdAt: nowIso, updatedAt: nowIso,
+    },
+    {
+      PK: "OFFICE#RD_SAN_ATP", SK: "META", GSI1_PK: "DEPT#RD#SAN", GSI1_SK: "OFFICE#RD_SAN_ATP", entityType: "OFFICE",
+      officeId: "RD_SAN_ATP", officeCode: "ATP", directoryKey: "SAN|ATP|RD",
+      name: "Block Development Officer, Atpadi Office", deptCode: "RD", stateCode: "MH", districtCode: "SAN", taluka: "Atpadi",
+      headName: "Amol Sawant", headDesignation: "BDO Atpadi", headEmail: "bdo.atpadi@maharashtra.gov.in",
+      officeType: "RURAL", is24x7: false, coveredAreas: ["Atpadi Village"],
+      categories: ["Potholes", "Road Patching"], status: "ACTIVE", otpStatus: "PENDING", createdAt: nowIso, updatedAt: nowIso,
+    },
+    {
+      PK: "OFFICE#RD_MUS_KW", SK: "META", GSI1_PK: "DEPT#RD#MUS", GSI1_SK: "OFFICE#RD_MUS_KW", entityType: "OFFICE",
+      officeId: "RD_MUS_KW", officeCode: "KW", directoryKey: "MUS|KW|RD",
+      name: "Ward K-West Municipal Office", deptCode: "RD", stateCode: "MH", districtCode: "MUS", taluka: "K-West",
+      headName: "Sneha Kulkarni", headDesignation: "Assistant Municipal Commissioner", headEmail: "amc.kwest@mcgm.gov.in",
+      officeType: "URBAN", is24x7: false, coveredAreas: ["Ward K-West (Andheri West)"],
+      categories: ["Potholes", "Resurfacing", "Footpaths"], status: "ACTIVE", otpStatus: "VERIFIED", createdAt: nowIso, updatedAt: nowIso,
+    },
+    {
+      PK: "OFFICE#EL_MUS_SUBDIV", SK: "META", GSI1_PK: "DEPT#EL#MUS", GSI1_SK: "OFFICE#EL_MUS_SUBDIV", entityType: "OFFICE",
+      officeId: "EL_MUS_SUBDIV", officeCode: "EL_SUBDIV", directoryKey: "MUS|EL_SUBDIV|EL",
+      name: "MSEDCL / Adani HT Grid Sub-Division", deptCode: "EL", stateCode: "MH", districtCode: "MUS", taluka: "ALL",
+      headName: "Ramesh Iyer", headDesignation: "Executive Engineer", headEmail: "grid.suburban@mahadiscom.gov.in",
+      officeType: "DISASTER_SQUAD_24X7", is24x7: true, coveredAreas: ["Ward K-West (Andheri West)", "Ward L (Kurla)"],
+      categories: ["Load Shedding", "HT Grid", "Transformer"], status: "ACTIVE", otpStatus: "VERIFIED", createdAt: nowIso, updatedAt: nowIso,
+    },
+  ];
+  const aiAudits = [
+    {
+      semanticIssueId: "SAN-MIR-RD-2026-0014", timestamp: nowIso, deptCode: "RD", districtCode: "SAN", officeId: "RD_SAN_MIR",
+      outcome: "AUTO_VERIFIED", sceneMatchScore: 94, fixConfidenceScore: 92, categoryVisibility: "HIGH_VISUAL",
+      reason: "All 3 gates passed: after photo within 4m shows newly compacted asphalt at Budhagaon Bus Stand.", modelProvider: "GEMINI_FLASH",
+    },
+    {
+      semanticIssueId: "SAN-MIR-WS-2026-0009", timestamp: nowIso, deptCode: "WS", districtCode: "SAN", officeId: "WS_SAN_MIR",
+      outcome: "CITIZEN_VOTE", sceneMatchScore: 81, fixConfidenceScore: 76, categoryVisibility: "LOW_VISUAL_UNDERGROUND",
+      reason: "Subsurface valve repair routed cleanly to 48h citizen community vote.", modelProvider: "BEDROCK_HAIKU",
+    },
+  ];
+  return {
+    departments,
+    offices,
+    unclaimed: [],
+    aiAudits,
+    settings: {},
+    killSwitch: {
+      PK: "CONFIG#GLOBAL", SK: "SOCIAL_KILL_SWITCH",
+      enabled: false, paused: false, reason: "Automated escalation active", updatedAt: nowIso, updatedBy: "System Admin",
+    },
+    allowedDomains: ["gov.in", "nic.in", "nhai.org"],
+  };
+}
+
+let wfState = (() => {
+  try {
+    if (fs.existsSync(LOCAL_WORKFORCE_PATH)) {
+      return JSON.parse(fs.readFileSync(LOCAL_WORKFORCE_PATH, "utf8"));
+    }
+  } catch {
+    // ignore corrupt local state
+  }
+  return createInitialWorkforceState();
+})();
+
+function saveWfState() {
+  try {
+    fs.writeFileSync(LOCAL_WORKFORCE_PATH, JSON.stringify(wfState, null, 2));
+  } catch {
+    // ignore disk write error
+  }
+}
+
+const localSeedRepo = {
+  async getDistricts(stateCode) {
+    try {
+      const p = path.join(ROOT, "infra", "seed-data", "districts.json");
+      const all = JSON.parse(fs.readFileSync(p, "utf8"));
+      return stateCode ? all.filter((d) => String(d.stateCode).toUpperCase() === stateCode.toUpperCase()) : all;
+    } catch {
+      return [];
+    }
+  },
+  async getAreas(stateCode, districtCode, taluka, areaType) {
+    try {
+      const p = path.join(ROOT, "infra", "seed-data", "areas", `${stateCode.toUpperCase()}_${districtCode.toUpperCase()}.json`);
+      let items = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : [];
+      if (taluka) items = items.filter((a) => (a.taluka || "").toLowerCase() === taluka.toLowerCase());
+      if (areaType) items = items.filter((a) => (a.areaType || "").toUpperCase() === areaType.toUpperCase());
+      return items;
+    } catch {
+      return [];
+    }
+  },
+  async getIssueMap() { return []; },
+  async getHighways() {
+    try {
+      const p = path.join(ROOT, "infra", "seed-data", "highways_nhai_pwd.geojson");
+      return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : [];
+    } catch { return []; }
+  },
+};
+
+const localAdminRepo = {
+  async listAllDepartments() { return [...wfState.departments]; },
+  async getDepartment(st, dist, dept) {
+    return wfState.departments.find((d) => d.stateCode === st && d.districtCode === dist && d.deptCode === dept) || null;
+  },
+  async findDepartmentsByCode(deptCode, districtCode) {
+    const dc = deptCode.toUpperCase();
+    const dist = districtCode ? districtCode.toUpperCase() : undefined;
+    return wfState.departments.filter((d) => d.deptCode === dc && (!dist || d.districtCode === dist));
+  },
+  async createDepartment(entity) {
+    if (wfState.departments.some((d) => d.stateCode === entity.stateCode && d.districtCode === entity.districtCode && d.deptCode === entity.deptCode)) {
+      const err = new Error("Department already exists");
+      err.statusCode = 409;
+      throw err;
+    }
+    const stored = { ...entity, PK: `DEPT#${entity.stateCode}#${entity.districtCode}`, SK: `CODE#${entity.deptCode}`, GSI1_PK: "DEPT#ALL", GSI1_SK: `${entity.stateCode}#${entity.districtCode}#${entity.deptCode}`, entityType: "DEPARTMENT" };
+    wfState.departments.push(stored);
+    saveWfState();
+    return stored;
+  },
+  async updateDepartment(st, dist, dept, updates) {
+    const idx = wfState.departments.findIndex((d) => d.stateCode === st && d.districtCode === dist && d.deptCode === dept);
+    if (idx < 0) throw new Error("Department not found");
+    wfState.departments[idx] = { ...wfState.departments[idx], ...updates };
+    saveWfState();
+    return wfState.departments[idx];
+  },
+  async listOfficesByDepartment(deptCode, districtCode) {
+    return wfState.offices.filter((o) => o.deptCode === deptCode.toUpperCase() && o.districtCode === districtCode.toUpperCase());
+  },
+  async listAiAudits(filters = {}) {
+    let items = [...wfState.aiAudits];
+    if (filters.outcome) items = items.filter((a) => (a.outcome || "").toUpperCase() === filters.outcome.trim().toUpperCase());
+    if (filters.q) {
+      const q = filters.q.trim().toLowerCase();
+      items = items.filter((a) => [a.semanticIssueId, a.outcome, a.deptCode, a.districtCode, a.officeId, a.reason, a.modelProvider].filter(Boolean).join(" ").toLowerCase().includes(q));
+    }
+    return items;
+  },
+  async getKillSwitch() { return wfState.killSwitch; },
+  async putKillSwitch(entity) { wfState.killSwitch = { ...entity }; saveWfState(); return wfState.killSwitch; },
+  async countFraudQueue() { return Array.from(localIssues.values()).filter((i) => i.status === "RED_FLAGGED").length; },
+  async countPendingSlaIssues() { return Array.from(localIssues.values()).filter((i) => i.status === "REPORTED" || i.status === "REOPENED").length; },
+  async getGlobalAllowedEmailDomains() { return wfState.allowedDomains; },
+};
+
+const localDeptAdminRepo = {
+  async listOffices(deptCode, districtCode) {
+    return wfState.offices.filter((o) => o.deptCode === deptCode.toUpperCase() && (!districtCode || districtCode === "ALL" || o.districtCode === districtCode.toUpperCase()));
+  },
+  async getOffice(officeId) { return wfState.offices.find((o) => o.officeId === officeId) || null; },
+  async createOffice(entity) { wfState.offices.push(entity); saveWfState(); return entity; },
+  async updateOffice(officeId, updates) {
+    const idx = wfState.offices.findIndex((o) => o.officeId === officeId);
+    if (idx < 0) throw new Error("Office not found");
+    wfState.offices[idx] = { ...wfState.offices[idx], ...updates };
+    saveWfState();
+    return wfState.offices[idx];
+  },
+  async recordOtpResend(officeId, ts) { return this.updateOffice(officeId, { otpStatus: "RESENT", otpResentAt: ts }); },
+  async listUnclaimedIssues(deptCode, districtCode) {
+    return wfState.unclaimed.filter((u) => u.deptCode === deptCode.toUpperCase() && (!districtCode || districtCode === "ALL" || u.districtCode === districtCode.toUpperCase()));
+  },
+  async getUnclaimedIssue(deptCode, districtCode, semanticId) {
+    return wfState.unclaimed.find((u) => u.deptCode === deptCode && u.districtCode === districtCode && u.semanticIssueId === semanticId) || null;
+  },
+  async putUnclaimedIssue(entity) { wfState.unclaimed.push(entity); saveWfState(); },
+  async assignUnclaimedIssue(params) {
+    wfState.unclaimed = wfState.unclaimed.filter((u) => u.semanticIssueId !== params.semanticIssueId);
+    const iss = localIssues.get(params.semanticIssueId);
+    if (iss) { iss.officeId = params.officeId; saveLocalIssues(); }
+    saveWfState();
+  },
+  async routeIssueToOffice() {},
+  async listDeptIssues(deptCode, districtCode) {
+    return Array.from(localIssues.values())
+      .filter((i) => (!deptCode || deptCode === "ALL" || (i.departmentCode || i.categoryCode) === deptCode) && (!districtCode || districtCode === "ALL" || i.districtCode === districtCode))
+      .map((i) => ({ semanticIssueId: i.semanticIssueId, deptCode: i.departmentCode || "RD", districtCode: i.districtCode || "SAN", officeId: i.officeId || "", status: i.status, severity: i.severity, subcategory: i.subcategory, reportedAt: i.createdAt, slaDeadlineEpoch: Math.floor(Date.parse(i.aiResolutionDeadline || i.createdAt || new Date().toISOString()) / 1000) }));
+  },
+  async listPendingSlaIssues(deptCode, districtCode) {
+    return (await this.listDeptIssues(deptCode, districtCode)).filter((i) => i.status === "REPORTED" || i.status === "REOPENED");
+  },
+  async recordEscalationNudge(semanticIssueId, nowIso) { return { semanticIssueId, nudgeCount: 1, lastNudgeAt: nowIso }; },
+  async getDeptSettings(st, dist, dept) { return wfState.settings[`${st}|${dist}|${dept}`] || null; },
+  async upsertDeptSettings(entity) { wfState.settings[`${entity.stateCode}|${entity.districtCode}|${entity.deptCode}`] = entity; saveWfState(); return entity; },
+  async getGlobalAllowedEmailDomains() { return wfState.allowedDomains; },
+};
+
+const localDeptService = new workforceDeptSvcMod.DeptServiceImpl(localDeptAdminRepo, localSeedRepo);
+const localAdminService = new workforceAdminSvcMod.AdminServiceImpl(localAdminRepo);
+const localWorkforceHandler = workforceControllerMod.createDeptHandler(localDeptService, localAdminService);
 
 function readRawBody(req) {
   return new Promise((resolve, reject) => {
@@ -303,7 +585,7 @@ async function callRealAiAnalyze(mediaRec, payload, correlationId) {
         reverseGeocodedAddress: payload.reportedAddress || "",
         latitude: payload.latitude,
         longitude: payload.longitude,
-        inlineImageBase64: mediaRec.base64,
+        inlineImageBase64: mediaRec.keyframeBase64 || mediaRec.base64,
       }),
     });
   } catch (networkErr) {
@@ -402,8 +684,30 @@ const server = http.createServer(async (req, res) => {
 
     // Local S3 upload/read endpoints when running without AWS credentials
     if (USE_LOCAL_STORE && pathname.startsWith("/local-s3/")) {
-      const trackingId = decodeURIComponent(pathname.replace("/local-s3/", ""));
+      const rawTail = pathname.replace("/local-s3/", "");
+      const isKeyframeSub = rawTail.endsWith("/keyframe");
+      const trackingId = decodeURIComponent(isKeyframeSub ? rawTail.slice(0, -"/keyframe".length) : rawTail);
       const rec = getLocalMedia(trackingId);
+      if (isKeyframeSub && method === "POST") {
+        if (!rec) return sendJson(res, 404, { error: "Not found" });
+        try {
+          const parsedKf = JSON.parse(rawBuf.toString("utf8") || "{}");
+          if (parsedKf.keyframeBase64) {
+            rec.keyframeBase64 = String(parsedKf.keyframeBase64);
+            saveLocalMedia(rec);
+          }
+        } catch {
+          // ignore malformed keyframe JSON
+        }
+        return sendJson(res, 200, { ok: true });
+      }
+      if (isKeyframeSub && method === "GET") {
+        if (rec?.keyframeBase64) {
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "image/jpeg");
+          return res.end(Buffer.from(rec.keyframeBase64, "base64"));
+        }
+      }
       if (method === "PUT") {
         if (!rec) return sendJson(res, 404, { error: "Not found" });
         rec.buffer = rawBuf;
@@ -419,6 +723,11 @@ const server = http.createServer(async (req, res) => {
           res.statusCode = 200;
           res.setHeader("Content-Type", "image/svg+xml");
           return res.end(fallbackSvg);
+        }
+        if (rec.mediaType === "VIDEO" && rec.keyframeBase64) {
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "image/jpeg");
+          return res.end(Buffer.from(rec.keyframeBase64, "base64"));
         }
         res.statusCode = 200;
         res.setHeader("Content-Type", rec.mimeType || "image/jpeg");
@@ -1415,6 +1724,177 @@ const server = http.createServer(async (req, res) => {
           )
         );
       }
+    }
+
+    if (pathname.startsWith("/v1/ai/") && method === "POST") {
+      try {
+        const aiResp = await fetch(`${process.env.AI_GATEWAY_LOCAL_URL}${pathname}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Correlation-ID": correlationId },
+          body: bodyStr || "{}",
+        });
+        const aiJson = await aiResp.json();
+        return sendJson(res, aiResp.status, aiJson);
+      } catch (aiNetErr) {
+        return sendJson(
+          res,
+          200,
+          envelope(
+            {
+              isCivicIssue: true,
+              reason: "Local AI offline — allowing capture",
+              detectedLabel: "Outdoor Scene",
+              landmarksAligned: true,
+              alignmentScore: 85,
+              guidanceText: "Ready to capture",
+            },
+            "Local AI pre-check fallback.",
+            pathname,
+            correlationId,
+            200
+          )
+        );
+      }
+    }
+
+    if (USE_LOCAL_STORE && pathname === "/v1/auth/dept/send-otp" && method === "POST") {
+      const reqBody = JSON.parse(bodyStr || "{}");
+      const email = String(reqBody.email || "").trim().toLowerCase();
+      const portal = String(reqBody.portal || "DEPT").toUpperCase() === "ADMIN" ? "ADMIN" : "DEPT";
+      const domain = email.split("@")[1] || "";
+      const allowed = wfState.allowedDomains.some((d) => domain === d || domain.endsWith(`.${d}`));
+      if (!email || !domain || !allowed) {
+        return sendJson(res, 400, {
+          success: false,
+          statusCode: 400,
+          message: `Email domain is not in the authorized allowlist (${wfState.allowedDomains.join(", ")}).`,
+          data: null,
+          error: { errorCode: "VALIDATION_ERROR", details: `Use an official .gov.in, .nic.in, or nhai.org email.` },
+          metadata: { timestamp: new Date().toISOString(), correlationId, path: pathname, version: "v1" },
+        });
+      }
+      const sessionToken = `sess_dept_otp_${crypto.randomBytes(6).toString("hex")}`;
+      localDeptOtpSessions.set(sessionToken, { email, portal, expiresAt: Date.now() + 300_000 });
+      const parts = email.split("@");
+      const maskedEmail = `${parts[0][0]}***@${parts[1]}`;
+      return sendJson(
+        res,
+        200,
+        envelope(
+          {
+            sessionToken,
+            expiresInSec: 300,
+            maskedEmail,
+            demoMode: true,
+            demoOtpHint: "482910",
+          },
+          "Department OTP sent (local mode).",
+          pathname,
+          correlationId,
+          200
+        )
+      );
+    }
+
+    if (USE_LOCAL_STORE && pathname === "/v1/auth/dept/verify-otp" && method === "POST") {
+      const reqBody = JSON.parse(bodyStr || "{}");
+      const email = String(reqBody.email || "").trim().toLowerCase();
+      const otp = String(reqBody.otp || "").trim();
+      const sessionToken = String(reqBody.sessionToken || "").trim();
+      const sess = localDeptOtpSessions.get(sessionToken);
+      if (!sess || sess.email !== email || sess.expiresAt < Date.now()) {
+        return sendJson(res, 401, {
+          success: false,
+          statusCode: 401,
+          message: "OTP session expired or invalid.",
+          data: null,
+          error: { errorCode: "UNAUTHORIZED", details: "Please click Send OTP again." },
+          metadata: { timestamp: new Date().toISOString(), correlationId, path: pathname, version: "v1" },
+        });
+      }
+      if (otp !== "482910" && otp !== "123456") {
+        return sendJson(res, 401, {
+          success: false,
+          statusCode: 401,
+          message: "Invalid OTP code entered (demo OTP: 482910).",
+          data: null,
+          error: { errorCode: "UNAUTHORIZED", details: "Use demo OTP 482910." },
+          metadata: { timestamp: new Date().toISOString(), correlationId, path: pathname, version: "v1" },
+        });
+      }
+      localDeptOtpSessions.delete(sessionToken);
+
+      const matchedDept = wfState.departments.find((d) => (d.headEmail || "").toLowerCase() === email);
+      const isAdmin = sess.portal === "ADMIN" || email.startsWith("admin@") || email.includes(".admin@");
+      const role = isAdmin ? "ADMIN" : "DEPT_HEAD";
+      const deptCode = isAdmin ? "ALL" : (matchedDept?.deptCode || "RD");
+      const districtCode = isAdmin ? "ALL" : (matchedDept?.districtCode || "SAN");
+      const officeId = isAdmin ? "ALL_OFFICES" : `${deptCode}_${districtCode}_HQ`;
+      const fullName = isAdmin
+        ? "State Governance Admin"
+        : matchedDept?.headName || email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+      const userId = `usr_${crypto.createHash("sha256").update(email).digest("hex").slice(0, 10)}`;
+      const claims = { userId, sub: userId, role, deptCode, districtCode, officeId, email, name: fullName };
+      const hdr = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+      const bodyB64 = Buffer.from(JSON.stringify({ ...claims, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 43200 })).toString("base64url");
+      const accessToken = `${hdr}.${bodyB64}.local_dept_sig`;
+
+      return sendJson(
+        res,
+        200,
+        envelope(
+          {
+            accessToken,
+            expiresInSec: 43200,
+            user: {
+              userId,
+              fullName,
+              name: fullName,
+              email,
+              role,
+              deptCode,
+              deptName: matchedDept?.deptName,
+              districtCode,
+              districtName: matchedDept?.districtName || (districtCode === "SAN" ? "Sangli" : districtCode),
+              stateCode: "MH",
+              stateName: "Maharashtra",
+              officeId,
+              designation: isAdmin ? "State Super Admin" : (matchedDept?.headDesignation || "Department Head"),
+            },
+          },
+          "Department authentication successful (local mode).",
+          pathname,
+          correlationId,
+          200
+        )
+      );
+    }
+
+    if (USE_LOCAL_STORE && (pathname.startsWith("/v1/admin/") || pathname.startsWith("/v1/dept/"))) {
+      const authHeader = String(req.headers?.authorization || "");
+      let claims = null;
+      if (authHeader.startsWith("Bearer ")) {
+        const parts = authHeader.slice(7).trim().split(".");
+        if (parts.length >= 2) {
+          try {
+            claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+          } catch {
+            claims = null;
+          }
+        }
+      }
+      if (!claims?.userId || !claims?.role) {
+        return sendJson(res, 401, {
+          success: false,
+          statusCode: 401,
+          message: "Unauthorized",
+          data: null,
+          error: { errorCode: "UNAUTHORIZED", details: "Sign in through the portal login first." },
+          metadata: { timestamp: new Date().toISOString(), correlationId, path: pathname, version: "v1" },
+        });
+      }
+      const result = await localWorkforceHandler(toApiGwEvent(req, url, bodyStr, claims));
+      return sendLambdaResponse(res, result);
     }
 
     // AWS-backed Lambda mode (when AWS credentials are present)

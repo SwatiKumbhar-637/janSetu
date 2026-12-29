@@ -16,6 +16,7 @@ export async function uploadCameraMediaToS3(params: {
   latitude: number;
   longitude: number;
   previewUrl?: string;
+  keyframeDataUrl?: string;
   onProgress?: (pct: number) => void;
   onStageChange?: (stage: "PRESIGNING" | "UPLOADING" | "PROCESSING") => void;
 }): Promise<MediaStatusResponse> {
@@ -68,6 +69,14 @@ export async function uploadCameraMediaToS3(params: {
       }
     },
   });
+
+  // In local API gateway mode, pass extracted browser JPEG keyframe for Vision AI inspection of videos
+  if (params.keyframeDataUrl && presignedUrl.includes("/local-s3/")) {
+    const b64 = params.keyframeDataUrl.split(",")[1];
+    if (b64) {
+      await axios.post(`${presignedUrl}/keyframe`, { keyframeBase64: b64 }).catch(() => undefined);
+    }
+  }
 
   // 3. Poll GET /v1/media/{trackingId} every 500ms until async EXIF strip / FFmpeg finishes
   params.onStageChange?.("PROCESSING");

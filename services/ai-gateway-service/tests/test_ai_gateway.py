@@ -275,6 +275,63 @@ def test_ai_gateway_service_and_controller_envelopes(monkeypatch):
     assert r3.status_code == 400
     assert r3.json()["error"]["errorCode"] == "NON_CIVIC_IMAGE_REJECTED"
 
+    # 3b. Vision LLM rejection (even if Rekognition passes/falls back) -> 400 NON_CIVIC_IMAGE_REJECTED
+    from app.dto.ai_perception_dto import LlmClassificationSchema
+
+    cache_repo.lookup_by_phash.return_value = None
+    guardrails.moderate_and_validate.side_effect = None
+    guardrails.moderate_and_validate.return_value = ["Outdoors", "Civic"]
+    monkeypatch.setattr(
+        router,
+        "classify_with_failover",
+        lambda **_kw: (
+            LlmClassificationSchema.model_validate_json(
+                json.dumps(
+                    {
+                        "isCivicIssue": False,
+                        "rejectionReason": "Selfie or portrait detected — capture the outdoor civic defect.",
+                        "departmentCode": "EN",
+                        "departmentName": "Encroachment & Safety",
+                        "subcategory": "Selfie or Portrait Error",
+                        "infrastructureAssetHint": "PUBLIC_ENCROACHMENT",
+                        "predictedOfficeType": "Municipal Ward Office",
+                        "aiRoutingReasoning": "Person selfie detected.",
+                        "severity": "LOW",
+                        "visualScale": "SMALL",
+                        "confidence": 0.95,
+                    }
+                )
+            ),
+            "GEMINI_FLASH",
+        ),
+    )
+    r3b = client.post("/internal/v1/ai/analyze", json=payload)
+    assert r3b.status_code == 400
+    assert r3b.json()["error"]["errorCode"] == "NON_CIVIC_IMAGE_REJECTED"
+
+    # 3c. Fast /v1/ai/civic-check returns isCivicIssue=False cleanly without heavy dept routing
+    import base64
+    from app.dto.ai_perception_dto import CivicCheckVisionSchema
+
+    monkeypatch.setattr(
+        router,
+        "quick_civic_check",
+        lambda _jpeg: (
+            CivicCheckVisionSchema(
+                isCivicIssue=False,
+                reason="Selfie or portrait detected — point camera at road defect.",
+                detectedLabel="Selfie",
+            ),
+            "GEMINI_FLASH",
+        ),
+    )
+    r3c = client.post(
+        "/v1/ai/civic-check",
+        json={"imageBase64": base64.b64encode(jpg).decode("ascii")},
+    )
+    assert r3c.status_code == 200
+    assert r3c.json()["data"]["isCivicIssue"] is False
+
     # 4. Fallback office endpoint -> 200
     r4 = client.post(
         "/internal/v1/ai/fallback-office",

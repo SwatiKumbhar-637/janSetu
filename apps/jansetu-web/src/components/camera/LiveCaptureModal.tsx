@@ -15,11 +15,13 @@ import {
   addIssueEvidence,
   createCivicIssue,
   previewIssueRouting,
+  quickCivicCheck,
   reopenCivicIssue,
   requestLiveFrameHint,
   resolveJurisdiction,
   supportCivicIssue,
   type LiveFrameHintResult,
+  type QuickCivicCheckResult,
 } from "../../services/issueApi";
 import type {
   DepartmentCode,
@@ -137,6 +139,8 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
   const [reportedAddress, setReportedAddress] = useState("");
   const [showGhostOverlay, setShowGhostOverlay] = useState(true);
   const [alignmentHint, setAlignmentHint] = useState<LiveFrameHintResult | null>(null);
+  const [liveCivicHint, setLiveCivicHint] = useState<QuickCivicCheckResult | null>(null);
+  const [checkingCivicQuick, setCheckingCivicQuick] = useState(false);
 
   const [captureKind, setCaptureKind] = useState<"IMAGE" | "VIDEO">("IMAGE");
   const [capturedItems, setCapturedItems] = useState<CapturedMediaItem[]>([]);
@@ -177,6 +181,8 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
     setPinLat(initialLat);
     setPinLng(initialLng);
     setCapturedItems([]);
+    setLiveCivicHint(null);
+    setCheckingCivicQuick(false);
     setUploadedMedia(null);
     setUploadStage("IDLE");
     setAnalyzingAi(false);
@@ -372,7 +378,95 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
     videoRef,
   ]);
 
+  useEffect(() => {
+    if (
+      !open ||
+      step !== 2 ||
+      mode !== "NEW_ISSUE" ||
+      captureKind !== "IMAGE" ||
+      !cameraActive ||
+      clarityState !== "CLEAR" ||
+      recording ||
+      analyzingAi ||
+      checkingCivicQuick ||
+      uploadStage !== "IDLE"
+    ) {
+      if (!open || step !== 2 || mode !== "NEW_ISSUE" || captureKind !== "IMAGE") {
+        setLiveCivicHint(null);
+      }
+      return;
+    }
+    let cancelled = false;
+    let inFlight = false;
+    const runCheck = async () => {
+      if (cancelled || inFlight) return;
+      const videoEl = videoRef.current;
+      if (!videoEl || videoEl.readyState < 2) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = 384;
+      canvas.height = 288;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(videoEl, 0, 0, 384, 288);
+      const b64 = canvas.toDataURL("image/jpeg", 0.65).split(",")[1];
+      if (!b64) return;
+      inFlight = true;
+      try {
+        const res = await quickCivicCheck(b64);
+        if (!cancelled) setLiveCivicHint(res);
+      } catch {
+        // Keep viewfinder responsive if check fails
+      } finally {
+        inFlight = false;
+      }
+    };
+    const initialTimer = window.setTimeout(runCheck, 900);
+    const id = window.setInterval(runCheck, 2600);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(initialTimer);
+      window.clearInterval(id);
+    };
+  }, [
+    open,
+    step,
+    mode,
+    captureKind,
+    cameraActive,
+    clarityState,
+    recording,
+    analyzingAi,
+    checkingCivicQuick,
+    uploadStage,
+    videoRef,
+  ]);
+
   if (!open) return null;
+
+  const extractSmallJpegBase64FromItem = async (
+    item: CapturedMediaItem
+  ): Promise<string | null> => {
+    if (item.keyframeDataUrl) {
+      return item.keyframeDataUrl.split(",")[1] || null;
+    }
+    if (item.mediaType !== "IMAGE") return null;
+    try {
+      const bmp = await createImageBitmap(item.blob);
+      const canvas = document.createElement("canvas");
+      canvas.width = 480;
+      canvas.height = 360;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        bmp.close();
+        return null;
+      }
+      ctx.drawImage(bmp, 0, 0, 480, 360);
+      bmp.close();
+      return canvas.toDataURL("image/jpeg", 0.75).split(",")[1] || null;
+    } catch {
+      return null;
+    }
+  };
 
   const uploadAndAnalyzeItem = async (primary: CapturedMediaItem) => {
     setRejectionError(null);
@@ -388,6 +482,7 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
         latitude: pinLat,
         longitude: pinLng,
         previewUrl: primary.previewUrl,
+        keyframeDataUrl: primary.keyframeDataUrl,
         onProgress: setUploadPct,
         onStageChange: setUploadStage,
       });
@@ -452,15 +547,22 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
       setDuplicateDismissed(false);
       setUploadStage("IDLE");
       setAnalyzingAi(false);
+      stopCamera();
       setStep(3);
     } catch (err) {
       setUploadStage("IDLE");
       setAnalyzingAi(false);
       setSubmitting(false);
       const parsed = extractApiError(err);
+      if (parsed.code === "NON_CIVIC_IMAGE_REJECTED") {
+        setCapturedItems([]);
+      }
       setRejectionError(
         parsed.code === "NON_CIVIC_IMAGE_REJECTED"
-          ? "Photo does not show an outdoor civic issue (selfie/food/screenshot blocked). Retake pointing at the street defect."
+          ? parsed.message ||
+              "Photo does not show an outdoor civic issue (selfie/food/screenshot blocked). Retake pointing at the street defect."
+          : parsed.message?.includes("BytesIO") || parsed.code === "VALIDATION_ERROR"
+          ? "Could not read the captured frame cleanly. Please hold the camera steady and capture again."
           : parsed.message
       );
     }
@@ -468,7 +570,7 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
 
   const handleCapturePhoto = async () => {
     setRejectionError(null);
-    if (capturedItems.length >= 3) return;
+    if (capturedItems.length >= 3 || checkingCivicQuick) return;
     if (
       mode === "REOPEN_PROOF" &&
       reopenDistanceMeters !== null &&
@@ -477,6 +579,10 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
       setRejectionError(
         `Move closer to the issue spot (${reopenDistanceMeters}m away, 30m max required for reopen proof).`
       );
+      return;
+    }
+    if (!cameraActive && !cameraError) {
+      setRejectionError("Camera is still starting — wait a second and try again.");
       return;
     }
     const item = cameraActive
@@ -488,6 +594,27 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
         if (!clarity.isClear) {
           setRejectionError(clarity.message);
           return;
+        }
+        if (mode === "NEW_ISSUE") {
+          const b64 = await extractSmallJpegBase64FromItem(item);
+          if (b64) {
+            setCheckingCivicQuick(true);
+            try {
+              const check = await quickCivicCheck(b64);
+              setLiveCivicHint(check);
+              if (!check.isCivicIssue) {
+                setRejectionError(
+                  check.reason ||
+                    "Not a civic issue (selfie/indoor/non-civic image blocked). Point directly at the road, water, drain, light, or garbage issue."
+                );
+                return;
+              }
+            } catch {
+              // Fall back to full backend guardrail if pre-check network fails
+            } finally {
+              setCheckingCivicQuick(false);
+            }
+          }
         }
       }
       setCapturedItems((prev) =>
@@ -505,20 +632,19 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
       stopVideoRecording();
       return;
     }
+    if (!cameraActive && !cameraError) {
+      setRejectionError("Camera & microphone are still starting — wait a second.");
+      return;
+    }
     if (!cameraActive) {
       captureDemoSnapshot("15s VIDEO KEYFRAME PROOF").then((item) => {
         setCapturedItems([item]);
-        if (mode === "NEW_ISSUE") {
-          void uploadAndAnalyzeItem(item);
-        }
       });
       return;
     }
+    setCapturedItems([]);
     startVideoRecording((item) => {
       setCapturedItems([item]);
-      if (mode === "NEW_ISSUE") {
-        void uploadAndAnalyzeItem(item);
-      }
     });
   };
 
@@ -548,7 +674,30 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
 
   const handleProceedUploadAndPreview = async () => {
     const primary = capturedItems[0];
-    if (!primary) return;
+    if (!primary || checkingCivicQuick) return;
+    if (mode === "NEW_ISSUE") {
+      const b64 = await extractSmallJpegBase64FromItem(primary);
+      if (b64) {
+        setCheckingCivicQuick(true);
+        setRejectionError(null);
+        try {
+          const check = await quickCivicCheck(b64);
+          setLiveCivicHint(check);
+          if (!check.isCivicIssue) {
+            setCapturedItems([]);
+            setRejectionError(
+              check.reason ||
+                "Not a civic issue (selfie/indoor/non-civic clip blocked). Please record the outdoor civic defect."
+            );
+            return;
+          }
+        } catch {
+          // Fall back cleanly to full analyze
+        } finally {
+          setCheckingCivicQuick(false);
+        }
+      }
+    }
     await uploadAndAnalyzeItem(primary);
   };
 
@@ -991,6 +1140,21 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
                         ? "Clear — ready"
                         : clarityMessage}
                     </span>
+                    {mode === "NEW_ISSUE" && liveCivicHint && (
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold backdrop-blur-sm ${
+                          liveCivicHint.isCivicIssue
+                            ? "bg-teal-700/85 text-white"
+                            : "bg-rose-700/90 text-white"
+                        }`}
+                      >
+                        {checkingCivicQuick
+                          ? "Checking frame..."
+                          : liveCivicHint.isCivicIssue
+                          ? `${liveCivicHint.detectedLabel} detected`
+                          : liveCivicHint.reason}
+                      </span>
+                    )}
                     {mode === "REOPEN_PROOF" && reopenDistanceMeters !== null && (
                       <span
                         className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold backdrop-blur-sm ${
@@ -1107,8 +1271,13 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          setCaptureKind("IMAGE");
-                          setCapturedItems([]);
+                          if (captureKind !== "IMAGE") {
+                            stopCamera();
+                            setCaptureKind("IMAGE");
+                            setCapturedItems([]);
+                            setRejectionError(null);
+                            setLiveCivicHint(null);
+                          }
                         }}
                         className={`px-3.5 py-1.5 rounded-full text-xs font-semibold ${
                           captureKind === "IMAGE"
@@ -1121,8 +1290,13 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          setCaptureKind("VIDEO");
-                          setCapturedItems([]);
+                          if (captureKind !== "VIDEO") {
+                            stopCamera();
+                            setCaptureKind("VIDEO");
+                            setCapturedItems([]);
+                            setRejectionError(null);
+                            setLiveCivicHint(null);
+                          }
                         }}
                         className={`px-3.5 py-1.5 rounded-full text-xs font-semibold ${
                           captureKind === "VIDEO"
@@ -1168,19 +1342,25 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
                   {captureKind === "IMAGE" ? (
                     <button
                       type="button"
-                      disabled={compressing || capturedItems.length >= 3}
+                      disabled={
+                        compressing ||
+                        checkingCivicQuick ||
+                        capturedItems.length >= 3 ||
+                        (!cameraActive && !cameraError)
+                      }
                       onClick={handleCapturePhoto}
                       aria-label="Capture photo"
-                      className="w-16 h-16 rounded-full bg-white border-4 border-primary-fixed flex items-center justify-center active:scale-95"
+                      className="w-16 h-16 rounded-full bg-white border-4 border-primary-fixed flex items-center justify-center active:scale-95 disabled:opacity-50"
                     >
                       <span className="w-12 h-12 rounded-full border-2 border-primary" />
                     </button>
                   ) : (
                     <button
                       type="button"
+                      disabled={!recording && !cameraActive && !cameraError}
                       onClick={handleVideoToggle}
-                      aria-label="Record video"
-                      className="relative w-16 h-16 flex items-center justify-center"
+                      aria-label={recording ? "Stop recording" : "Record video"}
+                      className="relative w-16 h-16 flex items-center justify-center disabled:opacity-50"
                     >
                       <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
                         <circle
@@ -1212,19 +1392,24 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
                     </button>
                   )}
 
-                  {mode !== "NEW_ISSUE" && (
+                  {(mode !== "NEW_ISSUE" || (captureKind === "VIDEO" && capturedItems.length > 0)) && (
                     <button
                       type="button"
                       disabled={
                         capturedItems.length === 0 ||
                         uploadStage !== "IDLE" ||
+                        checkingCivicQuick ||
                         submitting ||
                         recording
                       }
                       onClick={handleProceedUploadAndPreview}
                       className="min-h-[44px] px-4 rounded-xl bg-secondary hover:bg-on-secondary-fixed-variant disabled:opacity-40 text-on-secondary text-xs font-bold"
                     >
-                      Attach →
+                      {checkingCivicQuick
+                        ? "Checking..."
+                        : mode === "NEW_ISSUE"
+                        ? "Use Video →"
+                        : "Attach →"}
                     </button>
                   )}
                 </div>

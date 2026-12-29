@@ -1,5 +1,6 @@
 from app.dto.ai_perception_dto import (
     AiAnalyzeRequestDto,
+    CivicCheckRequestDto,
     CompareDuplicateRequestDto,
     FallbackOfficeReqDto,
     FrameHintRequestDto,
@@ -13,3 +14,4 @@ AiVerifyFixReq = VerifyFixRequestDto
 AiVerifyReopenReq = VerifyReopenRequestDto
 AiFrameHintReq = FrameHintRequestDto
 AiCompareDuplicateReq = CompareDuplicateRequestDto
+AiCivicCheckReq = CivicCheckRequestDto

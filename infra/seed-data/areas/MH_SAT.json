@@ -1,0 +1,14 @@
+[
+  {
+    "stateCode": "MH",
+    "districtCode": "SAT",
+    "taluka": "Phaltan",
+    "areaType": "RURAL",
+    "unitCode": "PH",
+    "unitName": "Barad",
+    "areaId": "SAT_PH_BARAD",
+    "areaName": "Barad",
+    "defaultOfficeCode": "PH",
+    "gramPanchayatOrULB": "Barad Gram Panchayat"
+  }
+]

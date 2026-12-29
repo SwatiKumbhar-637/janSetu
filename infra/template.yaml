@@ -592,6 +592,13 @@ Resources:
             Path: /v1/ai/frame-hint
             Method: POST
             Auth: { Authorizer: JwtAuthorizer }
+        QuickCivicCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/ai/civic-check
+            Method: POST
+            Auth: { Authorizer: JwtAuthorizer }
 
   AnalyticsMapFunction:
     Type: AWS::Serverless::Function

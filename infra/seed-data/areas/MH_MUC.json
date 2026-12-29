@@ -1,0 +1,14 @@
+[
+  {
+    "stateCode": "MH",
+    "districtCode": "MUC",
+    "taluka": "F-South",
+    "areaType": "URBAN",
+    "unitCode": "FS",
+    "unitName": "Ward F-South (Parel)",
+    "areaId": "MUC_FS",
+    "areaName": "Ward F-South (Parel)",
+    "defaultOfficeCode": "FS",
+    "gramPanchayatOrULB": "BMC Ward F-South"
+  }
+]

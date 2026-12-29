@@ -2,6 +2,8 @@ from abc import ABC, abstractmethod
 from app.dto.ai_perception_dto import (
     AiAnalyzeRequestDto,
     AiPerceptionResultDto,
+    CivicCheckRequestDto,
+    CivicCheckResultDto,
     CompareDuplicateRequestDto,
     CompareDuplicateResultDto,
     FallbackOfficeDto,
@@ -35,3 +37,6 @@ class IAiGatewayService(ABC):
     def compare_duplicate_issues(
         self, dto: CompareDuplicateRequestDto
     ) -> CompareDuplicateResultDto: ...
+
+    @abstractmethod
+    def quick_civic_check(self, dto: CivicCheckRequestDto) -> CivicCheckResultDto: ...

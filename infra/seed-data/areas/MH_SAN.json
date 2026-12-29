@@ -1,0 +1,74 @@
+[
+  {
+    "stateCode": "MH",
+    "districtCode": "SAN",
+    "taluka": "Miraj",
+    "areaType": "URBAN",
+    "unitCode": "KUP",
+    "unitName": "Kupwad City",
+    "areaId": "SAN_MIR_KUP",
+    "areaName": "Kupwad City",
+    "defaultOfficeCode": "MIR",
+    "gramPanchayatOrULB": "Sangli-Miraj-Kupwad Municipal Corp"
+  },
+  {
+    "stateCode": "MH",
+    "districtCode": "SAN",
+    "taluka": "Miraj",
+    "areaType": "URBAN",
+    "unitCode": "SNG_W12",
+    "unitName": "Sangli Ward 12 (Wanlesswadi)",
+    "areaId": "SAN_MIR_SNG_W12",
+    "areaName": "Sangli Ward 12 (Wanlesswadi)",
+    "defaultOfficeCode": "MIR",
+    "gramPanchayatOrULB": "Sangli-Miraj-Kupwad Municipal Corp"
+  },
+  {
+    "stateCode": "MH",
+    "districtCode": "SAN",
+    "taluka": "Miraj",
+    "areaType": "RURAL",
+    "unitCode": "BDG_CT",
+    "unitName": "Budhagaon (CT)",
+    "areaId": "SAN_MIR_BDG_CT",
+    "areaName": "Budhagaon (CT)",
+    "defaultOfficeCode": "MIR",
+    "gramPanchayatOrULB": "Budhagaon Gram Panchayat"
+  },
+  {
+    "stateCode": "MH",
+    "districtCode": "SAN",
+    "taluka": "Miraj",
+    "areaType": "RURAL",
+    "unitCode": "BED",
+    "unitName": "Bedag",
+    "areaId": "SAN_MIR_BED",
+    "areaName": "Bedag",
+    "defaultOfficeCode": "MIR",
+    "gramPanchayatOrULB": "Bedag Gram Panchayat"
+  },
+  {
+    "stateCode": "MH",
+    "districtCode": "SAN",
+    "taluka": "Miraj",
+    "areaType": "RURAL",
+    "unitCode": "ARG",
+    "unitName": "Arag",
+    "areaId": "SAN_MIR_ARG",
+    "areaName": "Arag",
+    "defaultOfficeCode": "MIR",
+    "gramPanchayatOrULB": "Arag Gram Panchayat"
+  },
+  {
+    "stateCode": "MH",
+    "districtCode": "SAN",
+    "taluka": "Atpadi",
+    "areaType": "RURAL",
+    "unitCode": "ATP",
+    "unitName": "Atpadi Village",
+    "areaId": "SAN_ATP_ATP",
+    "areaName": "Atpadi Village",
+    "defaultOfficeCode": "ATP",
+    "gramPanchayatOrULB": "Atpadi Panchayat Samiti"
+  }
+]

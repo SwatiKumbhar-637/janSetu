@@ -70,7 +70,7 @@ def ensure_jpeg_bytes(raw_bytes: bytes) -> bytes:
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise GuardrailRejectionError(
             "VALIDATION_ERROR",
-            f"Invalid or unreadable image frame: {exc}",
+            "Could not read the captured photo or video frame. Please hold the camera steady and try again.",
         ) from exc
 
 

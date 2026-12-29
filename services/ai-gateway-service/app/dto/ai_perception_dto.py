@@ -19,6 +19,8 @@ class AiAnalyzeRequestDto(BaseModel):
 
 
 class LlmClassificationSchema(BaseModel):
+    isCivicIssue: bool = True
+    rejectionReason: Optional[str] = None
     departmentCode: DeptCode
     departmentName: str
     subcategory: str
@@ -174,6 +176,20 @@ class FrameHintVisionSchema(BaseModel):
 
 class FrameHintResultDto(FrameHintVisionSchema):
     providerUsed: Literal["BEDROCK_HAIKU", "GEMINI_FLASH"]
+
+
+class CivicCheckRequestDto(BaseModel):
+    imageBase64: str
+
+
+class CivicCheckVisionSchema(BaseModel):
+    isCivicIssue: bool
+    reason: str
+    detectedLabel: str = "Civic Issue"
+
+
+class CivicCheckResultDto(CivicCheckVisionSchema):
+    providerUsed: Literal["BEDROCK_HAIKU", "GEMINI_FLASH", "REKOGNITION"]
 
 
 class DuplicateCandidateInputDto(BaseModel):

@@ -1,0 +1,56 @@
+[
+  {
+    "stateCode": "MH",
+    "stateName": "Maharashtra",
+    "districtCode": "MUS",
+    "districtName": "Mumbai Suburban",
+    "legacyCode": "MUM",
+    "source": "urban_wards.geojson",
+    "status": "Active"
+  },
+  {
+    "stateCode": "MH",
+    "stateName": "Maharashtra",
+    "districtCode": "MUC",
+    "districtName": "Mumbai City",
+    "legacyCode": "MUM",
+    "source": "urban_wards.geojson / Excel",
+    "status": "Active"
+  },
+  {
+    "stateCode": "MH",
+    "stateName": "Maharashtra",
+    "districtCode": "SAT",
+    "districtName": "Satara",
+    "legacyCode": "SAT",
+    "source": "rural_blocks.geojson",
+    "status": "Active"
+  },
+  {
+    "stateCode": "MH",
+    "stateName": "Maharashtra",
+    "districtCode": "SAN",
+    "districtName": "Sangli",
+    "legacyCode": "SAN",
+    "source": "Excel",
+    "status": "Active"
+  },
+  {
+    "stateCode": "MH",
+    "stateName": "Maharashtra",
+    "districtCode": "KOL",
+    "districtName": "Kolhapur",
+    "legacyCode": "KOL",
+    "source": "Excel",
+    "status": "Active"
+  },
+  {
+    "stateCode": "MH",
+    "stateName": "Maharashtra",
+    "districtCode": "PUN",
+    "districtName": "Pune",
+    "legacyCode": "PUN",
+    "source": "Excel",
+    "status": "Active"
+  }
+]

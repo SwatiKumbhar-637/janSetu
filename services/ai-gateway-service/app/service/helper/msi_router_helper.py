@@ -8,6 +8,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel
 from app.dto.ai_perception_dto import (
+    CivicCheckVisionSchema,
     CompareDuplicateVisionSchema,
     FallbackOfficeDto,
     FallbackOfficeReqDto,
@@ -19,6 +20,16 @@ from app.dto.ai_perception_dto import (
 
 CLASSIFICATION_PROMPT = """You are JanSetu's Civic Infrastructure Triage AI in India.
 Analyze the citizen camera frame(s) and optional context carefully.
+
+CRITICAL FIRST CHECK — NON-CIVIC IMAGE GUARDRAIL:
+Before picking any department, verify whether the image actually shows a real outdoor public civic infrastructure issue (road damage, water leak, drain/sewer, streetlight/pole, garbage dump, or footpath encroachment/rubble).
+If the photo is a SELFIE, close-up face/portrait, indoor room/wall, food/drink, laptop/phone screen/screenshot, paper document, or unrelated object with NO visible civic defect:
+- Set "isCivicIssue": false
+- Set "rejectionReason" to a short user-facing reason (e.g. "Selfie or portrait detected — please point the camera at the outdoor civic issue.")
+- Do NOT force it into a civic issue category.
+If the photo clearly shows a real outdoor civic issue:
+- Set "isCivicIssue": true
+- Set "rejectionReason": null
 
 Department Codes (pick exactly one):
 - RD: Roads, potholes, road cave-ins, highways, culverts, bridges
@@ -185,7 +196,7 @@ class MsiRouterHelper:
             f"{CLASSIFICATION_PROMPT}\n"
             f"Citizen description: {citizen_description or 'None provided'}\n"
             f"Address hint: {address or 'Unknown'}\n"
-            f"Return pure JSON with keys: departmentCode, departmentName, subcategory, "
+            f"Return pure JSON with keys: isCivicIssue, rejectionReason, departmentCode, departmentName, subcategory, "
             f"infrastructureAssetHint, predictedOfficeType, aiRoutingReasoning, severity, visualScale, confidence."
         )
 
@@ -527,6 +538,16 @@ class MsiRouterHelper:
             "- guidanceText: short 5-10 word instruction (e.g. 'Landmarks aligned — ready to capture' or 'Step back 2m to include the street pole')."
         )
         return self._run_structured_vision(prompt, [before_jpeg, live_jpeg], FrameHintVisionSchema)
+
+    def quick_civic_check(self, jpeg_bytes: bytes) -> Tuple[CivicCheckVisionSchema, str]:
+        prompt = (
+            "Quick pre-check for JanSetu India.\n"
+            "Does this camera frame show an outdoor public civic infrastructure issue "
+            "(road/pothole, water leak, open drain/sewer, streetlight/wire, garbage/waste, or public footpath obstruction)?\n"
+            "Return isCivicIssue=false if it is a selfie, portrait/face, indoor room/wall, food, screen/laptop, document, or blank.\n"
+            "Return short JSON: isCivicIssue (bool), detectedLabel (2-3 words), reason (under 12 words)."
+        )
+        return self._run_structured_vision(prompt, [jpeg_bytes], CivicCheckVisionSchema)
 
     def compare_duplicate_candidates(
         self,
