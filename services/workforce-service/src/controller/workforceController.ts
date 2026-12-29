@@ -5,6 +5,7 @@ import { getCorrelationId, logStructured } from "../contracts/logger";
 import { WorkforceClaims } from "../dto/WorkforceDto";
 import { WorkforceException } from "../exception/WorkforceException";
 import { DynamoOfficeJeRepo } from "../repository/impl/DynamoOfficeJeRepo";
+import { S3SeedDataReaderRepo } from "../repository/impl/S3SeedDataReaderRepo";
 import { AiVerificationClient } from "../service/helper/AiVerificationClient";
 import { GisTransferClient } from "../service/helper/GisTransferClient";
 import { JeServiceImpl } from "../service/impl/JeServiceImpl";
@@ -193,7 +194,8 @@ export function createWorkforceHandler(
 }
 
 const repo = new DynamoOfficeJeRepo();
+const seedRepo = new S3SeedDataReaderRepo();
 export const handler = createWorkforceHandler(
-  new OfficeServiceImpl(repo, new GisTransferClient()),
+  new OfficeServiceImpl(repo, new GisTransferClient(), seedRepo),
   new JeServiceImpl(repo, new AiVerificationClient())
 );

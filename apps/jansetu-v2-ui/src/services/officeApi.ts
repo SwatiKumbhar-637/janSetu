@@ -146,9 +146,29 @@ export const officeApi = {
     }>("/v1/office/transfers"),
 
   getTerritoryMap: (filter?: string) =>
-    v2Request<{ issues: unknown[]; liveOfficers: unknown[] }>(
-      `/v1/office/territory-map${filter ? `?filter=${encodeURIComponent(filter)}` : ""}`
-    ),
+    v2Request<{
+      districtCode?: string;
+      districtName?: string;
+      districtBounds?: [[number, number], [number, number]];
+      districtBoundary?: Array<[number, number]>;
+      officeCoveredBounds?: [[number, number], [number, number]];
+      villages?: Array<{
+        areaId: string;
+        areaName: string;
+        taluka?: string;
+        areaType: string;
+        lat: number;
+        lng: number;
+        isResponsible: boolean;
+        openIssuesCount: number;
+        unassignedIssuesCount: number;
+        slaRiskCount: number;
+        assignedJeId?: string;
+        assignedJeName?: string;
+      }>;
+      issues: unknown[];
+      liveOfficers: unknown[];
+    }>(`/v1/office/territory-map${filter ? `?filter=${encodeURIComponent(filter)}` : ""}`),
 
   getReports: () => v2Request<Record<string, unknown>>("/v1/office/reports"),
 

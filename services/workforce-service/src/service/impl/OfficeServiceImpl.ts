@@ -8,12 +8,14 @@ import {
 } from "../../dto/WorkforceDto";
 import { WorkforceException } from "../../exception/WorkforceException";
 import { IOfficeJeRepository } from "../../repository/interfaces/IOfficeJeRepository";
-import { IGisTransferClient } from "../helper/GisTransferClient";
+import { ISeedDataReaderRepo } from "../../repository/interfaces/ISeedDataReaderRepo";
+import { haversineDistanceMeters, IGisTransferClient } from "../helper/GisTransferClient";
 
 export class OfficeServiceImpl {
   constructor(
     private readonly repo: IOfficeJeRepository,
-    private readonly gisClient: IGisTransferClient
+    private readonly gisClient: IGisTransferClient,
+    private readonly seedRepo?: ISeedDataReaderRepo
   ) {}
 
   private assertOfficeHead(claims: WorkforceClaims): string {
@@ -502,21 +504,115 @@ export class OfficeServiceImpl {
 
   async getTerritoryMap(claims: WorkforceClaims, filter?: string) {
     const officeId = this.assertOfficeHead(claims);
-    const [issues, officers] = await Promise.all([
+    const [office, issues, officers] = await Promise.all([
+      this.repo.getOfficeMetadata(officeId),
       this.repo.listOfficeIssues(officeId),
       this.repo.listFieldOfficers(officeId),
     ]);
 
+    const districtCode = (office.districtCode || claims.districtCode || "SAN").trim().toUpperCase();
+    const [boundary, districtAreas, districtsList] = this.seedRepo
+      ? await Promise.all([
+          this.seedRepo.getDistrictBoundary
+            ? this.seedRepo.getDistrictBoundary(districtCode)
+            : Promise.resolve(null),
+          this.seedRepo.getAreas("MH", districtCode),
+          this.seedRepo.getDistricts("MH"),
+        ])
+      : [null, [], []];
+
+    const coveredSet = new Set(
+      (office.villagesOrCitiesCovered || []).map((v) => v.trim().toLowerCase())
+    );
+    const nowMs = Date.now();
+    const activeIssuesAll = issues.filter(
+      (i) => !["CLOSED", "CLOSED_AI_VERIFIED", "DISCARDED"].includes(i.status)
+    );
+
+    const villages = districtAreas
+      .filter((a) => typeof a.lat === "number" && typeof a.lng === "number")
+      .map((a) => {
+        const lowerName = (a.areaName || "").trim().toLowerCase();
+        const lowerUnit = (a.unitName || "").trim().toLowerCase();
+        const isResponsible =
+          coveredSet.size === 0
+            ? (a.defaultOfficeCode || "").toUpperCase() === (officeId.split("_")[2] || "").toUpperCase()
+            : coveredSet.has(lowerName) || (Boolean(lowerUnit) && coveredSet.has(lowerUnit));
+
+        const matchedIssues = activeIssuesAll.filter((iss) => {
+          const issArea = (iss.villageOrCity || "").trim().toLowerCase();
+          if (issArea && (issArea === lowerName || issArea === lowerUnit)) return true;
+          if (typeof iss.beforeLat === "number" && typeof iss.beforeLng === "number") {
+            return haversineDistanceMeters(iss.beforeLat, iss.beforeLng, a.lat!, a.lng!) <= 2500;
+          }
+          return false;
+        });
+
+        const unassignedIssuesCount = matchedIssues.filter((iss) => !iss.assignedJeId).length;
+        const slaRiskCount = matchedIssues.filter(
+          (iss) => iss.slaDeadlineAt && Date.parse(iss.slaDeadlineAt) - nowMs < 6 * 3600 * 1000
+        ).length;
+        const coveringJe = officers.find((o) =>
+          (o.assignedScope || []).some((s) => {
+            const sc = s.trim().toLowerCase();
+            return sc === lowerName || sc === lowerUnit || lowerName.includes(sc);
+          })
+        );
+
+        return {
+          areaId: a.areaId,
+          areaName: a.areaName,
+          taluka: a.taluka,
+          areaType: a.areaType,
+          lat: a.lat!,
+          lng: a.lng!,
+          isResponsible,
+          openIssuesCount: matchedIssues.length,
+          unassignedIssuesCount,
+          slaRiskCount,
+          assignedJeId: coveringJe?.employeeId,
+          assignedJeName: coveringJe?.fullName,
+        };
+      });
+
+    const responsiblePoints = villages.filter((v) => v.isResponsible);
+    const boxPoints =
+      responsiblePoints.length > 0
+        ? responsiblePoints.map((v) => [v.lat, v.lng] as [number, number])
+        : activeIssuesAll
+            .filter((i) => typeof i.beforeLat === "number" && typeof i.beforeLng === "number")
+            .map((i) => [i.beforeLat, i.beforeLng] as [number, number]);
+
+    const officeCoveredBounds: [[number, number], [number, number]] | undefined =
+      boxPoints.length > 0
+        ? [
+            [
+              Math.min(...boxPoints.map((p) => p[0])) - 0.025,
+              Math.min(...boxPoints.map((p) => p[1])) - 0.025,
+            ],
+            [
+              Math.max(...boxPoints.map((p) => p[0])) + 0.025,
+              Math.max(...boxPoints.map((p) => p[1])) + 0.025,
+            ],
+          ]
+        : boundary?.bounds;
+
+    const districtMeta = districtsList.find((d) => d.districtCode === districtCode);
+
     let filteredIssues = issues;
     if (filter === "ACTIVE") {
-      filteredIssues = issues.filter(
-        (i) => !["CLOSED", "CLOSED_AI_VERIFIED", "DISCARDED"].includes(i.status)
-      );
+      filteredIssues = activeIssuesAll;
     } else if (filter === "CLOSED") {
       filteredIssues = issues.filter((i) => ["CLOSED", "CLOSED_AI_VERIFIED"].includes(i.status));
     }
 
     return {
+      districtCode,
+      districtName: districtMeta?.districtName || boundary?.name || districtCode,
+      districtBounds: boundary?.bounds,
+      districtBoundary: boundary?.polygon,
+      officeCoveredBounds,
+      villages,
       issues: filteredIssues,
       liveOfficers: officers.filter((o) => o.trackingEnabled),
     };

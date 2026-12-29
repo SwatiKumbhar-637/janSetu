@@ -978,7 +978,7 @@ const localAiVerificationClient = {
 };
 
 const localWorkforceOpsHandler = workforceOpsControllerMod.createWorkforceHandler(
-  new workforceOfficeSvcMod.OfficeServiceImpl(localOfficeJeRepo, localGisTransferClient),
+  new workforceOfficeSvcMod.OfficeServiceImpl(localOfficeJeRepo, localGisTransferClient, localSeedRepo),
   new workforceJeSvcMod.JeServiceImpl(localOfficeJeRepo, localAiVerificationClient)
 );
 
