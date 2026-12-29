@@ -329,6 +329,7 @@ Resources:
           OFFICER_CLIENT_ID: !Ref OfficerUserPoolClient
           ENABLE_DEMO_OTP: !Ref EnableDemoOtp
           PHONE_HASH_SALT: "jansetu-mh-2026-salt"
+          ALLOWED_EMAIL_DOMAINS: "gov.in,nic.in,nhai.org"
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref JanSetuMasterTable
@@ -351,6 +352,15 @@ Resources:
         OfficerLogin:
           Type: HttpApi
           Properties: { ApiId: !Ref JanSetuHttpApi, Path: /v1/auth/officer/login, Method: POST }
+        DeptSendOtp:
+          Type: HttpApi
+          Properties: { ApiId: !Ref JanSetuHttpApi, Path: /v1/auth/dept/send-otp, Method: POST }
+        DeptVerifyOtp:
+          Type: HttpApi
+          Properties: { ApiId: !Ref JanSetuHttpApi, Path: /v1/auth/dept/verify-otp, Method: POST }
+        JeLogin:
+          Type: HttpApi
+          Properties: { ApiId: !Ref JanSetuHttpApi, Path: /v1/auth/je/login, Method: POST }
         AdminHeadsGet:
           Type: HttpApi
           Properties:
@@ -643,6 +653,245 @@ Resources:
         - EventBridgePutEventsPolicy:
             EventBusName: !Ref JanSetuEventBus
 
+  WorkforceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "jansetu-workforce-${StageName}"
+      Runtime: nodejs20.x
+      CodeUri: ../services/workforce-service
+      Handler: dist/controller/deptController.handler
+      Timeout: 25
+      MemorySize: 512
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref JanSetuMasterTable
+          SEED_BUCKET: !Ref MediaProcessedBucket
+          SEED_DATA_BUCKET: !Ref MediaProcessedBucket
+          REPORTS_BUCKET: !Ref MediaProcessedBucket
+          EVENT_BUS_NAME: !Ref JanSetuEventBus
+          ALLOWED_EMAIL_DOMAINS: "gov.in,nic.in,nhai.org"
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref JanSetuMasterTable
+        - S3CrudPolicy:
+            BucketName: !Ref MediaProcessedBucket
+        - EventBridgePutEventsPolicy:
+            EventBusName: !Ref JanSetuEventBus
+      Events:
+        DeptDistrictsGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/districts
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        DeptAreasGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/areas
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        DeptDashboardGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/dashboard
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        DeptOfficesGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/offices
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        DeptOfficesPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/offices
+            Method: POST
+            Auth: { Authorizer: JwtAuthorizer }
+        DeptOfficeGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/offices/{officeId}
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        DeptOfficePut:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/offices/{officeId}
+            Method: PUT
+            Auth: { Authorizer: JwtAuthorizer }
+        DeptOfficeResendOtpPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/offices/{officeId}/resend-otp
+            Method: POST
+            Auth: { Authorizer: JwtAuthorizer }
+        DeptEscalationsGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/escalations
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        DeptUnclaimedAssignOfficePost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/unclaimed/{semanticIssueId}/assign-office
+            Method: POST
+            Auth: { Authorizer: JwtAuthorizer }
+        DeptEscalationsNudgePost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/escalations/{semanticIssueId}/nudge
+            Method: POST
+            Auth: { Authorizer: JwtAuthorizer }
+        DeptTerritoryMapGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/territory-map
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        DeptReportsGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/reports
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        DeptSettingsGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/settings
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        DeptSettingsPut:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/settings
+            Method: PUT
+            Auth: { Authorizer: JwtAuthorizer }
+        AdminDashboard:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/admin/dashboard
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        AdminListDepartments:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/admin/departments
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        AdminCreateDepartment:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/admin/departments
+            Method: POST
+            Auth: { Authorizer: JwtAuthorizer }
+        AdminGetDepartment:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/admin/departments/{deptCode}
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        AdminResendDeptOtp:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/admin/departments/{deptCode}/resend-otp
+            Method: POST
+            Auth: { Authorizer: JwtAuthorizer }
+        AdminReassignDeptHead:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/admin/departments/{deptCode}/reassign-head
+            Method: POST
+            Auth: { Authorizer: JwtAuthorizer }
+        AdminAiOversight:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/admin/ai-oversight
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        AdminGetKillSwitch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/admin/social-escalation/kill-switch
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        AdminSetKillSwitch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/admin/social-escalation/kill-switch
+            Method: POST
+            Auth: { Authorizer: JwtAuthorizer }
+        AdminReports:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/admin/reports
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+
+  WorkforceEventConsumerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "jansetu-workforce-events-${StageName}"
+      Runtime: nodejs20.x
+      CodeUri: ../services/workforce-service
+      Handler: dist/controller/eventConsumer.handler
+      Timeout: 20
+      MemorySize: 256
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref JanSetuMasterTable
+          SEED_BUCKET: !Ref MediaProcessedBucket
+          SEED_DATA_BUCKET: !Ref MediaProcessedBucket
+          REPORTS_BUCKET: !Ref MediaProcessedBucket
+          EVENT_BUS_NAME: !Ref JanSetuEventBus
+          ALLOWED_EMAIL_DOMAINS: "gov.in,nic.in,nhai.org"
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref JanSetuMasterTable
+        - S3ReadPolicy:
+            BucketName: !Ref MediaProcessedBucket
+        - EventBridgePutEventsPolicy:
+            EventBusName: !Ref JanSetuEventBus
+      Events:
+        WorkforceDomainEvents:
+          Type: EventBridgeRule
+          Properties:
+            EventBusName: !Ref JanSetuEventBus
+            Pattern:
+              source:
+                - "jansetu.issue-core"
+                - "jansetu.voting"
+              detail-type:
+                - "issue.reported"
+                - "issue.reopened"
+                - "vote.completed"
+
   NotificationConsumerFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -667,7 +916,8 @@ Resources:
               source:
                 - "jansetu.issue-core"
                 - "jansetu.issues"
-                - "jansetu.voting"
+                - "jansetu-voting"
+                - "jansetu.workforce"
 
   HealthCheckLogGroup:
     Type: AWS::Logs::LogGroup

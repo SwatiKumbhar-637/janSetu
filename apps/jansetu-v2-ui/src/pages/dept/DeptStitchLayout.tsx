@@ -1,5 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import {
+  clearAuthSession,
+  getInitials,
+  getStoredDeptBadges,
+  getStoredUser,
+} from "../../services/v2ApiClient";
 
 export type DeptNavKey =
   | "dashboard"
@@ -17,6 +23,10 @@ interface DeptStitchLayoutProps {
   breadcrumbCurrent: string;
   districtPill?: string;
   searchPlaceholder?: string;
+  searchValue?: string;
+  onSearchChange?: (val: string) => void;
+  officesCount?: number;
+  escalationsCount?: number;
   subHeader?: React.ReactNode;
   showFooter?: boolean;
   fullHeight?: boolean;
@@ -28,7 +38,6 @@ const NAV_ITEMS: Array<{
   label: string;
   to: string;
   icon: string;
-  badge?: string;
   badgeTone?: "neutral" | "error";
 }> = [
   { key: "dashboard", label: "Dashboard", to: "/dept/dashboard", icon: "dashboard" },
@@ -37,7 +46,6 @@ const NAV_ITEMS: Array<{
     label: "Offices & Heads",
     to: "/dept/offices",
     icon: "corporate_fare",
-    badge: "14",
     badgeTone: "neutral",
   },
   { key: "add-office", label: "Add New Office", to: "/dept/offices/new", icon: "add_business" },
@@ -47,7 +55,6 @@ const NAV_ITEMS: Array<{
     label: "Escalations",
     to: "/dept/escalations",
     icon: "warning",
-    badge: "3",
     badgeTone: "error",
   },
   { key: "reports", label: "Reports & SLA", to: "/dept/reports", icon: "analytics" },
@@ -59,15 +66,57 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
   breadcrumbParent = "Department",
   breadcrumbParentTo,
   breadcrumbCurrent,
-  districtPill = "Maharashtra • Sangli District",
+  districtPill,
   searchPlaceholder = "Search offices, heads, IDs...",
+  searchValue,
+  onSearchChange,
+  officesCount,
+  escalationsCount,
   subHeader,
   showFooter = false,
   fullHeight = false,
   children,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [localSearch, setLocalSearch] = useState("");
   const navigate = useNavigate();
+
+  const user = getStoredUser();
+  const storedBadges = getStoredDeptBadges();
+
+  const resolvedOfficesBadge =
+    officesCount !== undefined ? officesCount : storedBadges?.officesCount;
+  const resolvedEscalationsBadge =
+    escalationsCount !== undefined ? escalationsCount : storedBadges?.escalationsCount;
+
+  const userName = user?.fullName || user?.email?.split("@")[0] || "Department Head";
+  const userInitials = getInitials(userName);
+  const userRoleLabel = user?.designation || "Dept Head";
+
+  const resolvedDistrictPill =
+    districtPill ||
+    [user?.stateName || user?.stateCode, user?.districtName || user?.districtCode]
+      .filter(Boolean)
+      .join(" • ") ||
+    user?.deptCode ||
+    "Department Portal";
+
+  useEffect(() => {
+    if (searchValue !== undefined) {
+      setLocalSearch(searchValue);
+    }
+  }, [searchValue]);
+
+  const handleLogout = () => {
+    clearAuthSession();
+    navigate("/dept/login", { replace: true });
+  };
+
+  const getBadgeValue = (key: DeptNavKey): number | undefined => {
+    if (key === "offices") return resolvedOfficesBadge;
+    if (key === "escalations") return resolvedEscalationsBadge;
+    return undefined;
+  };
 
   const renderSidebarContent = (onNavigate?: () => void) => (
     <>
@@ -108,6 +157,7 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
         <nav aria-label="Primary Navigation" className="p-3 space-y-1">
           {NAV_ITEMS.map((item) => {
             const isActive = item.key === activeNav;
+            const badgeVal = getBadgeValue(item.key);
             return (
               <Link
                 key={item.key}
@@ -129,17 +179,19 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
                   </span>
                   <span className="truncate">{item.label}</span>
                 </span>
-                {item.badge && (
+                {typeof badgeVal === "number" && (
                   <span
                     className={`px-2 py-0.5 rounded-full font-label-mono text-label-mono tabular-nums shrink-0 ${
                       item.badgeTone === "error"
-                        ? "bg-error-container text-error"
+                        ? badgeVal > 0
+                          ? "bg-error-container text-error"
+                          : "bg-surface-container-high text-on-surface-variant"
                         : isActive
                         ? "bg-surface-container-lowest text-primary-container border border-primary-fixed-dim/50"
                         : "bg-surface-container-high text-on-surface-variant"
                     }`}
                   >
-                    {item.badge}
+                    {badgeVal}
                   </span>
                 )}
               </Link>
@@ -148,13 +200,21 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
         </nav>
       </div>
 
-      <div className="p-4 border-t border-outline-variant/50">
+      <div className="p-4 border-t border-outline-variant/50 space-y-2.5">
         <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-surface-container-lowest border border-outline-variant/60 shadow-[0_1px_2px_0_rgba(15,23,42,0.04)]">
           <span className="w-2 h-2 rounded-full bg-tertiary shrink-0" />
           <span className="font-label-md text-label-md text-on-surface truncate">
-            State Dept • Online
+            {user?.deptCode ? `${user.deptCode} • Online` : "State Dept • Online"}
           </span>
         </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-outline-variant/70 bg-surface-container-lowest hover:bg-error-container/30 hover:border-error/40 text-on-surface-variant hover:text-error font-label-md text-label-md transition-colors"
+        >
+          <span className="material-symbols-outlined text-[18px]">logout</span>
+          <span>Sign Out</span>
+        </button>
       </div>
     </>
   );
@@ -215,7 +275,7 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
               <span className="text-on-surface font-label-lg truncate">{breadcrumbCurrent}</span>
             </div>
             <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary-fixed text-primary font-label-md text-label-md shrink-0">
-              {districtPill}
+              {resolvedDistrictPill}
             </span>
           </div>
 
@@ -226,6 +286,11 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
               </span>
               <input
                 type="text"
+                value={onSearchChange ? searchValue ?? localSearch : localSearch}
+                onChange={(e) => {
+                  setLocalSearch(e.target.value);
+                  onSearchChange?.(e.target.value);
+                }}
                 placeholder={searchPlaceholder}
                 className="w-full pl-9 pr-3 py-1.5 bg-surface border border-outline-variant/70 rounded-lg font-body-sm text-body-sm text-on-surface placeholder:text-on-surface-variant/70 focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
               />
@@ -237,22 +302,33 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
               className="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors"
             >
               <span className="material-symbols-outlined text-[20px]">notifications</span>
-              <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-error text-on-error font-label-mono text-[10px] flex items-center justify-center tabular-nums">
-                3
-              </span>
+              {typeof resolvedEscalationsBadge === "number" && resolvedEscalationsBadge > 0 && (
+                <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-error text-on-error font-label-mono text-[10px] flex items-center justify-center tabular-nums">
+                  {resolvedEscalationsBadge > 99 ? "99+" : resolvedEscalationsBadge}
+                </span>
+              )}
             </button>
             <div className="flex items-center gap-2.5 pl-2 border-l border-outline-variant/60">
               <Link
                 to="/dept/settings"
                 className="w-8 h-8 rounded-full bg-primary-fixed text-primary font-label-md text-label-md flex items-center justify-center font-semibold shrink-0"
-                title="Rajesh Deshmukh • Dept Head"
+                title={`${userName} • ${userRoleLabel}`}
               >
-                RD
+                {userInitials}
               </Link>
               <div className="hidden xl:block font-label-md text-label-md text-on-surface whitespace-nowrap">
-                Rajesh Deshmukh{" "}
-                <span className="text-on-surface-variant font-body-sm">• Dept Head</span>
+                {userName}{" "}
+                <span className="text-on-surface-variant font-body-sm">• {userRoleLabel}</span>
               </div>
+              <button
+                type="button"
+                aria-label="Sign out"
+                title="Sign out"
+                onClick={handleLogout}
+                className="p-1.5 rounded-lg text-on-surface-variant hover:bg-error-container/30 hover:text-error transition-colors"
+              >
+                <span className="material-symbols-outlined text-[18px]">logout</span>
+              </button>
             </div>
           </div>
         </header>

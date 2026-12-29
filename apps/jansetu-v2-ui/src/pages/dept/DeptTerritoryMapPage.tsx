@@ -1,141 +1,106 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { DeptStitchLayout } from "./DeptStitchLayout";
+import { v2ApiClient, V2ApiError } from "../../services/v2ApiClient";
+import type { DeptAreaType, DeptTerritoryMapData, DeptTerritoryOfficePin } from "../../types/v2Api";
 
-type AreaFilter = "all" | "Urban" | "Rural" | "Both";
+type AreaFilter = "all" | DeptAreaType;
 
-const OFFICES = [
-  {
-    code: "RD_SAN_MIR",
-    name: "Miraj Block",
-    type: "Both" as const,
-    head: "Pravin Shinde",
-    subtitle: "Pravin Shinde • 18 Villages",
-    villages: "18",
-    categories: "4",
-    sla: "92.6%",
-    slaTone: "text-tertiary",
+const PIN_STYLE_MAP: Record<DeptAreaType, { badgeCls: string; pinCls: string }> = {
+  BOTH: {
     badgeCls: "bg-on-surface text-surface-container-lowest",
     pinCls: "bg-on-surface",
-    top: "46%",
-    left: "49%",
   },
-  {
-    code: "RD_SAN_HQ",
-    name: "Sangli City HQ",
-    type: "Urban" as const,
-    head: "Sneha Kulkarni",
-    subtitle: "Sneha Kulkarni • 14 Wards",
-    villages: "14",
-    categories: "6",
-    sla: "96.2%",
-    slaTone: "text-tertiary",
+  URBAN: {
     badgeCls: "bg-primary-fixed text-primary-container",
     pinCls: "bg-primary-container",
-    top: "38%",
-    left: "38%",
   },
-  {
-    code: "RD_SAN_ISL",
-    name: "Islampur",
-    type: "Rural" as const,
-    head: "Amol Patil",
-    subtitle: "Amol Patil • 26 Villages",
-    villages: "26",
-    categories: "5",
-    sla: "94.1%",
-    slaTone: "text-tertiary",
+  RURAL: {
     badgeCls: "bg-secondary-container text-on-secondary-container",
     pinCls: "bg-secondary",
-    top: "31%",
-    left: "29%",
   },
-  {
-    code: "RD_SAN_VIT",
-    name: "Vita",
-    type: "Rural" as const,
-    head: "Vikram Mane",
-    subtitle: "Vikram Mane • 22 Villages",
-    villages: "22",
-    categories: "4",
-    sla: "89.8%",
-    slaTone: "text-on-surface",
-    badgeCls: "bg-secondary-container text-on-secondary-container",
-    pinCls: "bg-secondary",
-    top: "28%",
-    left: "56%",
-  },
-  {
-    code: "RD_SAN_KUP",
-    name: "Kupwad",
-    type: "Urban" as const,
-    head: "Meera Joshi",
-    subtitle: "Meera Joshi • 12 Wards",
-    villages: "12",
-    categories: "5",
-    sla: "95.0%",
-    slaTone: "text-tertiary",
-    badgeCls: "bg-primary-fixed text-primary-container",
-    pinCls: "bg-primary-container",
-    top: "55%",
-    left: "30%",
-  },
-  {
-    code: "RD_SAN_TAS",
-    name: "Tasgaon",
-    type: "Rural" as const,
-    head: "Rohan Sawant",
-    subtitle: "Rohan Sawant • 24 Villages",
-    villages: "24",
-    categories: "4",
-    sla: "91.4%",
-    slaTone: "text-tertiary",
-    badgeCls: "bg-secondary-container text-on-secondary-container",
-    pinCls: "bg-secondary",
-    top: "62%",
-    left: "58%",
-  },
-  {
-    code: "RD_SAN_JAT",
-    name: "Jat",
-    type: "Both" as const,
-    head: "Nitin Chavan",
-    subtitle: "Nitin Chavan • 31 Villages",
-    villages: "31",
-    categories: "3",
-    sla: "84.2%",
-    slaTone: "text-error",
-    badgeCls: "bg-on-surface text-surface-container-lowest",
-    pinCls: "bg-on-surface",
-    top: "44%",
-    left: "71%",
-  },
-];
+};
+
+function getSlaTone(pct: number): string {
+  if (pct >= 90) return "text-tertiary";
+  if (pct < 85) return "text-error";
+  return "text-on-surface";
+}
+
+function getPinPosition(office: DeptTerritoryOfficePin, idx: number, total: number): { top: string; left: string } {
+  if (typeof office.mapX === "number" && typeof office.mapY === "number") {
+    return { top: `${office.mapY}%`, left: `${office.mapX}%` };
+  }
+  const cols = Math.max(1, Math.ceil(Math.sqrt(total)));
+  const row = Math.floor(idx / cols);
+  const col = idx % cols;
+  const top = 28 + (row / Math.max(1, cols - 1)) * 42;
+  const left = 26 + (col / Math.max(1, cols - 1)) * 48;
+  return { top: `${Math.round(top)}%`, left: `${Math.round(left)}%` };
+}
 
 export const DeptTerritoryMapPage: React.FC = () => {
   const [filter, setFilter] = useState<AreaFilter>("all");
-  const [selectedCode, setSelectedCode] = useState<string>("RD_SAN_MIR");
+  const [data, setData] = useState<DeptTerritoryMapData | null>(null);
+  const [selectedId, setSelectedId] = useState<string>("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const visibleOffices =
-    filter === "all" ? OFFICES : OFFICES.filter((office) => office.type === filter);
-  const selectedOffice = OFFICES.find((o) => o.code === selectedCode) ?? OFFICES[0];
+  const loadMap = useCallback(async (areaFilter: AreaFilter) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await v2ApiClient.dept.getTerritoryMap(areaFilter);
+      setData(res);
+      const list = res.offices || [];
+      if (list.length > 0) {
+        setSelectedId((prev) =>
+          prev && list.some((o) => o.officeId === prev) ? prev : list[0].officeId
+        );
+      } else {
+        setSelectedId("");
+      }
+    } catch (err) {
+      setError(err instanceof V2ApiError ? err.message : "Failed to load territory coverage map.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMap(filter);
+  }, [filter, loadMap]);
+
+  const offices = data?.offices || [];
+  const selectedOffice = offices.find((o) => o.officeId === selectedId) || offices[0] || null;
+  const counts = data?.counts || { all: 0, urban: 0, rural: 0, both: 0 };
+  const coverage = data?.coverage || {
+    assignedVillages: 0,
+    totalVillages: 0,
+    coveragePct: 0,
+    unassignedVillages: 0,
+  };
 
   return (
     <DeptStitchLayout
       activeNav="map"
       breadcrumbParent="Department"
       breadcrumbCurrent="Territory Coverage Map"
-      districtPill="Maharashtra • Sangli District"
+      districtPill={data?.districtLabel}
       searchPlaceholder="Search offices, heads, IDs..."
       fullHeight
     >
       <main className="flex-1 p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-0 bg-background lg:overflow-hidden">
         {/* Map Column (8 cols) */}
         <section className="lg:col-span-8 relative rounded-xl border border-outline-variant bg-surface-container-lowest overflow-hidden min-h-[420px] lg:min-h-0">
-          <img
-            src="https://lh3.googleusercontent.com/aida-public/AB6AXuA3Fzf_1IVz-RrXDefyqUxGi-z4JtQ3ZsAySO1fPjkU6VgL9bZ0Z1BJTbj3upWYbUIecK9qQIPGl845QaZ2lds9IkO28cr8OZ3jp18BYAuQj3aVUGXXuT8VEsqPTortHX159XI2poaFaS31MjEgYMpcwas48tjBMTVdpn7bAH5sxsAuGiZo6V2eaEx0v4H919UIlDbJHlxmldbn_fyB1zlryK1o1cHMmESmO0xFOlLzaGwbDm2iK9bc_zUIyx2_vw"
-            alt="Cartographic map of Sangli District, Maharashtra"
-            className="w-full h-full object-cover opacity-90"
+          {/* Cartographic grid backdrop */}
+          <div
+            className="absolute inset-0 bg-surface-container-low/60"
+            style={{
+              backgroundImage:
+                "linear-gradient(to right, rgba(148,163,184,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.16) 1px, transparent 1px)",
+              backgroundSize: "48px 48px",
+            }}
           />
 
           <svg
@@ -146,7 +111,7 @@ export const DeptTerritoryMapPage: React.FC = () => {
             <path
               d="M160 190 L310 120 L520 140 L710 210 L760 390 L640 560 L410 590 L210 490 L130 330 Z"
               fill="#dbe1ff"
-              fillOpacity="0.14"
+              fillOpacity="0.22"
               stroke="#2563eb"
               strokeDasharray="6 4"
               strokeWidth="2"
@@ -160,8 +125,21 @@ export const DeptTerritoryMapPage: React.FC = () => {
             />
           </svg>
 
+          {error && (
+            <div className="absolute top-28 sm:top-16 left-4 right-4 z-20 rounded-xl bg-error-container/90 border border-error/40 px-4 py-2.5 flex items-center justify-between gap-3">
+              <span className="text-error font-body-sm text-body-sm">{error}</span>
+              <button
+                type="button"
+                onClick={() => loadMap(filter)}
+                className="px-3 py-1 rounded-lg bg-surface-container-lowest border border-error/40 text-error font-label-md text-label-md"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
           {/* Filter Pills */}
-          <div className="absolute top-3 left-3 sm:top-4 sm:left-4 flex flex-wrap items-center gap-1 sm:gap-2 bg-surface-container-lowest/95 backdrop-blur-sm p-1.5 rounded-full border border-outline-variant shadow-[0_4px_20px_-2px_rgba(15,23,42,0.08),0_1px_4px_-1px_rgba(15,23,42,0.04)] max-w-[calc(100%-1.5rem)]">
+          <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-10 flex flex-wrap items-center gap-1 sm:gap-2 bg-surface-container-lowest/95 backdrop-blur-sm p-1.5 rounded-full border border-outline-variant shadow-[0_4px_20px_-2px_rgba(15,23,42,0.08),0_1px_4px_-1px_rgba(15,23,42,0.04)] max-w-[calc(100%-1.5rem)]">
             <button
               type="button"
               onClick={() => setFilter("all")}
@@ -171,146 +149,161 @@ export const DeptTerritoryMapPage: React.FC = () => {
                   : "text-on-surface-variant hover:bg-surface-container-low"
               }`}
             >
-              All (14)
+              All ({counts.all})
             </button>
             <button
               type="button"
-              onClick={() => setFilter("Urban")}
+              onClick={() => setFilter("URBAN")}
               className={`px-2.5 sm:px-3 py-1 rounded-full font-label-md text-label-md flex items-center gap-1.5 transition-colors ${
-                filter === "Urban"
+                filter === "URBAN"
                   ? "bg-on-surface text-surface-container-lowest"
                   : "text-on-surface-variant hover:bg-surface-container-low"
               }`}
             >
               <span className="w-2 h-2 rounded-full bg-primary-container" />
-              Urban (4)
+              Urban ({counts.urban})
             </button>
             <button
               type="button"
-              onClick={() => setFilter("Rural")}
+              onClick={() => setFilter("RURAL")}
               className={`px-2.5 sm:px-3 py-1 rounded-full font-label-md text-label-md flex items-center gap-1.5 transition-colors ${
-                filter === "Rural"
+                filter === "RURAL"
                   ? "bg-on-surface text-surface-container-lowest"
                   : "text-on-surface-variant hover:bg-surface-container-low"
               }`}
             >
               <span className="w-2 h-2 rounded-full bg-secondary" />
-              Rural (7)
+              Rural ({counts.rural})
             </button>
             <button
               type="button"
-              onClick={() => setFilter("Both")}
+              onClick={() => setFilter("BOTH")}
               className={`px-2.5 sm:px-3 py-1 rounded-full font-label-md text-label-md flex items-center gap-1.5 transition-colors ${
-                filter === "Both"
+                filter === "BOTH"
                   ? "bg-on-surface text-surface-container-lowest"
                   : "text-on-surface-variant hover:bg-surface-container-low"
               }`}
             >
               <span className="w-2 h-2 rounded-full bg-on-surface" />
-              Both (3)
+              Both ({counts.both})
             </button>
           </div>
 
-          {/* Pins */}
-          {visibleOffices.map((office) => {
-            const isSelected = office.code === selectedOffice.code;
-            return (
-              <button
-                key={office.code}
-                type="button"
-                onClick={() => setSelectedCode(office.code)}
-                style={{ top: office.top, left: office.left }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center group"
-              >
-                <span
-                  className={`rounded-full border-2 border-surface-container-lowest shadow-[0_4px_20px_-2px_rgba(15,23,42,0.08)] ${
-                    office.pinCls
-                  } ${
-                    isSelected
-                      ? "w-5 h-5 ring-4 ring-primary-fixed"
-                      : office.code === "RD_SAN_HQ"
-                      ? "w-4 h-4"
-                      : "w-3.5 h-3.5"
-                  }`}
-                />
-                {!isSelected && (
-                  <span className="mt-1 px-1.5 py-0.5 rounded bg-surface-container-lowest/90 border border-outline-variant font-label-mono text-label-mono text-on-surface-variant shadow-sm hidden sm:inline">
-                    {office.name === "Sangli City HQ" ? "Sangli HQ" : office.name}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-
-          {/* Floating Detail Card */}
-          <div className="absolute bottom-3 left-3 right-14 sm:right-auto sm:bottom-auto sm:top-[22%] sm:left-[52%] sm:w-72 bg-surface-container-lowest rounded-xl border border-outline-variant p-4 shadow-[0_4px_20px_-2px_rgba(15,23,42,0.08),0_1px_4px_-1px_rgba(15,23,42,0.04)] z-10">
-            <div className="flex items-start justify-between gap-2 mb-3">
-              <div className="min-w-0">
-                <div className="font-label-mono text-label-mono text-primary-container truncate">
-                  {selectedOffice.code} • {selectedOffice.name}
-                </div>
-                <div className="font-headline-sm text-headline-sm text-on-surface mt-0.5">
-                  {selectedOffice.head}
-                </div>
-                <div className="font-body-sm text-body-sm text-on-surface-variant">
-                  Office Head
-                </div>
+          {loading ? (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="px-4 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant font-label-md text-label-md text-on-surface-variant animate-pulse">
+                Loading territory map...
               </div>
-              <span className="px-2 py-0.5 rounded-full bg-on-surface text-surface-container-lowest font-label-md text-label-md shrink-0">
-                {selectedOffice.type}
-              </span>
             </div>
-            <div className="grid grid-cols-3 gap-2 py-2.5 border-y border-outline-variant mb-3">
-              <div>
-                <div className="font-label-md text-label-md text-on-surface-variant">Villages</div>
-                <div className="font-label-lg text-label-lg text-on-surface font-semibold tabular-nums">
-                  {selectedOffice.villages}
-                </div>
-              </div>
-              <div>
-                <div className="font-label-md text-label-md text-on-surface-variant">Categories</div>
-                <div className="font-label-lg text-label-lg text-on-surface font-semibold tabular-nums">
-                  {selectedOffice.categories}
-                </div>
-              </div>
-              <div>
-                <div className="font-label-md text-label-md text-on-surface-variant">SLA</div>
-                <div
-                  className={`font-label-lg text-label-lg font-semibold tabular-nums ${selectedOffice.slaTone}`}
+          ) : offices.length === 0 ? (
+            <div className="absolute inset-0 flex items-center justify-center p-6">
+              <div className="bg-surface-container-lowest border border-outline-variant rounded-xl px-6 py-5 text-center space-y-2">
+                <p className="font-body-md text-body-md text-on-surface-variant">
+                  No active offices found for the selected area filter.
+                </p>
+                <Link
+                  to="/dept/offices/new"
+                  className="inline-flex items-center font-label-lg text-label-lg text-primary-container hover:underline"
                 >
-                  {selectedOffice.sla}
-                </div>
+                  + Add New Office
+                </Link>
               </div>
             </div>
-            <Link
-              to={`/dept/offices/${selectedOffice.code}`}
-              className="inline-flex items-center gap-1 font-label-lg text-label-lg text-primary-container hover:text-primary transition-colors"
-            >
-              <span>View Office</span>
-              <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-            </Link>
-          </div>
+          ) : (
+            <>
+              {/* Pins */}
+              {offices.map((office, idx) => {
+                const isSelected = selectedOffice?.officeId === office.officeId;
+                const styles = PIN_STYLE_MAP[office.areaType] || PIN_STYLE_MAP.BOTH;
+                const pos = getPinPosition(office, idx, offices.length);
+                return (
+                  <button
+                    key={office.officeId}
+                    type="button"
+                    onClick={() => setSelectedId(office.officeId)}
+                    style={{ top: pos.top, left: pos.left }}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center group"
+                  >
+                    <span
+                      className={`rounded-full border-2 border-surface-container-lowest shadow-[0_4px_20px_-2px_rgba(15,23,42,0.08)] ${
+                        styles.pinCls
+                      } ${isSelected ? "w-5 h-5 ring-4 ring-primary-fixed" : "w-3.5 h-3.5"}`}
+                    />
+                    {!isSelected && (
+                      <span className="mt-1 px-1.5 py-0.5 rounded bg-surface-container-lowest/90 border border-outline-variant font-label-mono text-label-mono text-on-surface-variant shadow-sm hidden sm:inline">
+                        {office.officeName}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+
+              {/* Floating Detail Card */}
+              {selectedOffice && (
+                <div className="absolute bottom-3 left-3 right-14 sm:right-auto sm:bottom-auto sm:top-[22%] sm:left-[52%] sm:w-72 bg-surface-container-lowest rounded-xl border border-outline-variant p-4 shadow-[0_4px_20px_-2px_rgba(15,23,42,0.08),0_1px_4px_-1px_rgba(15,23,42,0.04)] z-10">
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <div className="min-w-0">
+                      <div className="font-label-mono text-label-mono text-primary-container truncate">
+                        {selectedOffice.officeId} • {selectedOffice.officeName}
+                      </div>
+                      <div className="font-headline-sm text-headline-sm text-on-surface mt-0.5">
+                        {selectedOffice.headName}
+                      </div>
+                      <div className="font-body-sm text-body-sm text-on-surface-variant">
+                        Office Head
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-on-surface text-surface-container-lowest font-label-md text-label-md shrink-0">
+                      {selectedOffice.areaType}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 py-2.5 border-y border-outline-variant mb-3">
+                    <div>
+                      <div className="font-label-md text-label-md text-on-surface-variant">
+                        Villages
+                      </div>
+                      <div className="font-label-lg text-label-lg text-on-surface font-semibold tabular-nums">
+                        {selectedOffice.villagesCount}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="font-label-md text-label-md text-on-surface-variant">
+                        Categories
+                      </div>
+                      <div className="font-label-lg text-label-lg text-on-surface font-semibold tabular-nums">
+                        {selectedOffice.categoriesCount}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="font-label-md text-label-md text-on-surface-variant">SLA</div>
+                      <div
+                        className={`font-label-lg text-label-lg font-semibold tabular-nums ${getSlaTone(
+                          selectedOffice.slaCompliancePct
+                        )}`}
+                      >
+                        {`${selectedOffice.slaCompliancePct.toFixed(1)}%`}
+                      </div>
+                    </div>
+                  </div>
+                  <Link
+                    to={`/dept/offices/${selectedOffice.officeId}`}
+                    className="inline-flex items-center gap-1 font-label-lg text-label-lg text-primary-container hover:text-primary transition-colors"
+                  >
+                    <span>View Office</span>
+                    <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                  </Link>
+                </div>
+              )}
+            </>
+          )}
 
           {/* Map Controls */}
           <div className="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 flex flex-col gap-1 bg-surface-container-lowest border border-outline-variant rounded-lg p-1 shadow-[0_4px_20px_-2px_rgba(15,23,42,0.08)]">
             <button
               type="button"
-              aria-label="Zoom in"
-              className="p-1.5 rounded hover:bg-surface-container-low text-on-surface-variant"
-            >
-              <span className="material-symbols-outlined text-[18px]">add</span>
-            </button>
-            <button
-              type="button"
-              aria-label="Zoom out"
-              className="p-1.5 rounded hover:bg-surface-container-low text-on-surface-variant"
-            >
-              <span className="material-symbols-outlined text-[18px]">remove</span>
-            </button>
-            <button
-              type="button"
               aria-label="Center map"
-              className="p-1.5 rounded hover:bg-surface-container-low text-on-surface-variant border-t border-outline-variant"
+              onClick={() => loadMap(filter)}
+              className="p-1.5 rounded hover:bg-surface-container-low text-on-surface-variant"
             >
               <span className="material-symbols-outlined text-[18px]">my_location</span>
             </button>
@@ -325,21 +318,26 @@ export const DeptTerritoryMapPage: React.FC = () => {
                 Coverage Summary
               </h2>
               <span className="font-label-mono text-label-mono text-primary-container tabular-nums">
-                95.4%
+                {`${coverage.coveragePct.toFixed(1)}%`}
               </span>
             </div>
             <div className="font-body-md text-body-md text-on-surface-variant mb-2">
-              <span className="font-semibold text-on-surface tabular-nums">248 / 260</span> Villages
-              Assigned (95.4%)
+              <span className="font-semibold text-on-surface tabular-nums">
+                {coverage.assignedVillages} / {coverage.totalVillages}
+              </span>{" "}
+              Villages Assigned ({coverage.coveragePct.toFixed(1)}%)
             </div>
             <div className="w-full h-2 rounded-full bg-surface-container-high overflow-hidden mb-4">
-              <div className="h-full bg-primary-container rounded-full" style={{ width: "95.4%" }} />
+              <div
+                className="h-full bg-primary-container rounded-full transition-all"
+                style={{ width: `${Math.min(100, coverage.coveragePct)}%` }}
+              />
             </div>
             <div className="flex items-center justify-between px-3 py-2.5 rounded-lg bg-error-container/50 border border-outline-variant">
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-[18px] text-error">warning</span>
                 <span className="font-label-lg text-label-lg text-on-error-container">
-                  12 Unassigned
+                  {coverage.unassignedVillages} Unassigned
                 </span>
               </div>
               <Link
@@ -353,48 +351,63 @@ export const DeptTerritoryMapPage: React.FC = () => {
 
           <div className="px-5 py-3 border-b border-outline-variant bg-surface-container-low flex items-center justify-between shrink-0">
             <span className="font-label-md text-label-md text-on-surface-variant">
-              Active Offices (14)
+              Active Offices ({offices.length})
             </span>
             <span className="font-label-md text-label-md text-on-surface-variant">SLA</span>
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-outline-variant max-h-[420px] lg:max-h-none">
-            {visibleOffices.map((office) => {
-              const isSelected = office.code === selectedOffice.code;
-              return (
-                <button
-                  key={office.code}
-                  type="button"
-                  onClick={() => setSelectedCode(office.code)}
-                  className={`w-full text-left px-5 py-3.5 flex items-center justify-between gap-2 transition-colors ${
-                    isSelected
-                      ? "bg-primary-fixed/40 border-l-2 border-primary-container"
-                      : "hover:bg-surface-container-low"
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-label-lg text-label-lg text-on-surface font-semibold truncate">
-                        {office.name}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full font-label-md text-label-md shrink-0 ${office.badgeCls}`}
-                      >
-                        {office.type}
-                      </span>
-                    </div>
-                    <div className="font-body-sm text-body-sm text-on-surface-variant mt-0.5 truncate">
-                      {office.subtitle}
-                    </div>
-                  </div>
-                  <span
-                    className={`font-label-mono text-label-mono font-semibold tabular-nums shrink-0 ${office.slaTone}`}
+            {loading ? (
+              <div className="p-4 space-y-3 animate-pulse">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div key={idx} className="h-12 bg-surface-container-low rounded-lg" />
+                ))}
+              </div>
+            ) : offices.length === 0 ? (
+              <div className="p-6 text-center font-body-sm text-body-sm text-on-surface-variant">
+                No active offices to list.
+              </div>
+            ) : (
+              offices.map((office) => {
+                const isSelected = selectedOffice?.officeId === office.officeId;
+                const styles = PIN_STYLE_MAP[office.areaType] || PIN_STYLE_MAP.BOTH;
+                return (
+                  <button
+                    key={office.officeId}
+                    type="button"
+                    onClick={() => setSelectedId(office.officeId)}
+                    className={`w-full text-left px-5 py-3.5 flex items-center justify-between gap-2 transition-colors ${
+                      isSelected
+                        ? "bg-primary-fixed/40 border-l-2 border-primary-container"
+                        : "hover:bg-surface-container-low"
+                    }`}
                   >
-                    {office.sla}
-                  </span>
-                </button>
-              );
-            })}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-label-lg text-label-lg text-on-surface font-semibold truncate">
+                          {office.officeName}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-label-md text-label-md shrink-0 ${styles.badgeCls}`}
+                        >
+                          {office.areaType}
+                        </span>
+                      </div>
+                      <div className="font-body-sm text-body-sm text-on-surface-variant mt-0.5 truncate">
+                        {office.headName} • {office.villagesCount} Villages
+                      </div>
+                    </div>
+                    <span
+                      className={`font-label-mono text-label-mono font-semibold tabular-nums shrink-0 ${getSlaTone(
+                        office.slaCompliancePct
+                      )}`}
+                    >
+                      {`${office.slaCompliancePct.toFixed(1)}%`}
+                    </span>
+                  </button>
+                );
+              })
+            )}
           </div>
         </aside>
       </main>

@@ -52,6 +52,19 @@ export class DynamoUserRepositoryImpl implements IUserProfileRepository {
     );
   }
 
+  async incrementOtpAttempts(sessionToken: string): Promise<number> {
+    const resp = await this.docClient.send(
+      new UpdateCommand({
+        TableName: this.tableName,
+        Key: { PK: DynamoKeys.otpPk(sessionToken), SK: "META" },
+        UpdateExpression: "ADD attempts :inc",
+        ExpressionAttributeValues: { ":inc": 1 },
+        ReturnValues: "UPDATED_NEW",
+      })
+    );
+    return Number(resp.Attributes?.attempts ?? 1);
+  }
+
   async upsertCitizenProfile(
     userUuid: string,
     phoneHash: string,
@@ -86,6 +99,64 @@ export class DynamoUserRepositoryImpl implements IUserProfileRepository {
       })
     );
     return (resp.Item as UserProfileEntity) || null;
+  }
+
+  async findOfficerByEmail(email: string): Promise<UserProfileEntity | null> {
+    const normalized = email.trim().toLowerCase();
+    const roles = ["ADMIN", "DEPT_HEAD", "OFFICE_HEAD", "FIELD_JE"];
+    const results = await Promise.all(
+      roles.map((role) => this.listOfficersByRole(role))
+    );
+    for (const list of results) {
+      const match = list.find((item) => (item.email || "").trim().toLowerCase() === normalized);
+      if (match) return match;
+    }
+    return null;
+  }
+
+  async findOfficerByIdentifier(identifier: string): Promise<UserProfileEntity | null> {
+    const trimmed = identifier.trim();
+    const lower = trimmed.toLowerCase();
+
+    const byId = await this.findUserById(trimmed);
+    if (byId) return byId;
+
+    const jes = await this.listOfficersByRole("FIELD_JE");
+    const match = jes.find(
+      (item) =>
+        (item.email || "").trim().toLowerCase() === lower ||
+        (item.officerId || "").trim().toLowerCase() === lower ||
+        (item.phone || "").trim() === trimmed
+    );
+    if (match) return match;
+
+    // Also allow lookup across other officer roles if an officer signs in via identifier
+    return this.findOfficerByEmail(lower);
+  }
+
+  async getAllowedEmailDomains(): Promise<string[] | null> {
+    const resp = await this.docClient.send(
+      new GetCommand({
+        TableName: this.tableName,
+        Key: { PK: DynamoKeys.globalConfigPk(), SK: "ALLOWED_EMAIL_DOMAINS" },
+      })
+    );
+    const item = resp.Item as { domains?: unknown; value?: unknown } | undefined;
+    if (!item) return null;
+    if (Array.isArray(item.domains)) {
+      const domains = item.domains
+        .map((d) => String(d).trim().toLowerCase().replace(/^\.+/, ""))
+        .filter(Boolean);
+      return domains.length > 0 ? domains : null;
+    }
+    if (typeof item.value === "string") {
+      const domains = item.value
+        .split(",")
+        .map((d) => d.trim().toLowerCase().replace(/^\.+/, ""))
+        .filter(Boolean);
+      return domains.length > 0 ? domains : null;
+    }
+    return null;
   }
 
   async saveOfficerProfile(profile: UserProfileEntity): Promise<void> {

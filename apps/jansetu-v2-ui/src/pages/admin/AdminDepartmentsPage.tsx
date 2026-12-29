@@ -1,92 +1,19 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import {
+  V2ApiError,
+  downloadCsvFile,
+  getInitials,
+  v2ApiClient,
+} from "../../services/v2ApiClient";
+import type {
+  AdminDepartmentAreaType,
+  AdminDepartmentSummary,
+  AdminDepartmentsListData,
+} from "../../types/v2Api";
 import { AdminStitchLayout } from "./AdminStitchLayout";
 
-interface DeptDirectoryRow {
-  code: string;
-  name: string;
-  offices: string;
-  coverage: "BOTH" | "URBAN" | "RURAL";
-  headInitials: string;
-  headName: string;
-  sla: string;
-  aiHandled: number;
-  status: "ACTIVE" | "PENDING";
-}
-
-const ACTIVE_DEPTS: DeptDirectoryRow[] = [
-  {
-    code: "DEPT_PWD",
-    name: "Public Works & Rural Roads",
-    offices: "14 Offices",
-    coverage: "BOTH",
-    headInitials: "RD",
-    headName: "Rajesh Deshmukh",
-    sla: "92.4%",
-    aiHandled: 342,
-    status: "ACTIVE",
-  },
-  {
-    code: "DEPT_WSS",
-    name: "Water Supply & Sanitation",
-    offices: "9 Offices",
-    coverage: "BOTH",
-    headInitials: "PK",
-    headName: "Priya Kulkarni",
-    sla: "89.1%",
-    aiHandled: 285,
-    status: "ACTIVE",
-  },
-  {
-    code: "DEPT_ELE",
-    name: "Urban Streetlights & Energy",
-    offices: "7 Offices",
-    coverage: "URBAN",
-    headInitials: "AJ",
-    headName: "Anjali Joshi",
-    sla: "94.2%",
-    aiHandled: 218,
-    status: "ACTIVE",
-  },
-  {
-    code: "DEPT_DRN",
-    name: "Rural Drainage & Irrigation",
-    offices: "6 Offices",
-    coverage: "RURAL",
-    headInitials: "SP",
-    headName: "Sanjay Patil",
-    sla: "87.5%",
-    aiHandled: 194,
-    status: "ACTIVE",
-  },
-  {
-    code: "DEPT_HLT",
-    name: "Health & Civic Hygiene",
-    offices: "6 Offices",
-    coverage: "BOTH",
-    headInitials: "VS",
-    headName: "Dr. Vikram Shinde",
-    sla: "91.0%",
-    aiHandled: 261,
-    status: "ACTIVE",
-  },
-];
-
-const PENDING_DEPTS: DeptDirectoryRow[] = [
-  {
-    code: "DEPT_TRN",
-    name: "Transport & Signage",
-    offices: "0 Offices",
-    coverage: "URBAN",
-    headInitials: "?",
-    headName: "Pending Head",
-    sla: "—",
-    aiHandled: 0,
-    status: "PENDING",
-  },
-];
-
-const COVERAGE_BADGE: Record<DeptDirectoryRow["coverage"], string> = {
+const COVERAGE_BADGE: Record<AdminDepartmentAreaType, string> = {
   BOTH: "bg-primary-fixed/50 text-on-primary-fixed-variant",
   URBAN: "bg-secondary-container text-on-secondary-fixed-variant",
   RURAL: "bg-surface-container-high text-on-surface-variant",
@@ -94,9 +21,64 @@ const COVERAGE_BADGE: Record<DeptDirectoryRow["coverage"], string> = {
 
 export function AdminDepartmentsPage() {
   const [activeTab, setActiveTab] = useState<"all" | "active" | "pending">("all");
+  const [areaFilter, setAreaFilter] = useState<"all" | AdminDepartmentAreaType>("all");
   const [search, setSearch] = useState("");
   const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
   const [resentCode, setResentCode] = useState<string | null>(null);
+  const [resendingCode, setResendingCode] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const [data, setData] = useState<AdminDepartmentsListData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadDepartments = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const statusParam =
+        activeTab === "active"
+          ? "ACTIVE"
+          : activeTab === "pending"
+          ? "PENDING_OTP"
+          : undefined;
+      const res = await v2ApiClient.admin.getDepartments(
+        {
+          status: statusParam,
+          areaType: areaFilter !== "all" ? areaFilter : undefined,
+          q: search.trim() || undefined,
+        },
+        signal
+      );
+      setData(res);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setError(
+        err instanceof V2ApiError
+          ? err.message
+          : "Failed to load departments directory."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [activeTab, areaFilter, search]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void loadDepartments(controller.signal);
+    }, 150);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [loadDepartments]);
+
+  const allRows = data?.departments ?? [];
+  const activeRows = allRows.filter((d) => d.status === "ACTIVE");
+  const pendingRows = allRows.filter(
+    (d) => d.status === "PENDING_OTP" || d.status === "INVITED"
+  );
 
   const toggleSelect = (code: string) => {
     setSelectedCodes((prev) =>
@@ -105,8 +87,10 @@ export function AdminDepartmentsPage() {
   };
 
   const toggleSelectAllActive = () => {
-    const allActiveCodes = ACTIVE_DEPTS.map((d) => d.code);
-    const allSelected = allActiveCodes.every((c) => selectedCodes.includes(c));
+    const allActiveCodes = activeRows.map((d) => d.deptCode);
+    const allSelected =
+      allActiveCodes.length > 0 &&
+      allActiveCodes.every((c) => selectedCodes.includes(c));
     if (allSelected) {
       setSelectedCodes((prev) => prev.filter((c) => !allActiveCodes.includes(c)));
     } else {
@@ -114,24 +98,225 @@ export function AdminDepartmentsPage() {
     }
   };
 
-  const matchesSearch = (row: DeptDirectoryRow) => {
-    const q = search.toLowerCase().trim();
-    if (!q) return true;
-    return `${row.code} ${row.name} ${row.headName} ${row.coverage}`.toLowerCase().includes(q);
+  const showToast = (message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(null), 2600);
   };
 
-  const visibleActive = ACTIVE_DEPTS.filter(matchesSearch);
-  const visiblePending = PENDING_DEPTS.filter(matchesSearch);
+  const handleResendOtp = async (deptCode: string, districtCode?: string) => {
+    setResendingCode(deptCode);
+    setError(null);
+    try {
+      const res = await v2ApiClient.admin.resendDepartmentOtp(deptCode, districtCode);
+      setResentCode(deptCode);
+      showToast(
+        `OTP invite resent for ${deptCode}${res.email ? ` (${res.email})` : ""}.`
+      );
+      window.setTimeout(() => setResentCode(null), 2600);
+    } catch (err) {
+      setError(
+        err instanceof V2ApiError
+          ? err.message
+          : `Failed to resend OTP for ${deptCode}.`
+      );
+    } finally {
+      setResendingCode(null);
+    }
+  };
 
-  const handleResendOtp = (code: string) => {
-    setResentCode(code);
-    setTimeout(() => setResentCode(null), 2200);
+  const handleExportCsv = () => {
+    const exportRows =
+      selectedCodes.length > 0
+        ? allRows.filter((r) => selectedCodes.includes(r.deptCode))
+        : allRows;
+    if (exportRows.length === 0) {
+      showToast("No department rows to export.");
+      return;
+    }
+    downloadCsvFile(
+      "jansetu-departments.csv",
+      [
+        "Dept Code",
+        "Department Name",
+        "Offices",
+        "Area Coverage",
+        "Dept Head",
+        "Head Email",
+        "SLA %",
+        "AI Auto-Handled",
+        "Status",
+      ],
+      exportRows.map((r) => [
+        r.deptCode,
+        r.deptName,
+        r.officesCount,
+        r.areaType,
+        r.headName,
+        r.headEmail,
+        typeof r.slaCompliancePct === "number" ? r.slaCompliancePct.toFixed(1) : "",
+        r.aiAutoHandledCount ?? 0,
+        r.status,
+      ])
+    );
+    showToast(`Exported ${exportRows.length} department(s) to CSV.`);
+  };
+
+  const renderTableRows = (rows: AdminDepartmentSummary[], isPendingSection: boolean) => {
+    if (loading) {
+      return Array.from({ length: 3 }).map((_, idx) => (
+        <tr key={idx} className="animate-pulse">
+          {Array.from({ length: 9 }).map((__, colIdx) => (
+            <td key={colIdx} className="px-4 py-3.5">
+              <div className="h-4 rounded bg-surface-container-high w-full max-w-[110px]" />
+            </td>
+          ))}
+        </tr>
+      ));
+    }
+
+    if (rows.length === 0) {
+      return (
+        <tr>
+          <td colSpan={9} className="px-4 py-8 text-center">
+            <p className="font-body-md text-body-md text-on-surface-variant">
+              {isPendingSection
+                ? "No departments pending head OTP verification."
+                : search.trim()
+                ? `No departments match "${search.trim()}".`
+                : "No active departments found."}
+            </p>
+            {!isPendingSection && !search.trim() && (
+              <Link
+                to="/admin/departments/new"
+                className="inline-flex items-center gap-1.5 mt-3 px-3.5 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md hover:bg-primary transition-colors"
+              >
+                + Add Department
+              </Link>
+            )}
+          </td>
+        </tr>
+      );
+    }
+
+    return rows.map((row) => {
+      const checked = selectedCodes.includes(row.deptCode);
+      return (
+        <tr
+          key={row.deptCode}
+          className={`hover:bg-surface-container-low/50 transition-colors ${
+            checked ? "bg-primary-fixed/20" : ""
+          }`}
+        >
+          <td className="px-4 py-3">
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={() => toggleSelect(row.deptCode)}
+              aria-label={`Select ${row.deptCode}`}
+              className="rounded border-outline-variant text-primary-container focus:ring-primary-fixed"
+            />
+          </td>
+          <td className="px-4 py-3 font-label-mono text-label-mono text-on-surface-variant whitespace-nowrap">
+            {row.deptCode}
+          </td>
+          <td className="px-4 py-3 font-label-lg text-label-lg text-on-surface whitespace-nowrap">
+            {row.deptName}
+          </td>
+          <td className="px-4 py-3 text-on-surface-variant whitespace-nowrap">
+            {row.officesCount} Offices
+          </td>
+          <td className="px-4 py-3 whitespace-nowrap">
+            <span
+              className={`inline-flex items-center font-label-md text-label-md px-2 py-0.5 rounded-full ${COVERAGE_BADGE[row.areaType]}`}
+            >
+              {row.areaType}
+            </span>
+          </td>
+          <td className="px-4 py-3 whitespace-nowrap">
+            <div className="flex items-center gap-2.5">
+              <div
+                className={`w-7 h-7 rounded-full flex items-center justify-center font-label-md text-label-md shrink-0 ${
+                  isPendingSection
+                    ? "bg-surface-container-high text-on-surface-variant"
+                    : "bg-secondary-container text-on-secondary-fixed-variant"
+                }`}
+              >
+                {row.headName ? getInitials(row.headName) : "?"}
+              </div>
+              <span
+                className={`font-label-lg text-label-lg ${
+                  isPendingSection ? "text-on-surface-variant" : "text-on-surface"
+                }`}
+              >
+                {row.headName || "Pending Head"}
+              </span>
+              {isPendingSection ? (
+                <span className="inline-flex items-center gap-1 bg-error-container/50 text-on-error-container font-label-md text-label-md px-2 py-0.5 rounded-full">
+                  Pending OTP
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 bg-tertiary-fixed/40 text-on-tertiary-fixed-variant font-label-md text-label-md px-2 py-0.5 rounded-full">
+                  <span className="material-symbols-outlined" style={{ fontSize: 13 }}>
+                    verified
+                  </span>
+                  {row.headEmail.split("@")[1] || "Verified"}
+                </span>
+              )}
+            </div>
+          </td>
+          <td
+            className={`px-4 py-3 font-label-mono text-label-mono whitespace-nowrap ${
+              typeof row.slaCompliancePct === "number"
+                ? "text-tertiary"
+                : "text-on-surface-variant"
+            }`}
+          >
+            {typeof row.slaCompliancePct === "number"
+              ? `${row.slaCompliancePct.toFixed(1)}%`
+              : "—"}
+          </td>
+          <td className="px-4 py-3 font-label-mono text-label-mono text-on-surface whitespace-nowrap">
+            {row.aiAutoHandledCount ?? 0}
+          </td>
+          <td className="px-4 py-3 text-right whitespace-nowrap">
+            {isPendingSection ? (
+              <button
+                type="button"
+                disabled={resendingCode === row.deptCode}
+                onClick={() => void handleResendOtp(row.deptCode, row.districtCode)}
+                className="bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-md text-label-md px-3 py-1.5 rounded-lg transition-colors disabled:opacity-60"
+              >
+                {resendingCode === row.deptCode
+                  ? "Sending..."
+                  : resentCode === row.deptCode
+                  ? "OTP Sent ✓"
+                  : "Resend OTP"}
+              </button>
+            ) : (
+              <Link
+                to={`/admin/departments/${encodeURIComponent(row.deptCode)}`}
+                className="inline-block bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-md text-label-md px-3 py-1.5 rounded-lg transition-colors"
+              >
+                Inspect
+              </Link>
+            )}
+          </td>
+        </tr>
+      );
+    });
+  };
+
+  const counts = data?.counts ?? {
+    all: allRows.length,
+    active: activeRows.length,
+    pending: pendingRows.length,
   };
 
   return (
     <AdminStitchLayout
       activeKey="departments"
       showFooter
+      stateLabel={data?.stateLabel}
       breadcrumb={[
         { label: "Admin", to: "/admin/dashboard" },
         { label: "Departments" },
@@ -148,9 +333,9 @@ export function AdminDepartmentsPage() {
         <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto max-w-full">
           {(
             [
-              { id: "all", label: "All Departments (6)" },
-              { id: "active", label: "Active (5)" },
-              { id: "pending", label: "Pending Head OTP (1)" },
+              { id: "all", label: `All Departments (${counts.all})` },
+              { id: "active", label: `Active (${counts.active})` },
+              { id: "pending", label: `Pending Head OTP (${counts.pending})` },
             ] as const
           ).map((tab) => (
             <button
@@ -172,27 +357,31 @@ export function AdminDepartmentsPage() {
       {/* Filter Pill Row */}
       <div className="px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="inline-flex items-center gap-1.5 bg-surface-container-lowest border border-outline-variant/70 text-on-surface font-label-md text-label-md px-2.5 py-1 rounded-full">
-            State: Maharashtra
-            <button
-              type="button"
-              className="text-on-surface-variant hover:text-on-surface leading-none"
-            >
-              ×
-            </button>
-          </span>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 bg-surface-container-lowest border border-outline-variant/70 text-on-surface-variant hover:text-on-surface font-label-md text-label-md px-2.5 py-1 rounded-full transition-colors"
-          >
-            Area: All
-            <span className="material-symbols-outlined" style={{ fontSize: 14 }}>
-              expand_more
+          {data?.stateLabel && (
+            <span className="inline-flex items-center gap-1.5 bg-surface-container-lowest border border-outline-variant/70 text-on-surface font-label-md text-label-md px-2.5 py-1 rounded-full">
+              State: {data.stateLabel}
             </span>
-          </button>
+          )}
+          <select
+            aria-label="Filter by area type"
+            value={areaFilter}
+            onChange={(e) =>
+              setAreaFilter(e.target.value as "all" | AdminDepartmentAreaType)
+            }
+            className="inline-flex items-center bg-surface-container-lowest border border-outline-variant/70 text-on-surface-variant hover:text-on-surface font-label-md text-label-md px-2.5 py-1 rounded-full focus:outline-none focus:border-primary-container cursor-pointer"
+          >
+            <option value="all">Area: All</option>
+            <option value="URBAN">Area: Urban</option>
+            <option value="RURAL">Area: Rural</option>
+            <option value="BOTH">Area: Both</option>
+          </select>
           <button
             type="button"
-            onClick={() => setSearch("")}
+            onClick={() => {
+              setSearch("");
+              setAreaFilter("all");
+              setActiveTab("all");
+            }}
             className="text-on-surface-variant hover:text-primary-container font-label-md text-label-md px-2 py-1 transition-colors"
           >
             Clear filters
@@ -202,6 +391,7 @@ export function AdminDepartmentsPage() {
         <div className="flex items-center gap-2.5">
           <button
             type="button"
+            onClick={handleExportCsv}
             className="inline-flex items-center gap-1.5 bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-lg text-label-lg px-3.5 py-2 rounded-lg transition-colors whitespace-nowrap"
           >
             <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
@@ -220,12 +410,33 @@ export function AdminDepartmentsPage() {
 
       {/* Grouped Tables */}
       <main className="px-4 sm:px-6 pb-8 flex-1 space-y-6">
+        {error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-error-container bg-error-container/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-on-error-container"
+          >
+            <div className="flex items-center gap-2.5 font-body-md text-body-md">
+              <span className="material-symbols-outlined shrink-0" style={{ fontSize: 18 }}>
+                error
+              </span>
+              <span>{error}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadDepartments()}
+              className="px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container-low transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {(activeTab === "all" || activeTab === "active") && (
           <section className="space-y-2.5">
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 bg-tertiary-fixed/40 text-on-tertiary-fixed-variant font-label-md text-label-md px-2.5 py-1 rounded-full">
                 <span className="w-1.5 h-1.5 rounded-full bg-tertiary" />
-                ACTIVE • {visibleActive.length}
+                ACTIVE • {activeRows.length}
               </span>
             </div>
             <div className="bg-surface-container-lowest border border-outline-variant/70 rounded-xl overflow-hidden">
@@ -236,8 +447,12 @@ export function AdminDepartmentsPage() {
                       <th className="w-10 px-4 py-2.5">
                         <input
                           type="checkbox"
-                          checked={ACTIVE_DEPTS.every((d) => selectedCodes.includes(d.code))}
+                          checked={
+                            activeRows.length > 0 &&
+                            activeRows.every((d) => selectedCodes.includes(d.deptCode))
+                          }
                           onChange={toggleSelectAllActive}
+                          aria-label="Select all active departments"
                           className="rounded border-outline-variant text-primary-container focus:ring-primary-fixed"
                         />
                       </th>
@@ -252,72 +467,7 @@ export function AdminDepartmentsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline-variant/50 font-body-md text-body-md">
-                    {visibleActive.map((row) => {
-                      const checked = selectedCodes.includes(row.code);
-                      return (
-                        <tr
-                          key={row.code}
-                          className={`hover:bg-surface-container-low/50 transition-colors ${
-                            checked ? "bg-primary-fixed/20" : ""
-                          }`}
-                        >
-                          <td className="px-4 py-3">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleSelect(row.code)}
-                              className="rounded border-outline-variant text-primary-container focus:ring-primary-fixed"
-                            />
-                          </td>
-                          <td className="px-4 py-3 font-label-mono text-label-mono text-on-surface-variant whitespace-nowrap">
-                            {row.code}
-                          </td>
-                          <td className="px-4 py-3 font-label-lg text-label-lg text-on-surface whitespace-nowrap">
-                            {row.name}
-                          </td>
-                          <td className="px-4 py-3 text-on-surface-variant whitespace-nowrap">
-                            {row.offices}
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <span
-                              className={`inline-flex items-center font-label-md text-label-md px-2 py-0.5 rounded-full ${COVERAGE_BADGE[row.coverage]}`}
-                            >
-                              {row.coverage}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-7 h-7 rounded-full bg-secondary-container text-on-secondary-fixed-variant flex items-center justify-center font-label-md text-label-md shrink-0">
-                                {row.headInitials}
-                              </div>
-                              <span className="text-on-surface font-label-lg text-label-lg">
-                                {row.headName}
-                              </span>
-                              <span className="inline-flex items-center gap-1 bg-tertiary-fixed/40 text-on-tertiary-fixed-variant font-label-md text-label-md px-2 py-0.5 rounded-full">
-                                <span className="material-symbols-outlined" style={{ fontSize: 13 }}>
-                                  verified
-                                </span>
-                                .gov.in
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 font-label-mono text-label-mono text-tertiary whitespace-nowrap">
-                            {row.sla}
-                          </td>
-                          <td className="px-4 py-3 font-label-mono text-label-mono text-on-surface whitespace-nowrap">
-                            {row.aiHandled}
-                          </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
-                            <Link
-                              to={`/admin/departments/${row.code}`}
-                              className="inline-block bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-md text-label-md px-3 py-1.5 rounded-lg transition-colors"
-                            >
-                              Inspect
-                            </Link>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {renderTableRows(activeRows, false)}
                   </tbody>
                 </table>
               </div>
@@ -330,7 +480,7 @@ export function AdminDepartmentsPage() {
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 bg-error-container/50 text-on-error-container font-label-md text-label-md px-2.5 py-1 rounded-full">
                 <span className="w-1.5 h-1.5 rounded-full bg-error" />
-                PENDING OTP • {visiblePending.length}
+                PENDING OTP • {pendingRows.length}
               </span>
             </div>
             <div className="bg-surface-container-lowest border border-outline-variant/70 rounded-xl overflow-hidden">
@@ -341,7 +491,8 @@ export function AdminDepartmentsPage() {
                       <th className="w-10 px-4 py-2.5">
                         <input
                           type="checkbox"
-                          className="rounded border-outline-variant text-primary-container focus:ring-primary-fixed"
+                          disabled
+                          className="rounded border-outline-variant text-primary-container focus:ring-primary-fixed opacity-40"
                         />
                       </th>
                       <th className="px-4 py-2.5">Dept Code</th>
@@ -355,70 +506,7 @@ export function AdminDepartmentsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline-variant/50 font-body-md text-body-md">
-                    {visiblePending.map((row) => {
-                      const checked = selectedCodes.includes(row.code);
-                      return (
-                        <tr
-                          key={row.code}
-                          className={`hover:bg-surface-container-low/50 transition-colors ${
-                            checked ? "bg-primary-fixed/20" : ""
-                          }`}
-                        >
-                          <td className="px-4 py-3">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleSelect(row.code)}
-                              className="rounded border-outline-variant text-primary-container focus:ring-primary-fixed"
-                            />
-                          </td>
-                          <td className="px-4 py-3 font-label-mono text-label-mono text-on-surface-variant whitespace-nowrap">
-                            {row.code}
-                          </td>
-                          <td className="px-4 py-3 font-label-lg text-label-lg text-on-surface whitespace-nowrap">
-                            {row.name}
-                          </td>
-                          <td className="px-4 py-3 text-on-surface-variant whitespace-nowrap">
-                            {row.offices}
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <span
-                              className={`inline-flex items-center font-label-md text-label-md px-2 py-0.5 rounded-full ${COVERAGE_BADGE[row.coverage]}`}
-                            >
-                              {row.coverage}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-7 h-7 rounded-full bg-surface-container-high text-on-surface-variant flex items-center justify-center font-label-md text-label-md shrink-0">
-                                {row.headInitials}
-                              </div>
-                              <span className="text-on-surface-variant font-label-lg text-label-lg">
-                                {row.headName}
-                              </span>
-                              <span className="inline-flex items-center gap-1 bg-error-container/50 text-on-error-container font-label-md text-label-md px-2 py-0.5 rounded-full">
-                                Pending OTP
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 font-label-mono text-label-mono text-on-surface-variant whitespace-nowrap">
-                            {row.sla}
-                          </td>
-                          <td className="px-4 py-3 font-label-mono text-label-mono text-on-surface-variant whitespace-nowrap">
-                            {row.aiHandled}
-                          </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => handleResendOtp(row.code)}
-                              className="bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-md text-label-md px-3 py-1.5 rounded-lg transition-colors"
-                            >
-                              {resentCode === row.code ? "OTP Sent ✓" : "Resend OTP"}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {renderTableRows(pendingRows, true)}
                   </tbody>
                 </table>
               </div>
@@ -426,6 +514,15 @@ export function AdminDepartmentsPage() {
           </section>
         )}
       </main>
+
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-inverse-surface text-inverse-on-surface font-body-sm text-body-sm shadow-lg">
+          <span className="material-symbols-outlined text-tertiary-fixed-dim" style={{ fontSize: 18 }}>
+            check_circle
+          </span>
+          <span>{toast}</span>
+        </div>
+      )}
     </AdminStitchLayout>
   );
 }

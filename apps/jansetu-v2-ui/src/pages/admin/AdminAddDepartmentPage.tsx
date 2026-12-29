@@ -1,31 +1,188 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  V2ApiError,
+  isAllowedGovEmail,
+  v2ApiClient,
+} from "../../services/v2ApiClient";
+import type { AdminDepartmentAreaType, DeptDistrictItem } from "../../types/v2Api";
 import { AdminStitchLayout } from "./AdminStitchLayout";
-
-const INITIAL_CATEGORIES = [
-  "Potholes & Road Patching",
-  "Drainage & Culverts",
-  "Road Surface",
-  "Streetlights",
-];
 
 export function AdminAddDepartmentPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
-  const [stateName, setStateName] = useState("Maharashtra");
-  const [district, setDistrict] = useState("Sangli District");
-  const [deptName, setDeptName] = useState("Public Works & Rural Roads");
-  const [areaType, setAreaType] = useState<"Urban" | "Rural" | "Both">("Both");
-  const [categories, setCategories] = useState<string[]>(INITIAL_CATEGORIES);
-  const [headName, setHeadName] = useState("Rajesh Deshmukh");
-  const [designation, setDesignation] = useState("Superintending Engineer / Dept Head");
-  const [aisId, setAisId] = useState("MH-AIS-2016-0192");
-  const [mobile, setMobile] = useState("+91 98230 11220");
-  const [email, setEmail] = useState("rajesh.deshmukh@gov.in");
-  const [otpSent, setOtpSent] = useState(false);
+
+  // Cascading State -> District from GET /v1/dept/districts
+  const [districts, setDistricts] = useState<DeptDistrictItem[]>([]);
+  const [loadingDistricts, setLoadingDistricts] = useState(true);
+  const [districtsError, setDistrictsError] = useState<string | null>(null);
+
+  const [stateCode, setStateCode] = useState("");
+  const [districtCode, setDistrictCode] = useState("");
+  const [deptName, setDeptName] = useState("");
+  const [deptCode, setDeptCode] = useState("");
+  const [areaType, setAreaType] = useState<AdminDepartmentAreaType>("BOTH");
+
+  // Dynamic issue category chips (add + remove)
+  const [categories, setCategories] = useState<string[]>([]);
+  const [categoryInput, setCategoryInput] = useState("");
+
+  // Dept Head fields (controlled, empty defaults)
+  const [headName, setHeadName] = useState("");
+  const [designation, setDesignation] = useState("");
+  const [aisId, setAisId] = useState("");
+  const [mobile, setMobile] = useState("");
+  const [email, setEmail] = useState("");
+
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [emailWarning, setEmailWarning] = useState<string | null>(null);
+
+  const loadDistricts = useCallback(async (signal?: AbortSignal) => {
+    setLoadingDistricts(true);
+    setDistrictsError(null);
+    try {
+      const res = await v2ApiClient.dept.getDistricts(undefined, signal);
+      const list = res.districts ?? [];
+      setDistricts(list);
+      if (list.length > 0) {
+        const firstState = list[0].stateCode;
+        setStateCode((prev) => prev || firstState);
+        setDistrictCode((prev) => prev || list[0].districtCode);
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setDistrictsError(
+        err instanceof V2ApiError
+          ? err.message
+          : "Failed to load states and districts from seed data."
+      );
+    } finally {
+      setLoadingDistricts(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadDistricts(controller.signal);
+    return () => controller.abort();
+  }, [loadDistricts]);
+
+  const states = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const d of districts) {
+      if (!map.has(d.stateCode)) {
+        map.set(d.stateCode, d.stateName || d.stateCode);
+      }
+    }
+    return Array.from(map.entries()).map(([code, name]) => ({ code, name }));
+  }, [districts]);
+
+  const filteredDistricts = useMemo(() => {
+    if (!stateCode) return districts;
+    return districts.filter((d) => d.stateCode === stateCode);
+  }, [districts, stateCode]);
+
+  const handleStateChange = (nextState: string) => {
+    setStateCode(nextState);
+    const matching = districts.filter((d) => d.stateCode === nextState);
+    setDistrictCode(matching[0]?.districtCode || "");
+  };
+
+  const addCategory = () => {
+    const trimmed = categoryInput.trim();
+    if (!trimmed) return;
+    const exists = categories.some(
+      (c) => c.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (!exists) {
+      setCategories((prev) => [...prev, trimmed]);
+    }
+    setCategoryInput("");
+  };
 
   const removeCategory = (cat: string) => {
     setCategories((prev) => prev.filter((item) => item !== cat));
+  };
+
+  const handleEmailChange = (val: string) => {
+    setEmail(val);
+    const trimmed = val.trim();
+    if (!trimmed) {
+      setEmailWarning(null);
+      return;
+    }
+    if (!isAllowedGovEmail(trimmed)) {
+      setEmailWarning(
+        "Email domain must be .gov.in, .nic.in, or allowlisted utility domain (e.g. nhai.org)."
+      );
+    } else {
+      setEmailWarning(null);
+    }
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSubmitError(null);
+
+    const normalizedCode = deptCode.trim().toUpperCase().replace(/[^A-Z0-9_]/g, "");
+    const normalizedName = deptName.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!stateCode || !districtCode) {
+      setSubmitError("Please select a State and District / Scope.");
+      return;
+    }
+    if (!normalizedName) {
+      setSubmitError("Department Name is required.");
+      return;
+    }
+    if (!normalizedCode) {
+      setSubmitError("Department Code is required (e.g. RD, WS, DS, EL, SW, EN).");
+      return;
+    }
+    if (categories.length === 0) {
+      setSubmitError("Add at least one issue category for this department.");
+      return;
+    }
+    if (!headName.trim()) {
+      setSubmitError("Department Head full name is required.");
+      return;
+    }
+    if (!normalizedEmail || !isAllowedGovEmail(normalizedEmail)) {
+      setSubmitError(
+        "Official email is invalid. Use a .gov.in, .nic.in, or nhai.org email address."
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await v2ApiClient.admin.createDepartment({
+        stateCode,
+        districtCode,
+        deptCode: normalizedCode,
+        deptName: normalizedName,
+        areaType,
+        categories,
+        head: {
+          fullName: headName.trim(),
+          designation: designation.trim() || "Department Head",
+          aisId: aisId.trim(),
+          phone: mobile.trim(),
+          email: normalizedEmail,
+        },
+      });
+      navigate("/admin/departments");
+    } catch (err) {
+      setSubmitError(
+        err instanceof V2ApiError
+          ? err.message
+          : "Failed to create department. Please verify the inputs and try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -45,7 +202,7 @@ export function AdminAddDepartmentPage() {
     >
       {/* Centered Form Canvas */}
       <main className="flex-1 bg-surface py-6 sm:py-8 px-4 sm:px-6">
-        <div className="max-w-[920px] mx-auto space-y-5">
+        <form onSubmit={handleSubmit} className="max-w-[920px] mx-auto space-y-5">
           {/* Page Header */}
           <div className="mb-6">
             <h1 className="font-headline-md text-headline-md text-on-surface">
@@ -56,6 +213,39 @@ export function AdminAddDepartmentPage() {
               Office Heads beneath it.
             </p>
           </div>
+
+          {districtsError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-error-container bg-error-container/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-on-error-container"
+            >
+              <div className="flex items-center gap-2 font-body-sm text-body-sm">
+                <span className="material-symbols-outlined shrink-0" style={{ fontSize: 18 }}>
+                  error
+                </span>
+                <span>{districtsError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadDistricts()}
+                className="px-3 py-1 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container-low"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {submitError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-error-container bg-error-container/40 px-4 py-3 flex items-center gap-2.5 text-on-error-container font-body-sm text-body-sm"
+            >
+              <span className="material-symbols-outlined shrink-0" style={{ fontSize: 18 }}>
+                error
+              </span>
+              <span>{submitError}</span>
+            </div>
+          )}
 
           {/* Card 1: 1. Department Details */}
           <section className="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 sm:p-6">
@@ -74,13 +264,22 @@ export function AdminAddDepartmentPage() {
                   State
                 </label>
                 <select
-                  value={stateName}
-                  onChange={(e) => setStateName(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
+                  value={stateCode}
+                  disabled={loadingDistricts || states.length === 0}
+                  onChange={(e) => handleStateChange(e.target.value)}
+                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed disabled:opacity-60"
                 >
-                  <option>Maharashtra</option>
-                  <option>Karnataka</option>
-                  <option>Gujarat</option>
+                  {loadingDistricts ? (
+                    <option value="">Loading states...</option>
+                  ) : states.length === 0 ? (
+                    <option value="">No states available</option>
+                  ) : (
+                    states.map((s) => (
+                      <option key={s.code} value={s.code}>
+                        {s.name} ({s.code})
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 
@@ -90,14 +289,22 @@ export function AdminAddDepartmentPage() {
                   District / Scope
                 </label>
                 <select
-                  value={district}
-                  onChange={(e) => setDistrict(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
+                  value={districtCode}
+                  disabled={loadingDistricts || filteredDistricts.length === 0}
+                  onChange={(e) => setDistrictCode(e.target.value)}
+                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed disabled:opacity-60"
                 >
-                  <option>Sangli District</option>
-                  <option>Pune District</option>
-                  <option>Kolhapur District</option>
-                  <option>Statewide</option>
+                  {loadingDistricts ? (
+                    <option value="">Loading districts...</option>
+                  ) : filteredDistricts.length === 0 ? (
+                    <option value="">No districts available</option>
+                  ) : (
+                    filteredDistricts.map((d) => (
+                      <option key={`${d.stateCode}-${d.districtCode}`} value={d.districtCode}>
+                        {d.districtName} ({d.districtCode})
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 
@@ -110,7 +317,8 @@ export function AdminAddDepartmentPage() {
                   type="text"
                   value={deptName}
                   onChange={(e) => setDeptName(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
+                  placeholder="e.g. Roads & Bridges"
+                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
                 />
               </div>
 
@@ -121,14 +329,17 @@ export function AdminAddDepartmentPage() {
                     Department Code
                   </label>
                   <span className="font-label-md text-label-md text-on-surface-variant">
-                    Auto-generated
+                    Auto-uppercased
                   </span>
                 </div>
                 <input
                   type="text"
-                  readOnly
-                  value="DEPT_PWD_SAN"
-                  className="w-full px-3 py-2 bg-surface-container-low border border-outline-variant rounded-lg font-label-mono text-label-mono text-on-surface focus:outline-none"
+                  value={deptCode}
+                  onChange={(e) =>
+                    setDeptCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ""))
+                  }
+                  placeholder="e.g. RD, WS, DS, EL, SW, EN"
+                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-label-mono text-label-mono text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
                 />
               </div>
 
@@ -138,18 +349,24 @@ export function AdminAddDepartmentPage() {
                   Default Area Type
                 </label>
                 <div className="inline-flex p-1 bg-surface-container-low border border-outline-variant rounded-lg">
-                  {(["Urban", "Rural", "Both"] as const).map((option) => (
+                  {(
+                    [
+                      { value: "URBAN", label: "Urban" },
+                      { value: "RURAL", label: "Rural" },
+                      { value: "BOTH", label: "Both" },
+                    ] as const
+                  ).map((option) => (
                     <button
-                      key={option}
+                      key={option.value}
                       type="button"
-                      onClick={() => setAreaType(option)}
+                      onClick={() => setAreaType(option.value)}
                       className={`px-4 py-1.5 rounded-md font-label-lg text-label-lg transition-colors ${
-                        areaType === option
+                        areaType === option.value
                           ? "bg-primary-container text-on-primary shadow-sm"
                           : "text-on-surface-variant hover:text-on-surface"
                       }`}
                     >
-                      {option}
+                      {option.label}
                     </button>
                   ))}
                 </div>
@@ -168,10 +385,38 @@ export function AdminAddDepartmentPage() {
               </span>
             </div>
 
-            {/* Multi-select Dropdown Trigger */}
-            <div className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg flex items-center justify-between cursor-pointer hover:border-outline transition-colors">
-              <div className="flex flex-wrap items-center gap-2">
-                {categories.map((cat) => (
+            {/* Add Category Row */}
+            <div className="flex flex-col sm:flex-row gap-2.5 mb-3">
+              <input
+                type="text"
+                value={categoryInput}
+                onChange={(e) => setCategoryInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addCategory();
+                  }
+                }}
+                placeholder="Type an issue category (e.g. Potholes & Road Patching) and press Enter"
+                className="flex-1 min-w-0 px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
+              />
+              <button
+                type="button"
+                onClick={addCategory}
+                className="px-4 py-2 bg-primary-container hover:bg-primary text-on-primary rounded-lg font-label-lg text-label-lg transition-colors shrink-0"
+              >
+                + Add Chip
+              </button>
+            </div>
+
+            {/* Active Chips Container */}
+            <div className="w-full min-h-[52px] px-3.5 py-2.5 bg-surface-container-low border border-outline-variant rounded-lg flex flex-wrap items-center gap-2">
+              {categories.length === 0 ? (
+                <span className="font-body-sm text-body-sm text-on-surface-variant">
+                  No categories added yet. Add at least one issue category above.
+                </span>
+              ) : (
+                categories.map((cat) => (
                   <span
                     key={cat}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-fixed/70 text-primary font-label-md text-label-md"
@@ -179,20 +424,15 @@ export function AdminAddDepartmentPage() {
                     {cat}
                     <button
                       type="button"
+                      aria-label={`Remove ${cat}`}
                       onClick={() => removeCategory(cat)}
                       className="hover:text-on-primary-fixed focus:outline-none"
                     >
                       ×
                     </button>
                   </span>
-                ))}
-              </div>
-              <span
-                className="material-symbols-outlined text-on-surface-variant shrink-0 ml-2"
-                style={{ fontSize: 20 }}
-              >
-                expand_more
-              </span>
+                ))
+              )}
             </div>
             <p className="font-body-sm text-body-sm text-on-surface-variant mt-2.5">
               Offices created under this department can only pick from these categories.
@@ -219,7 +459,8 @@ export function AdminAddDepartmentPage() {
                   type="text"
                   value={headName}
                   onChange={(e) => setHeadName(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
+                  placeholder="Enter official full name"
+                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
                 />
               </div>
 
@@ -232,7 +473,8 @@ export function AdminAddDepartmentPage() {
                   type="text"
                   value={designation}
                   onChange={(e) => setDesignation(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
+                  placeholder="e.g. Superintending Engineer / Dept Head"
+                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
                 />
               </div>
 
@@ -245,7 +487,8 @@ export function AdminAddDepartmentPage() {
                   type="text"
                   value={aisId}
                   onChange={(e) => setAisId(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-label-mono text-label-mono text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
+                  placeholder="e.g. MH-AIS-2024-XXXX"
+                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-label-mono text-label-mono text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
                 />
               </div>
 
@@ -258,7 +501,8 @@ export function AdminAddDepartmentPage() {
                   type="tel"
                   value={mobile}
                   onChange={(e) => setMobile(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
+                  placeholder="+91 XXXXX XXXXX"
+                  className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
                 />
               </div>
 
@@ -267,28 +511,27 @@ export function AdminAddDepartmentPage() {
                 <label className="block font-label-lg text-label-lg text-on-surface mb-1.5">
                   Official Email
                 </label>
-                <div className="flex flex-col sm:flex-row gap-2.5">
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="flex-1 min-w-0 px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setOtpSent(true)}
-                    className={`px-4 py-2 rounded-lg font-label-lg text-label-lg text-on-primary transition-colors shrink-0 ${
-                      otpSent
-                        ? "bg-tertiary-container"
-                        : "bg-primary-container hover:bg-primary"
-                    }`}
-                  >
-                    {otpSent ? "OTP Sent ✓" : "Send OTP"}
-                  </button>
-                </div>
-                <p className="font-body-sm text-body-sm text-on-surface-variant mt-1.5">
-                  Must end in .gov.in or .nic.in
-                </p>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => handleEmailChange(e.target.value)}
+                  placeholder="officer@gov.in or pd.weh@nhai.org"
+                  className={`w-full px-3 py-2 bg-surface-container-lowest border rounded-lg font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 ${
+                    emailWarning
+                      ? "border-error focus:border-error focus:ring-error-container"
+                      : "border-outline-variant focus:border-primary-container focus:ring-primary-fixed"
+                  }`}
+                />
+                {emailWarning ? (
+                  <p className="font-body-sm text-body-sm text-error mt-1.5">
+                    {emailWarning}
+                  </p>
+                ) : (
+                  <p className="font-body-sm text-body-sm text-on-surface-variant mt-1.5">
+                    Accepts .gov.in, .nic.in, and allowlisted utility domains (e.g. nhai.org).
+                    Blocks consumer domains like gmail.com.
+                  </p>
+                )}
               </div>
             </div>
           </section>
@@ -318,14 +561,14 @@ export function AdminAddDepartmentPage() {
               Cancel
             </button>
             <button
-              type="button"
-              onClick={() => navigate("/admin/departments")}
-              className="px-5 py-2 bg-primary-container text-on-primary rounded-lg font-label-lg text-label-lg hover:bg-primary transition-colors shadow-sm"
+              type="submit"
+              disabled={submitting}
+              className="px-5 py-2 bg-primary-container text-on-primary rounded-lg font-label-lg text-label-lg hover:bg-primary transition-colors shadow-sm disabled:opacity-60"
             >
-              Create Department &amp; Send Invite
+              {submitting ? "Creating..." : "Create Department & Send Invite"}
             </button>
           </div>
-        </div>
+        </form>
       </main>
     </AdminStitchLayout>
   );

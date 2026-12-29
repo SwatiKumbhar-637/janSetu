@@ -1,0 +1,323 @@
+import {
+  CanonicalDeptCode,
+  ExecutionTrack,
+  V3IssueStatus,
+} from "../config/deptConstants";
+import { SeverityLevel } from "../contracts/types";
+
+// ---------------------------------------------------------------------------
+// S3 Seed Data Models (Static, read-only)
+// ---------------------------------------------------------------------------
+
+export interface DistrictSeedItem {
+  stateCode: string;
+  districtCode: string;
+  districtName: string;
+  legacyCode?: string;
+  hierarchyTypes?: string[];
+}
+
+export interface AreaSeedItem {
+  areaId: string;
+  areaName: string;
+  taluka?: string;
+  areaType: string; // URBAN | RURAL | HIGHWAY | WARD | BLOCK
+  districtCode: string;
+  stateCode: string;
+  defaultOfficeCode?: string;
+}
+
+export interface IssueMapSeedItem {
+  deptCode: CanonicalDeptCode;
+  subcategory: string;
+  defaultTrack?: ExecutionTrack;
+  defaultSlaHours?: number;
+  categoryVisibility?: "HIGH_VISUAL" | "MEDIUM_VISUAL" | "LOW_VISUAL_UNDERGROUND";
+}
+
+export interface HighwaySeedItem {
+  highwayCode: string;
+  highwayName: string;
+  ownerAgency: string;
+  districtCodes: string[];
+  deptCode?: CanonicalDeptCode;
+}
+
+// ---------------------------------------------------------------------------
+// DynamoDB Entity Models (Single-Table JanSetuMasterTable)
+// ---------------------------------------------------------------------------
+
+export interface OfficeEntity {
+  PK: string; // OFFICE#{officeId}
+  SK: "META";
+  GSI1_PK: string; // DEPT#{deptCode}#{districtCode}
+  GSI1_SK: string; // OFFICE#{officeId}
+  entityType: "OFFICE";
+  officeId: string; // NEVER prefixed with OFFICE#
+  officeCode: string;
+  directoryKey: string; // {districtCode}|{officeCode}|{deptCode}
+  name: string;
+  deptCode: CanonicalDeptCode;
+  stateCode: string;
+  districtCode: string;
+  headName: string;
+  headDesignation: string;
+  headEmail: string;
+  headPhone?: string;
+  headOfficerId?: string;
+  officeType: string; // e.g. WARD, SUBDIV, HIGHWAY_PIU, DISASTER_SQUAD_24X7
+  is24x7?: boolean;
+  coveredAreas: string[];
+  highways?: string[];
+  status: "ACTIVE" | "INACTIVE";
+  otpStatus?: "VERIFIED" | "PENDING" | "RESENT";
+  otpResentAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+}
+
+export interface UnclaimedIssueEntity {
+  PK: string; // UNCLAIMED#{deptCode}#{districtCode}
+  SK: string; // ISSUE#{semanticIssueId}
+  GSI1_PK?: string;
+  GSI1_SK?: string;
+  entityType: "UNCLAIMED_ISSUE";
+  semanticIssueId: string;
+  deptCode: CanonicalDeptCode;
+  stateCode: string;
+  districtCode: string;
+  subcategory: string;
+  severity: SeverityLevel;
+  status: V3IssueStatus;
+  reportedAddress: string;
+  areaName?: string;
+  geohash5?: string;
+  latitude?: number;
+  longitude?: number;
+  reason: string;
+  reportedAt: string;
+  slaDeadlineEpoch: number;
+}
+
+export interface IssueSummaryEntity {
+  PK: string; // ISSUE#{semanticIssueId}
+  SK: string; // METADATA | OFFICE_INDEX
+  GSI1_PK: string; // DEPT#{deptCode}#{districtCode} on METADATA, OFFICE#{officeId} on OFFICE_INDEX
+  GSI1_SK: string;
+  GSI2_PK?: string;
+  GSI3_PK?: string; // SLA#PENDING (sparse)
+  GSI3_SK?: string | number; // epoch deadline
+  semanticIssueId: string;
+  deptCode: CanonicalDeptCode;
+  stateCode: string;
+  districtCode: string;
+  officeId?: string;
+  subcategory: string;
+  severity: SeverityLevel;
+  status: V3IssueStatus;
+  reportedAddress?: string;
+  areaName?: string;
+  geohash5?: string;
+  reportedAt?: string;
+  updatedAt?: string;
+  slaDeadlineEpoch?: number;
+  lastNudgeAt?: string;
+  nudgeCount?: number;
+}
+
+export interface DeptSettingsEntity {
+  PK: string; // DEPT#{stateCode}#{districtCode}
+  SK: string; // SETTINGS#{deptCode}
+  GSI1_PK?: string;
+  GSI1_SK?: string;
+  entityType: "DEPT_SETTINGS";
+  stateCode: string;
+  districtCode: string;
+  deptCode: CanonicalDeptCode;
+  defaultSlaHours: number;
+  unackEscalateHours: number;
+  warningEscalateHours: number;
+  breachEscalateHours: number;
+  socialEscalationEnabled: boolean;
+  allowedEmailDomains: string[];
+  updatedAt: string;
+  updatedBy: string;
+}
+
+// ---------------------------------------------------------------------------
+// API Request / Response DTOs & POJOs
+// ---------------------------------------------------------------------------
+
+export interface CreateOfficeReq {
+  officeCode: string;
+  name: string;
+  deptCode?: string;
+  stateCode?: string;
+  districtCode?: string;
+  headName: string;
+  headDesignation: string;
+  headEmail: string;
+  headPhone?: string;
+  officeType?: string;
+  is24x7?: boolean;
+  coveredAreas?: string[];
+  highways?: string[];
+}
+
+export interface UpdateOfficeReq {
+  name?: string;
+  headName?: string;
+  headDesignation?: string;
+  headEmail?: string;
+  headPhone?: string;
+  officeType?: string;
+  is24x7?: boolean;
+  coveredAreas?: string[];
+  highways?: string[];
+  status?: "ACTIVE" | "INACTIVE";
+}
+
+export interface AssignUnclaimedIssueReq {
+  officeId: string;
+  note?: string;
+}
+
+export interface NudgeEscalationReq {
+  officeId?: string;
+  message?: string;
+}
+
+export interface UpdateDeptSettingsReq {
+  defaultSlaHours?: number;
+  unackEscalateHours?: number;
+  warningEscalateHours?: number;
+  breachEscalateHours?: number;
+  socialEscalationEnabled?: boolean;
+  allowedEmailDomains?: string[];
+}
+
+export interface OfficeDto {
+  officeId: string;
+  officeCode: string;
+  directoryKey: string;
+  name: string;
+  deptCode: CanonicalDeptCode;
+  stateCode: string;
+  districtCode: string;
+  headName: string;
+  headDesignation: string;
+  headEmail: string;
+  headPhone?: string;
+  officeType: string;
+  is24x7: boolean;
+  coveredAreas: string[];
+  highways: string[];
+  status: "ACTIVE" | "INACTIVE";
+  otpStatus: "VERIFIED" | "PENDING" | "RESENT";
+  otpResentAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UnclaimedIssueDto {
+  semanticIssueId: string;
+  deptCode: CanonicalDeptCode;
+  stateCode: string;
+  districtCode: string;
+  subcategory: string;
+  severity: SeverityLevel;
+  status: V3IssueStatus;
+  reportedAddress: string;
+  areaName?: string;
+  reason: string;
+  reportedAt: string;
+  slaDeadlineEpoch: number;
+}
+
+export interface EscalationItemDto {
+  semanticIssueId: string;
+  deptCode: CanonicalDeptCode;
+  districtCode: string;
+  officeId?: string;
+  subcategory: string;
+  severity: SeverityLevel;
+  status: V3IssueStatus;
+  slaDeadlineEpoch: number;
+  escalationLevel: "UNACK_4H" | "WARNING_12H" | "BREACH_24H" | "MONITORING";
+  nudgeCount: number;
+  lastNudgeAt?: string;
+}
+
+export interface DeptDashboardRes {
+  deptCode: CanonicalDeptCode;
+  districtCode: string;
+  activeOfficesCount: number;
+  disasterSquad24x7Count: number;
+  unclaimedCount: number;
+  pendingSlaCount: number;
+  escalationCounts: {
+    unack4h: number;
+    warning12h: number;
+    breach24h: number;
+  };
+  generatedAt: string;
+}
+
+export interface TerritoryMapRes {
+  deptCode: CanonicalDeptCode;
+  stateCode: string;
+  districtCode: string;
+  offices: Array<{
+    officeId: string;
+    name: string;
+    officeType: string;
+    is24x7: boolean;
+    coveredAreas: string[];
+    highways: string[];
+    status: "ACTIVE" | "INACTIVE";
+  }>;
+  areas: AreaSeedItem[];
+  highways: HighwaySeedItem[];
+}
+
+export interface DeptReportsRes {
+  deptCode: CanonicalDeptCode;
+  districtCode: string;
+  totalOffices: number;
+  activeOffices: number;
+  unclaimedBacklog: number;
+  openSlaIssues: number;
+  bySeverity: Record<string, number>;
+  byStatus: Record<string, number>;
+  generatedAt: string;
+}
+
+export interface IssueReportedEventDetail {
+  semanticIssueId: string;
+  deptCode: string;
+  stateCode: string;
+  districtCode: string;
+  subcategory: string;
+  severity: SeverityLevel;
+  status?: V3IssueStatus;
+  reportedAddress?: string;
+  areaName?: string;
+  highwayCode?: string;
+  officeIdHint?: string;
+  directoryKeyHint?: string;
+  geohash5?: string;
+  latitude?: number;
+  longitude?: number;
+  reportedAt?: string;
+  slaDeadlineEpoch?: number;
+}
+
+export interface IssueRoutingResult {
+  semanticIssueId: string;
+  outcome: "ROUTED_24X7" | "ROUTED_ACTIVE_OFFICE" | "QUEUED_UNCLAIMED";
+  officeId?: string;
+  deptCode: CanonicalDeptCode;
+  districtCode: string;
+  reason: string;
+}

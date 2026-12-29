@@ -1,20 +1,85 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  V2ApiError,
+  isAllowedGovEmail,
+  saveAuthSession,
+  v2ApiClient,
+} from "../../services/v2ApiClient";
+
+function formatCountdown(seconds: number): string {
+  const safe = Math.max(0, seconds);
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
 
 export function AdminLoginPage() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<"email" | "sso">("email");
-  const [email, setEmail] = useState("admin.state@gov.in");
-  const [otp, setOtp] = useState<string[]>(["4", "8", "2", "9", "", ""]);
+  const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState<string[]>(["", "", "", "", "", ""]);
   const [rememberDevice, setRememberDevice] = useState(true);
+
+  const [sessionToken, setSessionToken] = useState("");
+  const [expiresInSec, setExpiresInSec] = useState(0);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
+  const [demoHint, setDemoHint] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
-  const handleSendOtp = () => {
-    setOtpSent(true);
-    setTimeout(() => {
-      setOtpSent(false);
-    }, 2500);
+  useEffect(() => {
+    if (expiresInSec <= 0) return;
+    const timer = window.setInterval(() => {
+      setExpiresInSec((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [expiresInSec]);
+
+  const handleSendOtp = async () => {
+    setError(null);
+    setInfoMsg(null);
+    setDemoHint(null);
+
+    const normalized = email.trim().toLowerCase();
+    if (!normalized) {
+      setError("Please enter your official government email address.");
+      return;
+    }
+    if (!isAllowedGovEmail(normalized)) {
+      setError(
+        "Email domain not allowed. Use an official .gov.in, .nic.in, or nhai.org address."
+      );
+      return;
+    }
+
+    setSendingOtp(true);
+    try {
+      const res = await v2ApiClient.auth.sendDeptOtp(normalized, "ADMIN");
+      setSessionToken(res.sessionToken);
+      setExpiresInSec(res.expiresInSec || 300);
+      setOtpSent(true);
+      setOtp(["", "", "", "", "", ""]);
+      if (res.demoMode && res.demoOtpHint) {
+        setDemoHint(res.demoOtpHint);
+      }
+      setInfoMsg(
+        `Verification code sent to ${res.maskedEmail || normalized}.`
+      );
+      window.setTimeout(() => inputRefs.current[0]?.focus(), 50);
+    } catch (err) {
+      const message =
+        err instanceof V2ApiError
+          ? err.message
+          : "Unable to send OTP. Please try again.";
+      setError(message);
+    } finally {
+      setSendingOtp(false);
+    }
   };
 
   const handleOtpChange = (index: number, value: string) => {
@@ -33,9 +98,66 @@ export function AdminLoginPage() {
     }
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+    if (!pasted) return;
     e.preventDefault();
-    navigate("/admin/dashboard");
+    const next = ["", "", "", "", "", ""];
+    pasted.split("").forEach((ch, idx) => {
+      next[idx] = ch;
+    });
+    setOtp(next);
+    const focusIdx = Math.min(pasted.length, 5);
+    inputRefs.current[focusIdx]?.focus();
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    const normalized = email.trim().toLowerCase();
+    if (!isAllowedGovEmail(normalized)) {
+      setError(
+        "Email domain not allowed. Use an official .gov.in, .nic.in, or nhai.org address."
+      );
+      return;
+    }
+    if (!sessionToken) {
+      setError("Please click 'Send OTP' first to request a verification code.");
+      return;
+    }
+    const otpCode = otp.join("");
+    if (otpCode.length !== 6) {
+      setError("Please enter the complete 6-digit verification code.");
+      return;
+    }
+
+    setVerifying(true);
+    try {
+      const res = await v2ApiClient.auth.verifyDeptOtp(
+        normalized,
+        otpCode,
+        sessionToken
+      );
+
+      if ((res.user?.role || "").toUpperCase() !== "ADMIN") {
+        setError(
+          `Access denied: This account has role "${res.user?.role || "UNKNOWN"}". Super Admin Portal requires the ADMIN role.`
+        );
+        return;
+      }
+
+      saveAuthSession(res.accessToken, res.user, rememberDevice);
+      navigate("/admin/dashboard", { replace: true });
+    } catch (err) {
+      const message =
+        err instanceof V2ApiError
+          ? err.message
+          : "Verification failed. Please check the code and try again.";
+      setError(message);
+    } finally {
+      setVerifying(false);
+    }
   };
 
   return (
@@ -79,7 +201,10 @@ export function AdminLoginPage() {
               type="button"
               role="tab"
               aria-selected={activeTab === "email"}
-              onClick={() => setActiveTab("email")}
+              onClick={() => {
+                setActiveTab("email");
+                setError(null);
+              }}
               className={
                 activeTab === "email"
                   ? "py-1.5 px-3 rounded-md font-label-lg text-label-lg bg-surface-container-lowest text-on-surface shadow-sm border border-outline-variant/40 transition-all"
@@ -92,7 +217,10 @@ export function AdminLoginPage() {
               type="button"
               role="tab"
               aria-selected={activeTab === "sso"}
-              onClick={() => setActiveTab("sso")}
+              onClick={() => {
+                setActiveTab("sso");
+                setError(null);
+              }}
               className={
                 activeTab === "sso"
                   ? "py-1.5 px-3 rounded-md font-label-lg text-label-lg bg-surface-container-lowest text-on-surface shadow-sm border border-outline-variant/40 transition-all"
@@ -102,6 +230,37 @@ export function AdminLoginPage() {
               Parichay SSO
             </button>
           </div>
+
+          {/* Error Banner */}
+          {error && (
+            <div
+              role="alert"
+              className="mb-4 p-3 rounded-lg bg-error-container/50 border border-error-container text-on-error-container font-body-sm text-body-sm flex items-start gap-2"
+            >
+              <span className="material-symbols-outlined shrink-0 mt-0.5" style={{ fontSize: 16 }}>
+                error
+              </span>
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* Info Banner */}
+          {infoMsg && !error && (
+            <div className="mb-4 p-3 rounded-lg bg-tertiary-fixed/40 border border-tertiary-fixed-dim text-on-tertiary-fixed-variant font-body-sm text-body-sm flex items-start gap-2">
+              <span className="material-symbols-outlined shrink-0 mt-0.5" style={{ fontSize: 16 }}>
+                check_circle
+              </span>
+              <span>{infoMsg}</span>
+            </div>
+          )}
+
+          {/* Demo Hint Banner */}
+          {demoHint && (
+            <div className="mb-4 p-3 rounded-lg bg-primary-fixed/50 border border-primary-fixed-dim text-on-primary-fixed-variant font-label-mono text-label-mono flex items-center justify-between gap-2">
+              <span>Demo OTP Hint:</span>
+              <span className="font-semibold tracking-widest">{demoHint}</span>
+            </div>
+          )}
 
           {/* Email OTP Form */}
           {activeTab === "email" ? (
@@ -119,22 +278,31 @@ export function AdminLoginPage() {
                     <input
                       id="official-email"
                       type="email"
+                      autoComplete="email"
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (error) setError(null);
+                      }}
                       placeholder="name@gov.in"
                       className="w-full h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed transition-all"
                     />
                   </div>
                   <button
                     type="button"
+                    disabled={sendingOtp}
                     onClick={handleSendOtp}
                     className={`h-10 px-4 rounded-lg ${
-                      otpSent
+                      otpSent && expiresInSec > 0
                         ? "bg-tertiary-container"
                         : "bg-primary-container hover:bg-primary"
-                    } text-on-primary font-label-lg text-label-lg whitespace-nowrap transition-colors shrink-0`}
+                    } text-on-primary font-label-lg text-label-lg whitespace-nowrap transition-colors shrink-0 disabled:opacity-60`}
                   >
-                    {otpSent ? "OTP Sent ✓" : "Send OTP"}
+                    {sendingOtp
+                      ? "Sending..."
+                      : otpSent && expiresInSec > 0
+                      ? "Resend OTP"
+                      : "Send OTP"}
                   </button>
                 </div>
                 <p className="mt-1.5 font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1.5">
@@ -144,7 +312,7 @@ export function AdminLoginPage() {
                   >
                     verified_user
                   </span>
-                  Must end in .gov.in or .nic.in
+                  Must end in .gov.in, .nic.in, or nhai.org
                 </p>
               </div>
 
@@ -154,7 +322,9 @@ export function AdminLoginPage() {
                   <label className="block font-label-md text-label-md text-on-surface">
                     6-Digit Verification Code
                   </label>
-                  <span className="font-label-mono text-label-mono text-primary">01:48</span>
+                  <span className="font-label-mono text-label-mono text-primary">
+                    {expiresInSec > 0 ? formatCountdown(expiresInSec) : otpSent ? "Expired" : "—"}
+                  </span>
                 </div>
                 <div className="grid grid-cols-6 gap-2 sm:gap-2.5">
                   {otp.map((digit, idx) => (
@@ -170,11 +340,9 @@ export function AdminLoginPage() {
                       placeholder="•"
                       onChange={(e) => handleOtpChange(idx, e.target.value)}
                       onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                      className={`h-11 w-full text-center rounded-lg bg-surface-container-lowest border font-label-mono text-headline-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed transition-all ${
-                        idx === 4
-                          ? "border-primary-container ring-2 ring-primary-fixed"
-                          : "border-outline-variant"
-                      }`}
+                      onPaste={handleOtpPaste}
+                      aria-label={`OTP digit ${idx + 1}`}
+                      className="h-11 w-full text-center rounded-lg bg-surface-container-lowest border border-outline-variant font-label-mono text-headline-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed transition-all"
                     />
                   ))}
                 </div>
@@ -195,7 +363,10 @@ export function AdminLoginPage() {
                 </label>
                 <a
                   href="#security-help"
-                  onClick={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setInfoMsg("Contact State IT Helpdesk for Super Admin OTP resets.");
+                  }}
                   className="font-label-md text-label-md text-primary hover:underline whitespace-nowrap"
                 >
                   Security Help?
@@ -205,12 +376,15 @@ export function AdminLoginPage() {
               {/* Primary Submit Button */}
               <button
                 type="submit"
-                className="w-full h-10 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-2 transition-colors shadow-sm"
+                disabled={verifying}
+                className="w-full h-10 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-2 transition-colors shadow-sm disabled:opacity-60"
               >
-                <span>Verify &amp; Sign In</span>
-                <span className="material-symbols-outlined" style={{ fontSize: 18 }}>
-                  arrow_forward
-                </span>
+                <span>{verifying ? "Verifying..." : "Verify & Sign In"}</span>
+                {!verifying && (
+                  <span className="material-symbols-outlined" style={{ fontSize: 18 }}>
+                    arrow_forward
+                  </span>
+                )}
               </button>
 
               {/* OR Divider */}
@@ -248,19 +422,22 @@ export function AdminLoginPage() {
                   <span>NIC Parichay Federated Identity</span>
                 </div>
                 <p className="font-body-sm text-body-sm text-on-surface-variant">
-                  Authenticate using your State Super Admin Parichay credentials or FIDO2 hardware
-                  security token.
+                  Parichay SSO federation is provisioned at the State gateway. Please use
+                  official Email OTP sign-in for this environment.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => navigate("/admin/dashboard")}
+                onClick={() => {
+                  setActiveTab("email");
+                  setInfoMsg("Please sign in with your official government Email OTP.");
+                }}
                 className="w-full h-10 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-2 transition-colors shadow-sm"
               >
                 <span className="material-symbols-outlined" style={{ fontSize: 18 }}>
                   login
                 </span>
-                <span>Continue to Parichay Portal</span>
+                <span>Use Official Email OTP</span>
               </button>
               <button
                 type="button"
@@ -367,7 +544,7 @@ export function AdminLoginPage() {
         {/* Right Panel Footer */}
         <footer className="pt-8 mt-8 border-t border-outline-variant/60 flex flex-wrap items-center justify-between gap-3 max-w-[440px] mx-auto w-full">
           <span className="font-body-sm text-body-sm text-on-surface-variant">
-            Government of Maharashtra • JanSetu Core
+            JanSetu Governance Core
           </span>
           <span className="inline-flex items-center gap-2 font-label-md text-label-md text-tertiary">
             <span className="w-2 h-2 rounded-full bg-tertiary-container animate-pulse" />

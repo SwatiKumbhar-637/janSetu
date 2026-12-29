@@ -1,5 +1,12 @@
-import { useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  clearAuthSession,
+  getInitials,
+  getStoredAdminBadges,
+  getStoredUser,
+} from "../../services/v2ApiClient";
+import type { AdminNavBadges } from "../../types/v2Api";
 
 export type AdminNavKey =
   | "overview"
@@ -20,6 +27,7 @@ interface AdminStitchLayoutProps {
   activeKey: AdminNavKey;
   breadcrumb: AdminBreadcrumbItem[];
   showStatePill?: boolean;
+  stateLabel?: string;
   statusPill?: ReactNode;
   headerSearch?: {
     placeholder: string;
@@ -32,6 +40,7 @@ interface AdminStitchLayoutProps {
   profileLabel?: string;
   showFooter?: boolean;
   aiLiveBadge?: boolean;
+  badges?: AdminNavBadges;
   children: ReactNode;
 }
 
@@ -40,8 +49,7 @@ interface NavItem {
   label: string;
   icon: string;
   to: string;
-  badge?: string;
-  badgeType?: "count" | "live";
+  badgeType?: "departments" | "offices" | "live";
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -51,8 +59,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Departments",
     icon: "domain",
     to: "/admin/departments",
-    badge: "6",
-    badgeType: "count",
+    badgeType: "departments",
   },
   {
     key: "add-department",
@@ -64,36 +71,86 @@ const NAV_ITEMS: NavItem[] = [
     key: "offices",
     label: "All Offices",
     icon: "apartment",
-    to: "/admin/departments/DEPT_PWD",
-    badge: "42",
-    badgeType: "count",
+    to: "/admin/departments",
+    badgeType: "offices",
   },
   {
     key: "ai-oversight",
     label: "Agentic AI Monitor",
     icon: "smart_toy",
     to: "/admin/ai-oversight",
-    badge: "LIVE",
     badgeType: "live",
   },
   { key: "reports", label: "Reports & SLA", icon: "analytics", to: "/admin/reports" },
-  { key: "settings", label: "Settings", icon: "settings", to: "/admin/reports" },
+  { key: "settings", label: "Settings", icon: "settings", to: "/admin/reports#kill-switch" },
 ];
 
 export function AdminStitchLayout({
   activeKey,
   breadcrumb,
   showStatePill = true,
+  stateLabel,
   statusPill,
   headerSearch,
   headerRight,
   showProfile = true,
-  profileLabel = "System Admin",
+  profileLabel,
   showFooter = false,
   aiLiveBadge = false,
+  badges,
   children,
 }: AdminStitchLayoutProps) {
+  const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [storedBadges, setStoredBadges] = useState<AdminNavBadges | null>(() =>
+    getStoredAdminBadges()
+  );
+  const user = getStoredUser();
+
+  useEffect(() => {
+    if (badges) {
+      setStoredBadges(badges);
+    }
+  }, [badges]);
+
+  const effectiveBadges = badges || storedBadges;
+  const resolvedName = profileLabel || user?.fullName || user?.name || "System Admin";
+  const resolvedRole = user?.role ? user.role.replace(/_/g, " ") : "ADMIN";
+  const resolvedInitials = getInitials(user?.fullName || user?.name || "SA");
+  const resolvedStatePill =
+    stateLabel ||
+    (user?.stateName ? `${user.stateName} • State Governance` : user?.stateCode ? `${user.stateCode} • State Governance` : "State Governance");
+
+  const handleSignOut = () => {
+    clearAuthSession();
+    navigate("/admin/login", { replace: true });
+  };
+
+  const renderBadge = (item: NavItem, isActive: boolean) => {
+    if (item.badgeType === "live") {
+      if (!aiLiveBadge && !effectiveBadges?.aiLive && !isActive) return null;
+      return (
+        <span className="bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-mono text-label-mono px-2 py-0.5 rounded-full shrink-0">
+          LIVE
+        </span>
+      );
+    }
+    if (item.badgeType === "departments" && typeof effectiveBadges?.departmentsCount === "number") {
+      return (
+        <span className="bg-surface-container-highest text-on-surface-variant font-label-mono text-label-mono px-1.5 py-0.5 rounded-full shrink-0">
+          {effectiveBadges.departmentsCount}
+        </span>
+      );
+    }
+    if (item.badgeType === "offices" && typeof effectiveBadges?.officesCount === "number") {
+      return (
+        <span className="bg-surface-container-highest text-on-surface-variant font-label-mono text-label-mono px-1.5 py-0.5 rounded-full shrink-0">
+          {effectiveBadges.officesCount}
+        </span>
+      );
+    }
+    return null;
+  };
 
   const renderSidebarContent = (onNavigate?: () => void) => (
     <>
@@ -119,7 +176,7 @@ export function AdminStitchLayout({
           </Link>
           <div className="flex items-center gap-1.5">
             <span className="bg-secondary-container text-on-secondary-fixed-variant font-label-md text-label-md px-2 py-0.5 rounded-full">
-              ADMIN
+              {resolvedRole}
             </span>
             {onNavigate && (
               <button
@@ -140,8 +197,6 @@ export function AdminStitchLayout({
         <nav aria-label="Admin Sidebar Navigation" className="p-3 space-y-1">
           {NAV_ITEMS.map((item) => {
             const isActive = item.key === activeKey;
-            const showBadge =
-              item.badge && (item.badgeType !== "live" || aiLiveBadge || isActive);
             return (
               <Link
                 key={item.key}
@@ -168,30 +223,31 @@ export function AdminStitchLayout({
                   </span>
                   <span className="truncate">{item.label}</span>
                 </div>
-                {showBadge &&
-                  (item.badgeType === "live" ? (
-                    <span className="bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-mono text-label-mono px-2 py-0.5 rounded-full shrink-0">
-                      {item.badge}
-                    </span>
-                  ) : (
-                    <span className="bg-surface-container-highest text-on-surface-variant font-label-mono text-label-mono px-1.5 py-0.5 rounded-full shrink-0">
-                      {item.badge}
-                    </span>
-                  ))}
+                {renderBadge(item, isActive)}
               </Link>
             );
           })}
         </nav>
       </div>
 
-      {/* Bottom Autonomous AI Status Pill */}
-      <div className="p-3 border-t border-outline-variant">
+      {/* Bottom Autonomous AI Status Pill & Sign Out */}
+      <div className="p-3 border-t border-outline-variant space-y-2">
         <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant">
           <span className="w-2 h-2 rounded-full bg-tertiary-container animate-pulse shrink-0" />
           <span className="font-label-md text-label-md text-on-surface truncate">
             AI Engine • Autonomous
           </span>
         </div>
+        <button
+          type="button"
+          onClick={handleSignOut}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:text-on-error-container hover:bg-error-container/30 hover:border-error-container font-label-md text-label-md transition-colors"
+        >
+          <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
+            logout
+          </span>
+          <span>Sign Out</span>
+        </button>
       </div>
     </>
   );
@@ -270,7 +326,7 @@ export function AdminStitchLayout({
             {showStatePill && (
               <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-fixed/60 text-on-primary-fixed-variant font-label-md text-label-md shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-primary-container" />
-                Maharashtra • State Governance
+                {resolvedStatePill}
               </span>
             )}
 
@@ -314,11 +370,22 @@ export function AdminStitchLayout({
             {showProfile && (
               <div className="flex items-center gap-2.5 pl-2 border-l border-outline-variant">
                 <div className="w-7 h-7 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-label-md text-label-md shrink-0">
-                  SA
+                  {resolvedInitials}
                 </div>
                 <span className="hidden sm:inline font-label-md text-label-md text-on-surface whitespace-nowrap">
-                  {profileLabel}
+                  {resolvedName}
                 </span>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  title="Sign Out"
+                  aria-label="Sign out"
+                  className="p-1.5 rounded-lg text-on-surface-variant hover:text-on-error-container hover:bg-error-container/30 transition-colors"
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: 17 }}>
+                    logout
+                  </span>
+                </button>
               </div>
             )}
           </div>
@@ -331,7 +398,7 @@ export function AdminStitchLayout({
         {showFooter && (
           <footer className="bg-surface-container-lowest border-t border-outline-variant flex flex-col sm:flex-row justify-between items-center gap-3 w-full px-4 sm:px-6 py-4">
             <span className="font-body-sm text-body-sm text-on-surface-variant">
-              JanSetu Portal • All Systems Operational
+              JanSetu Admin Portal • All Systems Operational
             </span>
             <div className="flex items-center gap-6">
               <a

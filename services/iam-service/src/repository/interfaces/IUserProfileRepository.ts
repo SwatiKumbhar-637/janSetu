@@ -4,8 +4,12 @@ export interface IUserProfileRepository {
   saveOtpSession(session: OtpSessionEntity): Promise<void>;
   getOtpSession(sessionToken: string): Promise<OtpSessionEntity | null>;
   deleteOtpSession(sessionToken: string): Promise<void>;
+  incrementOtpAttempts(sessionToken: string): Promise<number>;
   upsertCitizenProfile(userUuid: string, phoneHash: string, locale: string): Promise<UserProfileEntity>;
   findUserById(userUuid: string): Promise<UserProfileEntity | null>;
+  findOfficerByEmail(email: string): Promise<UserProfileEntity | null>;
+  findOfficerByIdentifier(identifier: string): Promise<UserProfileEntity | null>;
+  getAllowedEmailDomains(): Promise<string[] | null>;
   saveOfficerProfile(profile: UserProfileEntity): Promise<void>;
   listOfficersByRole(role: string, districtCode?: string, deptCode?: string): Promise<UserProfileEntity[]>;
   adjustReputationScore(userUuid: string, delta: number): Promise<number>;
