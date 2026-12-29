@@ -155,6 +155,16 @@ export const ISSUE_STATUS_META: Record<IssueStatus, StatusStyleMeta> = {
     borderClass: "border-sky-200",
     pinHex: "#0284C7",
   },
+  CLOSED_AI_VERIFIED: {
+    status: "CLOSED_AI_VERIFIED",
+    labelKey: "status_CLOSED_AI_VERIFIED",
+    label: "AI Verified (48h Dispute)",
+    color: "#059669",
+    bgClass: "bg-emerald-50",
+    textClass: "text-emerald-700",
+    borderClass: "border-emerald-200",
+    pinHex: "#059669",
+  },
   CLOSED: {
     status: "CLOSED",
     labelKey: "status_CLOSED",

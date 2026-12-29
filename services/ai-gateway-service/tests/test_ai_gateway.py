@@ -436,7 +436,7 @@ def test_verify_fix_gate1_and_3_tier_decisions(monkeypatch):
         "GEMINI_FLASH",
     )
     r_hint = client.post(
-        "/internal/v1/ai/frame-hint",
+        "/v1/ai/frame-hint",
         json={
             "liveFrameBase64": after_b64,
             "beforeInlineBase64": before_b64,
@@ -447,3 +447,62 @@ def test_verify_fix_gate1_and_3_tier_decisions(monkeypatch):
     assert r_hint.status_code == 200
     assert r_hint.json()["data"]["landmarksAligned"] is True
     assert r_hint.json()["data"]["alignmentScore"] == 88
+
+    # 7. 30m visual duplicate comparison
+    from app.dto.ai_perception_dto import CompareDuplicateVisionSchema
+
+    mock_router.compare_duplicate_candidates.return_value = (
+        CompareDuplicateVisionSchema(
+            isSameIssue=True,
+            matchedIssueId="RD-SAN-0142",
+            similarityScore=93,
+            reasoning="Both photos show the exact same pothole next to the bus shelter.",
+        ),
+        "GEMINI_FLASH",
+    )
+    r_dup = client.post(
+        "/internal/v1/ai/compare-duplicate",
+        json={
+            "newInlineBase64": before_b64,
+            "newSubcategory": "Deep Pothole",
+            "candidates": [
+                {
+                    "semanticIssueId": "RD-SAN-0142",
+                    "subcategory": "Deep Pothole",
+                    "reportedAddress": "Budhagaon Bus Stand",
+                    "distanceMeters": 12.0,
+                    "inlineBase64": after_b64,
+                }
+            ],
+        },
+    )
+    assert r_dup.status_code == 200
+    assert r_dup.json()["data"]["isSameIssue"] is True
+    assert r_dup.json()["data"]["matchedIssueId"] == "RD-SAN-0142"
+
+    # 8. Live frame-hint works when frontend passes presigned S3 beforeImage URL & omits s3Bucket
+    class FakeS3Body:
+        def __init__(self, payload: bytes):
+            self._payload = payload
+
+        def read(self) -> bytes:
+            return self._payload
+
+    class FakeS3Client:
+        def get_object(self, Bucket: str, Key: str):
+            assert Bucket == "jansetu-media-processed-test"
+            assert Key == "processed/RD-SAN-0142/before.jpg"
+            return {"Body": FakeS3Body(base64.b64decode(before_b64))}
+
+    monkeypatch.setattr(svc, "s3", FakeS3Client())
+    r_hint_url = client.post(
+        "/v1/ai/frame-hint",
+        json={
+            "liveFrameBase64": after_b64,
+            "beforeImageKey": "https://jansetu-media-processed-test.s3.ap-south-1.amazonaws.com/processed/RD-SAN-0142/before.jpg?X-Amz-Signature=dummy",
+            "issueCategory": "Deep Pothole",
+            "mode": "REOPEN",
+        },
+    )
+    assert r_hint_url.status_code == 200
+    assert r_hint_url.json()["data"]["landmarksAligned"] is True

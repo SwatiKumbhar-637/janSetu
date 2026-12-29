@@ -14,6 +14,7 @@ export type IssueStatus =
   | "WORK_ASSIGNED"
   | "WORK_IN_PROGRESS"
   | "PENDING_CITIZEN_VOTE"
+  | "CLOSED_AI_VERIFIED"
   | "CLOSED"
   | "REOPENED"
   | "RED_FLAGGED"
@@ -75,9 +76,14 @@ export interface AiPerceptionResult {
 
 export interface DuplicateCandidateSummary {
   semanticIssueId: string;
+  departmentCode?: DepartmentCode;
   subcategory: string;
   status: IssueStatus;
   supportCount: number;
   distanceMeters: number;
   reportedAddress: string;
+  thumbnailUrl?: string;
+  createdAt?: string;
+  similarityScore?: number;
+  aiMatchReasoning?: string;
 }

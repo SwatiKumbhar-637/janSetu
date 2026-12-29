@@ -15,6 +15,7 @@ export type IssueStatus =
   | "WORK_IN_PROGRESS"
   | "REDIRECTED"
   | "PENDING_CITIZEN_VOTE"
+  | "CLOSED_AI_VERIFIED"
   | "CLOSED"
   | "REOPENED"
   | "RED_FLAGGED"
@@ -152,6 +153,8 @@ export interface DuplicateCandidate {
   supportCount: number;
   thumbnailUrl: string;
   createdAt: string;
+  similarityScore?: number;
+  aiMatchReasoning?: string;
 }
 
 export interface RoutingPreviewResponse {
@@ -223,6 +226,7 @@ export interface IssueDetail {
   aiConfidenceScore: number;
   aiEstimatedHours: number;
   aiResolutionDeadline: string;
+  citizenVotingDeadline?: string;
   offHoursPaused?: boolean;
   recurrenceCount?: number;
   previousClosedId?: string;
@@ -292,6 +296,8 @@ export interface GeoJsonPinCollection {
 export interface BallotDetails {
   semanticIssueId: string;
   location: string;
+  latitude?: number;
+  longitude?: number;
   category: string;
   departmentName: string;
   responsibleOffice: string;
@@ -329,6 +335,24 @@ export interface VoteCastResponse {
     noVotes: number;
     approvalRate: number;
   };
+}
+
+export interface ReopenIssueResponse {
+  semanticIssueId: string;
+  reopened: boolean;
+  status: IssueStatus;
+  decision: "REOPENED" | "REJECTED_KEEP_CLOSED";
+  reopenGate1Passed: boolean;
+  gate1FailureReason?: string | null;
+  distanceMeters: number;
+  sceneMatchScore?: number | null;
+  defectStillVisibleScore?: number | null;
+  reasoning: string;
+}
+
+export interface ApproveFixResponse {
+  semanticIssueId: string;
+  status: "CLOSED";
 }
 
 export interface TeamOfficer {

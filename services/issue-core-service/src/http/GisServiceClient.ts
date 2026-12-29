@@ -13,6 +13,7 @@ export class GisServiceClient {
       longitude: number;
       departmentCode: DepartmentCode;
       aiAssetHint?: string;
+      reportedAddress?: string;
     },
     correlationId: string
   ): Promise<JurisdictionResult> {

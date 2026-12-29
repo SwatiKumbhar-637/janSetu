@@ -13,6 +13,7 @@ export type IssueStatus =
   | "WORK_ASSIGNED"
   | "WORK_IN_PROGRESS"
   | "PENDING_CITIZEN_VOTE"
+  | "CLOSED_AI_VERIFIED"
   | "CLOSED"
   | "REOPENED"
   | "RED_FLAGGED"

@@ -4,7 +4,11 @@ import { MapContainer, TileLayer, useMap } from "react-leaflet";
 import { useNavigate, useParams } from "react-router-dom";
 import { extractApiError } from "../config/apiClient";
 import { CIVIC_CATEGORIES } from "../constants/categories";
-import { fetchIssueDetails, supportCivicIssue } from "../services/issueApi";
+import {
+  approveAiVerifiedClosure,
+  fetchIssueDetails,
+  supportCivicIssue,
+} from "../services/issueApi";
 import type { AuthUser, IssueDetail, Locale } from "../types/api";
 import { StitchHeader } from "../components/common/BrandHeader";
 import { SeverityBadge, StatusBadge } from "../components/common/StatusBadge";
@@ -14,7 +18,10 @@ interface IssueDetailPageProps {
   onLocaleChange: (loc: Locale) => void;
   user: AuthUser | null;
   onOpenAuth: (reason?: string, tab?: "CITIZEN" | "OFFICER") => void;
-  onOpenAddEvidence: (semanticId: string) => void;
+  onOpenAddEvidence: (
+    semanticId: string,
+    ctx?: { beforeImageUrl?: string; category?: string; lat?: number; lng?: number }
+  ) => void;
   onDataChanged: () => void;
   onApiError: (msg: string, code?: string, corrId?: string) => void;
 }
@@ -53,7 +60,30 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
   const [issue, setIssue] = useState<IssueDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [supporting, setSupporting] = useState(false);
+  const [approvingFix, setApprovingFix] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
+
+  const handleApproveFix = async () => {
+    if (!issue) return;
+    if (!user) {
+      onOpenAuth(
+        "Verify your +91 mobile number to approve the AI-verified fix.",
+        "CITIZEN"
+      );
+      return;
+    }
+    setApprovingFix(true);
+    try {
+      await approveAiVerifiedClosure(issue.semanticIssueId);
+      setIssue((prev) => (prev ? { ...prev, status: "CLOSED" } : prev));
+      onDataChanged();
+    } catch (err) {
+      const parsed = extractApiError(err);
+      onApiError(parsed.message, parsed.code, parsed.correlationId);
+    } finally {
+      setApprovingFix(false);
+    }
+  };
 
   const loadIssue = useCallback(async () => {
     setLoading(true);
@@ -560,6 +590,65 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
                   </div>
                 )}
               </div>
+
+              {issue.status === "CLOSED_AI_VERIFIED" && (
+                <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-emerald-900">
+                      <span className="material-symbols-outlined text-[20px]">
+                        verified
+                      </span>
+                      <span className="text-sm font-bold">
+                        AI Verified Fix — 48h Citizen Dispute Window
+                      </span>
+                    </div>
+                    {issue.citizenVotingDeadline && (
+                      <span className="text-[11px] font-mono font-semibold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
+                        Auto-closes{" "}
+                        {new Date(issue.citizenVotingDeadline).toLocaleString()}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-emerald-900/90 leading-relaxed">
+                    All 3 AI verification gates confirmed the repair. Compare the
+                    Before &amp; After photos above: approve to finalize closure,
+                    or capture a live 30m reopen photo if the issue is still
+                    unresolved.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      disabled={approvingFix}
+                      onClick={handleApproveFix}
+                      className="min-h-[44px] rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm px-3"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">
+                        thumb_up
+                      </span>
+                      <span>
+                        {approvingFix ? "Finalizing..." : "Approve Fix"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenAddEvidence(issue.semanticIssueId, {
+                          beforeImageUrl: issue.beforeMedia.url,
+                          category: issue.category,
+                          lat: issue.latitude,
+                          lng: issue.longitude,
+                        })
+                      }
+                      className="min-h-[44px] rounded-lg border border-error text-error bg-white hover:bg-error-container/30 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 px-3"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">
+                        photo_camera
+                      </span>
+                      <span>Disagree (Upload Live Reopen Photo)</span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {issue.status === "PENDING_CITIZEN_VOTE" && (
                 <button

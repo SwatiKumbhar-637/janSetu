@@ -5,4 +5,5 @@ export interface GisResolveReq {
   longitude: number;
   departmentCode: DepartmentCode;
   aiAssetHint?: string;
+  reportedAddress?: string;
 }

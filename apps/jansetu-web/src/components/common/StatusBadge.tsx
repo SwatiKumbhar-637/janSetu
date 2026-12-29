@@ -17,7 +17,9 @@ export const StatusBadge: React.FC<{ status: IssueStatus; compact?: boolean }> =
       ? "bg-error-container text-on-error-container"
       : status === "RED_FLAGGED" || status === "DISCARDED"
       ? "bg-fraud-crimson text-white"
-      : status === "PENDING_CITIZEN_VOTE" || status === "CLOSED"
+      : status === "PENDING_CITIZEN_VOTE" ||
+        status === "CLOSED_AI_VERIFIED" ||
+        status === "CLOSED"
       ? "bg-secondary-container text-on-secondary-container"
       : "bg-tertiary-fixed text-on-tertiary-fixed";
 

@@ -1,4 +1,11 @@
-import { IssueCreateDto, IssueDto, PreviewRoutingDto, RoutingPreviewResDto } from "../../dto/IssueDto";
+import {
+  IssueCreateDto,
+  IssueDto,
+  PreviewRoutingDto,
+  ReopenIssueDto,
+  ReopenIssueResDto,
+  RoutingPreviewResDto,
+} from "../../dto/IssueDto";
 
 export interface IIssueService {
   previewRouting(dto: PreviewRoutingDto, correlationId: string): Promise<RoutingPreviewResDto>;
@@ -19,4 +26,14 @@ export interface IIssueService {
     caption: string,
     userId: string
   ): Promise<{ semanticIssueId: string; evidenceCount: number }>;
+  reopenIssue(
+    semanticIssueId: string,
+    dto: ReopenIssueDto,
+    userId: string,
+    correlationId: string
+  ): Promise<ReopenIssueResDto>;
+  approveAiVerifiedClosure(
+    semanticIssueId: string,
+    userId: string
+  ): Promise<{ semanticIssueId: string; status: "CLOSED" }>;
 }

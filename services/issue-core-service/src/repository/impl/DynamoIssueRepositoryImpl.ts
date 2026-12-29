@@ -278,4 +278,105 @@ export class DynamoIssueRepositoryImpl implements IIssueRepository {
     const updated = await this.findBySemanticId(semanticIssueId);
     return updated?.evidenceCount ?? 1;
   }
+
+  async reopenIssueWithSla(params: {
+    semanticIssueId: string;
+    deptCode: string;
+    nextDeadlineEpoch: number;
+    actor: string;
+    reopenMediaKey: string;
+  }): Promise<void> {
+    const nowEpoch = Math.floor(Date.now() / 1000);
+    const nowIso = new Date(nowEpoch * 1000).toISOString();
+    const deadlineIso = new Date(params.nextDeadlineEpoch * 1000).toISOString();
+    const pk = DynamoKeys.issuePk(params.semanticIssueId);
+    const timelineEntry = { status: "REOPENED", actor: params.actor, timestamp: nowIso };
+
+    await this.docClient.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              TableName: this.tableName,
+              Key: { PK: pk, SK: DynamoKeys.metaSk() },
+              UpdateExpression:
+                "SET #st = :st, GSI1_SK = :g1sk, GSI2_SK = :g2sk, GSI3_PK = :g3pk, GSI3_SK = :g3sk, aiDeadlineAt = :dl, aiResolutionDeadline = :dlIso, reopenProcessedKey = :rm, timeline = list_append(if_not_exists(timeline, :empty), :entry)",
+              ExpressionAttributeNames: { "#st": "status" },
+              ExpressionAttributeValues: {
+                ":st": "REOPENED",
+                ":g1sk": `REOPENED#${nowEpoch}`,
+                ":g2sk": `${params.deptCode}#REOPENED`,
+                ":g3pk": DynamoKeys.slaGsi3Pk(),
+                ":g3sk": String(params.nextDeadlineEpoch),
+                ":dl": params.nextDeadlineEpoch,
+                ":dlIso": deadlineIso,
+                ":rm": params.reopenMediaKey,
+                ":empty": [],
+                ":entry": [timelineEntry],
+              },
+            },
+          },
+          {
+            Update: {
+              TableName: this.tableName,
+              Key: { PK: pk, SK: DynamoKeys.officeIndexSk() },
+              UpdateExpression: "SET #st = :st, GSI1_SK = :g1sk",
+              ExpressionAttributeNames: { "#st": "status" },
+              ExpressionAttributeValues: {
+                ":st": "REOPENED",
+                ":g1sk": `${params.deptCode}#REOPENED#${nowEpoch}`,
+              },
+            },
+          },
+        ],
+      })
+    );
+  }
+
+  async finalizeCitizenApprovedClose(params: {
+    semanticIssueId: string;
+    deptCode: string;
+    actor: string;
+  }): Promise<void> {
+    const nowEpoch = Math.floor(Date.now() / 1000);
+    const nowIso = new Date(nowEpoch * 1000).toISOString();
+    const pk = DynamoKeys.issuePk(params.semanticIssueId);
+    const timelineEntry = { status: "CLOSED", actor: params.actor, timestamp: nowIso };
+
+    await this.docClient.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              TableName: this.tableName,
+              Key: { PK: pk, SK: DynamoKeys.metaSk() },
+              UpdateExpression:
+                "SET #st = :st, GSI1_SK = :g1sk, GSI2_SK = :g2sk, resolvedAt = :now, timeline = list_append(if_not_exists(timeline, :empty), :entry) REMOVE GSI3_PK, GSI3_SK",
+              ExpressionAttributeNames: { "#st": "status" },
+              ExpressionAttributeValues: {
+                ":st": "CLOSED",
+                ":g1sk": `CLOSED#${nowEpoch}`,
+                ":g2sk": `${params.deptCode}#CLOSED`,
+                ":now": nowIso,
+                ":empty": [],
+                ":entry": [timelineEntry],
+              },
+            },
+          },
+          {
+            Update: {
+              TableName: this.tableName,
+              Key: { PK: pk, SK: DynamoKeys.officeIndexSk() },
+              UpdateExpression: "SET #st = :st, GSI1_SK = :g1sk",
+              ExpressionAttributeNames: { "#st": "status" },
+              ExpressionAttributeValues: {
+                ":st": "CLOSED",
+                ":g1sk": `${params.deptCode}#CLOSED#${nowEpoch}`,
+              },
+            },
+          },
+        ],
+      })
+    );
+  }
 }

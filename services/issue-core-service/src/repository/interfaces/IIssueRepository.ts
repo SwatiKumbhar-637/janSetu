@@ -16,4 +16,16 @@ export interface IIssueRepository {
   atomicIncrementSupport(semanticIssueId: string, userId: string): Promise<{ supportCount: number; severity: string }>;
   bumpPriorityToCritical(semanticIssueId: string): Promise<void>;
   addCorroboratingEvidence(semanticIssueId: string, evidenceItem: Record<string, unknown>): Promise<number>;
+  reopenIssueWithSla(params: {
+    semanticIssueId: string;
+    deptCode: string;
+    nextDeadlineEpoch: number;
+    actor: string;
+    reopenMediaKey: string;
+  }): Promise<void>;
+  finalizeCitizenApprovedClose(params: {
+    semanticIssueId: string;
+    deptCode: string;
+    actor: string;
+  }): Promise<void>;
 }

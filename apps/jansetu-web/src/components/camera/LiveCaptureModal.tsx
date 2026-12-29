@@ -15,6 +15,7 @@ import {
   addIssueEvidence,
   createCivicIssue,
   previewIssueRouting,
+  reopenCivicIssue,
   requestLiveFrameHint,
   resolveJurisdiction,
   supportCivicIssue,
@@ -163,6 +164,7 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
   const [listeningVoice, setListeningVoice] = useState(false);
   const [duplicateAlert, setDuplicateAlert] =
     useState<DuplicateCandidate | null>(null);
+  const [duplicateDismissed, setDuplicateDismissed] = useState(false);
   const [supportedDup, setSupportedDup] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [createdIssue, setCreatedIssue] = useState<IssueDetail | null>(null);
@@ -185,6 +187,7 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
     setOverrideDept(null);
     setDescription("");
     setDuplicateAlert(null);
+    setDuplicateDismissed(false);
     setSupportedDup(false);
     setCreatedIssue(null);
     setRejectionError(null);
@@ -279,6 +282,43 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
     );
   }, [mode, pinLat, pinLng, targetIssueLat, targetIssueLng]);
 
+  const beforeInlineB64Ref = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    beforeInlineB64Ref.current = undefined;
+    if (!open || mode !== "REOPEN_PROOF" || !targetBeforeImageUrl) return;
+    if (targetBeforeImageUrl.startsWith("data:")) {
+      beforeInlineB64Ref.current = targetBeforeImageUrl.split(",")[1];
+      return;
+    }
+    const isS3Url = /\.s3[.-].*amazonaws\.com/i.test(targetBeforeImageUrl);
+    if (isS3Url) return; // Backend resolves bucket & key directly from presigned S3 URL
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const resp = await fetch(targetBeforeImageUrl);
+        if (!resp.ok || cancelled) return;
+        const blob = await resp.blob();
+        const bmp = await createImageBitmap(blob);
+        const canvas = document.createElement("canvas");
+        canvas.width = 512;
+        canvas.height = 384;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(bmp, 0, 0, 512, 384);
+        bmp.close();
+        const b64 = canvas.toDataURL("image/jpeg", 0.72).split(",")[1];
+        if (!cancelled && b64) beforeInlineB64Ref.current = b64;
+      } catch {
+        // Ignore CORS/fetch failures; fall back to beforeImageKey
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, mode, targetBeforeImageUrl]);
+
   useEffect(() => {
     if (
       !open ||
@@ -305,9 +345,12 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
       const liveB64 = dataUrl.split(",")[1];
       if (!liveB64) return;
       try {
+        const inlineBefore = beforeInlineB64Ref.current;
         const res = await requestLiveFrameHint({
           liveFrameBase64: liveB64,
-          beforeImageKey: targetBeforeImageUrl,
+          ...(inlineBefore
+            ? { beforeInlineBase64: inlineBefore }
+            : { beforeImageKey: targetBeforeImageUrl }),
           issueCategory: targetIssueCategory || "Civic Issue",
           mode: "REOPEN",
         });
@@ -353,6 +396,34 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
       setUploadedMedia(readyMedia);
       setUploadStage("PROCESSING");
 
+      if (mode === "REOPEN_PROOF" && targetSemanticId) {
+        setSubmitting(true);
+        const reopenRes = await reopenCivicIssue({
+          semanticIssueId: targetSemanticId,
+          mediaTrackingId: readyMedia.trackingId,
+          latitude: pinLat,
+          longitude: pinLng,
+          captureMode: "CAMERA_LIVE",
+          note:
+            description ||
+            "Citizen live reopen proof — issue still unresolved at site.",
+        });
+        setSubmitting(false);
+        setUploadStage("IDLE");
+        setAnalyzingAi(false);
+        if (!reopenRes.reopened) {
+          setRejectionError(
+            reopenRes.gate1FailureReason ||
+              reopenRes.reasoning ||
+              "AI Reopen Verification rejected this photo. Please stand within 30m facing the original defect and retake."
+          );
+          return;
+        }
+        onEvidenceAdded?.(targetSemanticId);
+        onClose();
+        return;
+      }
+
       if (mode === "ADD_EVIDENCE" && targetSemanticId) {
         setSubmitting(true);
         await addIssueEvidence(
@@ -380,6 +451,7 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
       setEditOfficeName(routing.officeName || "");
       setEditSeverity(routing.severity || "HIGH");
       setDuplicateAlert(routing.duplicateCandidate);
+      setDuplicateDismissed(false);
       setUploadStage("IDLE");
       setAnalyzingAi(false);
       setStep(3);
@@ -532,10 +604,10 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
     setSubmitting(true);
     setRejectionError(null);
     try {
-      await supportCivicIssue(duplicateAlert.semanticIssueId).catch(
-        () => undefined
-      );
+      await supportCivicIssue(duplicateAlert.semanticIssueId);
       setSupportedDup(true);
+    } catch (err) {
+      setRejectionError(extractApiError(err).message);
     } finally {
       setSubmitting(false);
     }
@@ -597,7 +669,10 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
       ) {
         const cand = (parsed.data as { duplicateCandidate?: DuplicateCandidate })
           .duplicateCandidate;
-        if (cand) setDuplicateAlert(cand);
+        if (cand) {
+          setDuplicateAlert(cand);
+          setDuplicateDismissed(false);
+        }
       } else {
         setRejectionError(parsed.message);
       }
@@ -1159,9 +1234,164 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
             </div>
           )}
 
-          {/* STEP 3: EXACT STITCH AI ANALYSIS & SMART DUPLICATE DETECTION (report_issue_duplicate.png) */}
-          {step === 3 && preview && (
+          {/* STEP 3A: IMMEDIATE 30M DUPLICATE DECISION (SHOWN FIRST RIGHT AFTER AI ANALYSIS) */}
+          {step === 3 && preview && duplicateAlert && !duplicateDismissed && (
             <div className="space-y-4">
+              <section className="w-full bg-surface-container-lowest rounded-xl overflow-hidden shadow-md flex flex-col border border-outline-variant/40">
+                <div className="bg-tertiary-fixed text-on-tertiary-fixed px-4 py-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="material-symbols-outlined text-[20px] shrink-0"
+                      style={{ fontVariationSettings: "'FILL' 1" }}
+                    >
+                      radar
+                    </span>
+                    <p className="text-xs font-bold leading-snug">
+                      Same issue already reported nearby!
+                    </p>
+                  </div>
+                  {typeof duplicateAlert.similarityScore === "number" && (
+                    <span className="px-2 py-0.5 rounded-full bg-on-tertiary-fixed text-tertiary-fixed text-[10px] font-bold shrink-0">
+                      {duplicateAlert.similarityScore}% Visual Match
+                    </span>
+                  )}
+                </div>
+
+                <div className="p-4 flex flex-col gap-3">
+                  <div className="flex items-start gap-3">
+                    {duplicateAlert.thumbnailUrl ? (
+                      <img
+                        src={duplicateAlert.thumbnailUrl}
+                        alt={duplicateAlert.semanticIssueId}
+                        className="w-20 h-20 rounded-lg object-cover shrink-0 bg-surface-container"
+                      />
+                    ) : (
+                      <div className="w-20 h-20 rounded-lg bg-surface-container flex items-center justify-center shrink-0 text-on-surface-variant">
+                        <span className="material-symbols-outlined text-[28px]">
+                          image
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex flex-col gap-1 min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-semibold text-secondary">
+                          {duplicateAlert.semanticIssueId}
+                        </span>
+                        <span className="bg-error-container text-on-error-container text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0">
+                          Status: {duplicateAlert.status}
+                        </span>
+                      </div>
+                      <h3 className="font-heading text-sm font-semibold text-on-surface truncate">
+                        {duplicateAlert.reportedAddress}
+                      </h3>
+                      {duplicateAlert.aiMatchReasoning && (
+                        <p className="text-[11px] text-on-surface-variant leading-snug">
+                          {duplicateAlert.aiMatchReasoning}
+                        </p>
+                      )}
+                      <div className="flex items-center gap-3 text-on-surface-variant text-xs flex-wrap">
+                        <span className="flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[15px]">
+                            near_me
+                          </span>
+                          {duplicateAlert.distanceMeters}m from your pin
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[15px]">
+                            thumb_up
+                          </span>
+                          {duplicateAlert.supportCount + (supportedDup ? 1 : 0)}{" "}
+                          Supporters
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {rejectionError && (
+                    <div className="p-3 rounded-xl bg-error-container text-on-error-container text-xs font-semibold">
+                      {rejectionError}
+                    </div>
+                  )}
+
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      disabled={submitting || supportedDup}
+                      onClick={handleSupportExistingDuplicate}
+                      className={`w-full min-h-[48px] rounded-lg font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition-all ${
+                        supportedDup
+                          ? "bg-secondary-container text-on-secondary-container"
+                          : "bg-secondary text-on-secondary"
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[20px]">
+                        {supportedDup ? "check_circle" : "arrow_upward"}
+                      </span>
+                      <span>
+                        {supportedDup
+                          ? "Supported (+1 Added)"
+                          : "+1 Support This Issue"}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={handleAttachEvidenceToDuplicate}
+                      className="w-full min-h-[48px] bg-surface-container-low text-primary font-semibold text-sm rounded-lg flex items-center justify-center gap-2"
+                    >
+                      <span className="material-symbols-outlined text-[20px]">
+                        add_photo_alternate
+                      </span>
+                      <span>Add Supporting Evidence</span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-outline-variant/30">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopCamera();
+                        onClose();
+                      }}
+                      className="text-xs font-semibold text-on-surface-variant hover:text-on-surface py-1"
+                    >
+                      Done / Close
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => {
+                        setRejectionError(null);
+                        setDuplicateDismissed(true);
+                      }}
+                      className="text-xs font-semibold text-primary underline underline-offset-4 py-1 hover:text-primary-container"
+                    >
+                      Ignore &amp; Continue New Report →
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* STEP 3B: NORMAL REVIEW & POST FORM (WHEN NO DUPLICATE OR USER IGNORED IT) */}
+          {step === 3 && preview && (!duplicateAlert || duplicateDismissed) && (
+            <div className="space-y-4">
+              {duplicateAlert && duplicateDismissed && (
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-tertiary-fixed/40 px-3.5 py-2 text-xs text-on-surface">
+                  <span className="font-medium">
+                    Duplicate alert ignored ({duplicateAlert.semanticIssueId}) — posting as a separate issue.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDuplicateDismissed(false)}
+                    className="font-semibold text-primary underline shrink-0"
+                  >
+                    View match
+                  </button>
+                </div>
+              )}
               {/* Editable Location Breakdown (Area / Taluka / District / State) */}
               <div className="bg-surface-container-low rounded-xl px-4 py-3 space-y-2.5">
                 <div className="flex items-center gap-2 min-w-0">
@@ -1353,106 +1583,6 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
                   </span>
                 </button>
               </div>
-
-              {/* Exact Stitch Smart Duplicate Detection Card (report_issue_duplicate.png) */}
-              {duplicateAlert && (
-                <section className="w-full bg-surface-container-lowest rounded-xl overflow-hidden shadow-md flex flex-col">
-                  <div className="bg-tertiary-fixed text-on-tertiary-fixed px-4 py-2.5 flex items-center gap-2">
-                    <span
-                      className="material-symbols-outlined text-[20px] shrink-0"
-                      style={{ fontVariationSettings: "'FILL' 1" }}
-                    >
-                      radar
-                    </span>
-                    <p className="text-xs font-semibold leading-snug">
-                      An issue like this has already been reported nearby!
-                    </p>
-                  </div>
-
-                  <div className="p-4 flex flex-col gap-3">
-                    <div className="flex items-start gap-3">
-                      <img
-                        src={duplicateAlert.thumbnailUrl}
-                        alt={duplicateAlert.semanticIssueId}
-                        className="w-20 h-20 rounded-lg object-cover shrink-0 bg-surface-container"
-                      />
-                      <div className="flex flex-col gap-1 min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-semibold text-secondary">
-                            {duplicateAlert.semanticIssueId}
-                          </span>
-                          <span className="bg-error-container text-on-error-container text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0">
-                            Status: {duplicateAlert.status}
-                          </span>
-                        </div>
-                        <h3 className="font-heading text-sm font-semibold text-on-surface truncate">
-                          {duplicateAlert.reportedAddress}
-                        </h3>
-                        <div className="flex items-center gap-3 text-on-surface-variant text-xs flex-wrap">
-                          <span className="flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[15px]">
-                              near_me
-                            </span>
-                            {duplicateAlert.distanceMeters}m from your pin
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[15px]">
-                              thumb_up
-                            </span>
-                            {duplicateAlert.supportCount + (supportedDup ? 1 : 0)}{" "}
-                            Supporters
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                      <button
-                        type="button"
-                        disabled={submitting || supportedDup}
-                        onClick={handleSupportExistingDuplicate}
-                        className={`w-full min-h-[48px] rounded-lg font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition-all ${
-                          supportedDup
-                            ? "bg-secondary-container text-on-secondary-container"
-                            : "bg-secondary text-on-secondary"
-                        }`}
-                      >
-                        <span className="material-symbols-outlined text-[20px]">
-                          {supportedDup ? "check_circle" : "arrow_upward"}
-                        </span>
-                        <span>
-                          {supportedDup
-                            ? "Supported (+1 Added)"
-                            : "+1 Support This Issue"}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={handleAttachEvidenceToDuplicate}
-                        className="w-full min-h-[48px] bg-surface-container-low text-primary font-semibold text-sm rounded-lg flex items-center justify-center gap-2"
-                      >
-                        <span className="material-symbols-outlined text-[20px]">
-                          add_photo_alternate
-                        </span>
-                        <span>Add Supporting Evidence</span>
-                      </button>
-                    </div>
-
-                    <div className="flex justify-center pt-1">
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => handleSubmitFinalIssue(true)}
-                        className="text-xs font-semibold text-primary underline underline-offset-4 py-1 hover:text-primary-container"
-                      >
-                        Ignore &amp; Post as a New Issue
-                      </button>
-                    </div>
-                  </div>
-                </section>
-              )}
 
               {rejectionError && (
                 <div className="p-3 rounded-xl bg-error-container text-on-error-container text-xs font-semibold">

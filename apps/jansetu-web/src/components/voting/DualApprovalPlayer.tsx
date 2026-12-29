@@ -174,7 +174,7 @@ export const DualApprovalPlayer: React.FC<DualApprovalPlayerProps> = ({
           </div>
           <span
             className={`font-mono text-xl font-bold tabular-nums ${
-              approvalPct > 30 ? "text-secondary" : "text-error"
+              approvalPct > 50 ? "text-secondary" : "text-error"
             }`}
           >
             {approvalPct.toFixed(1)}%
@@ -185,7 +185,7 @@ export const DualApprovalPlayer: React.FC<DualApprovalPlayerProps> = ({
           <div className="w-full h-3 rounded-full bg-surface-container overflow-hidden">
             <div
               className={`h-full transition-all duration-500 ${
-                approvalPct > 30 ? "bg-secondary" : "bg-error"
+                approvalPct > 50 ? "bg-secondary" : "bg-error"
               }`}
               style={{
                 width: `${Math.min(100, Math.max(0, approvalPct))}%`,
@@ -194,22 +194,22 @@ export const DualApprovalPlayer: React.FC<DualApprovalPlayerProps> = ({
           </div>
           <div
             className="absolute top-0 bottom-0 flex flex-col items-center pointer-events-none"
-            style={{ left: "30%" }}
-            title="30% Approval Threshold"
+            style={{ left: "50%" }}
+            title="50% Approval Threshold"
           >
             <div className="w-0.5 h-5 bg-slate-800" />
             <span className="mt-1 px-1.5 py-0.5 rounded bg-slate-800 text-white font-mono text-[10px] font-semibold">
-              30%
+              50%
             </span>
           </div>
         </div>
 
         <div className="grid grid-cols-3 gap-2.5 pt-1 text-[11px] font-medium text-center">
           <div className="p-2.5 rounded-xl bg-surface-container-low text-on-surface-variant border border-outline-variant/30">
-            30% or less: Reopened
+            50% or less: Reopen Photo Required
           </div>
           <div className="p-2.5 rounded-xl bg-surface-container-low text-on-surface-variant border border-outline-variant/30">
-            Over 30%: Closed
+            Over 50%: Closed
           </div>
           <div className="p-2.5 rounded-xl bg-surface-container-low text-on-surface-variant border border-outline-variant/30">
             0 votes at 48h: Auto-closed
@@ -254,14 +254,14 @@ export const DualApprovalPlayer: React.FC<DualApprovalPlayerProps> = ({
           {showStillBrokenPrompt && onAttachBrokenPhoto && (
             <div className="p-3 rounded-xl bg-error-container/40 flex items-center justify-between gap-2 text-xs">
               <span className="font-medium text-on-error-container">
-                Optional: Attach fresh live photo proof.
+                Reopening requires a live 30m site photo showing the defect still exists.
               </span>
               <button
                 type="button"
                 onClick={onAttachBrokenPhoto}
                 className="px-3 py-1.5 rounded-lg bg-error text-on-error font-semibold shrink-0"
               >
-                Attach Photo
+                Upload Reopen Photo
               </button>
             </div>
           )}

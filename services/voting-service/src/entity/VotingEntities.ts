@@ -13,6 +13,8 @@ export interface IssueVotingEntity {
   deptHeadUserId?: string;
   officeHeadUserId?: string;
   reportedAddress?: string;
+  latitude?: number;
+  longitude?: number;
   mediaType?: "IMAGE" | "VIDEO";
   processedKey?: string;
   thumbnailKey?: string;

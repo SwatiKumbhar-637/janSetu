@@ -11,10 +11,11 @@ if _env_file.exists():
             _k, _v = _line.split("=", 1)
             os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 
-from app.controller.ai_controller import router as ai_router
+from app.controller.ai_controller import public_router as public_ai_router, router as ai_router
 
 app = FastAPI(title="JanSetu AI Perception Gateway", version="1.0.0")
 app.include_router(ai_router)
+app.include_router(public_ai_router)
 
 
 @app.get("/health")

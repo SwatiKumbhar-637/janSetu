@@ -8,6 +8,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel
 from app.dto.ai_perception_dto import (
+    CompareDuplicateVisionSchema,
     FallbackOfficeDto,
     FallbackOfficeReqDto,
     FrameHintVisionSchema,
@@ -526,3 +527,34 @@ class MsiRouterHelper:
             "- guidanceText: short 5-10 word instruction (e.g. 'Landmarks aligned — ready to capture' or 'Step back 2m to include the street pole')."
         )
         return self._run_structured_vision(prompt, [before_jpeg, live_jpeg], FrameHintVisionSchema)
+
+    def compare_duplicate_candidates(
+        self,
+        new_jpeg: bytes,
+        new_subcategory: str,
+        candidates: List[Dict[str, Any]],
+    ) -> Tuple[CompareDuplicateVisionSchema, str]:
+        frames = [new_jpeg]
+        desc_lines: List[str] = []
+        for idx, cand in enumerate(candidates[:3], start=2):
+            frames.append(cand["jpeg"])
+            desc_lines.append(
+                f"Image {idx} -> Candidate ID: {cand['semanticIssueId']}, "
+                f"Subcategory: {cand.get('subcategory') or 'Unknown'}, "
+                f"Distance: {cand.get('distanceMeters', 0)}m, "
+                f"Address: {cand.get('reportedAddress') or 'Nearby'}"
+            )
+        prompt = (
+            "You are JanSetu's 30m Duplicate Civic Issue Matcher.\n"
+            f"Image 1 is the citizen's NEW report photo (detected: {new_subcategory or 'Civic Issue'}).\n"
+            "The remaining images are existing OPEN issues within 30 meters in the same department:\n"
+            + "\n".join(desc_lines)
+            + "\nDecide if Image 1 shows the EXACT SAME physical defect at the same spot as one of the candidates, "
+            "or a DIFFERENT defect nearby (e.g., another pothole/pole 15m down the road).\n"
+            "Return JSON with:\n"
+            "- isSameIssue: true only if same physical defect & spot, else false\n"
+            "- matchedIssueId: exact Candidate ID if isSameIssue is true, else null\n"
+            "- similarityScore: 0-100\n"
+            "- reasoning: one concise sentence explaining why they match or differ."
+        )
+        return self._run_structured_vision(prompt, frames, CompareDuplicateVisionSchema)

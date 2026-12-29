@@ -2,6 +2,8 @@ from abc import ABC, abstractmethod
 from app.dto.ai_perception_dto import (
     AiAnalyzeRequestDto,
     AiPerceptionResultDto,
+    CompareDuplicateRequestDto,
+    CompareDuplicateResultDto,
     FallbackOfficeDto,
     FallbackOfficeReqDto,
     FrameHintRequestDto,
@@ -28,3 +30,8 @@ class IAiGatewayService(ABC):
 
     @abstractmethod
     def analyze_live_frame_hint(self, dto: FrameHintRequestDto) -> FrameHintResultDto: ...
+
+    @abstractmethod
+    def compare_duplicate_issues(
+        self, dto: CompareDuplicateRequestDto
+    ) -> CompareDuplicateResultDto: ...

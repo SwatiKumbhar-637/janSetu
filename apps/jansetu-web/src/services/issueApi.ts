@@ -1,18 +1,22 @@
 import { apiClient } from "../config/apiClient";
 import type {
   ApiResponseEnvelope,
+  ApproveFixResponse,
   DepartmentCode,
   DuplicateCandidate,
   GisJurisdictionResponse,
   IssueDetail,
+  ReopenIssueResponse,
   RoutingPreviewResponse,
 } from "../types/api";
 import {
   demoAddEvidence,
+  demoApproveAiVerifiedClosure,
   demoCreateIssue,
   demoGetIssueById,
   demoGetMyIssues,
   demoPreviewRouting,
+  demoReopenIssue,
   demoResolveJurisdiction,
   demoSupportIssue,
   isBackendConfigured,
@@ -33,6 +37,10 @@ function normalizeDuplicateCandidate(
     supportCount: Number(r.supportCount ?? 1),
     thumbnailUrl: String(r.thumbnailUrl || ""),
     createdAt: String(r.createdAt || new Date().toISOString()),
+    similarityScore:
+      typeof r.similarityScore === "number" ? r.similarityScore : undefined,
+    aiMatchReasoning:
+      typeof r.aiMatchReasoning === "string" ? r.aiMatchReasoning : undefined,
   };
 }
 
@@ -203,6 +211,44 @@ export async function addIssueEvidence(
   };
 }
 
+export async function reopenCivicIssue(params: {
+  semanticIssueId: string;
+  mediaTrackingId: string;
+  latitude: number;
+  longitude: number;
+  captureMode?: string;
+  capturedAtEpoch?: number;
+  note?: string;
+}): Promise<ReopenIssueResponse> {
+  if (!isBackendConfigured()) {
+    return demoReopenIssue(params);
+  }
+  const res = await apiClient.post<ApiResponseEnvelope<ReopenIssueResponse>>(
+    `/v1/issues/${params.semanticIssueId}/reopen`,
+    {
+      mediaTrackingId: params.mediaTrackingId,
+      latitude: params.latitude,
+      longitude: params.longitude,
+      captureMode: params.captureMode ?? "CAMERA_LIVE",
+      capturedAtEpoch: params.capturedAtEpoch ?? Math.floor(Date.now() / 1000),
+      note: params.note ?? "",
+    }
+  );
+  return res.data.data;
+}
+
+export async function approveAiVerifiedClosure(
+  semanticIssueId: string
+): Promise<ApproveFixResponse> {
+  if (!isBackendConfigured()) {
+    return demoApproveAiVerifiedClosure(semanticIssueId);
+  }
+  const res = await apiClient.post<ApiResponseEnvelope<ApproveFixResponse>>(
+    `/v1/issues/${semanticIssueId}/approve-fix`
+  );
+  return res.data.data;
+}
+
 export async function verifyCivicPhoto(
   mediaTrackingId: string
 ): Promise<{ isCivicIssue: boolean; confidence: number }> {
@@ -250,7 +296,7 @@ export async function requestLiveFrameHint(params: {
     };
   }
   const res = await apiClient.post<ApiResponseEnvelope<LiveFrameHintResult>>(
-    "/internal/v1/ai/frame-hint",
+    "/v1/ai/frame-hint",
     {
       liveFrameBase64: params.liveFrameBase64,
       beforeImageKey: params.beforeImageKey,

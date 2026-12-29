@@ -1,10 +1,13 @@
 import base64
 import os
 from typing import List
+from urllib.parse import unquote, urlparse
 import boto3
 from app.dto.ai_perception_dto import (
     AiAnalyzeRequestDto,
     AiPerceptionResultDto,
+    CompareDuplicateRequestDto,
+    CompareDuplicateResultDto,
     FallbackOfficeDto,
     FallbackOfficeReqDto,
     FrameHintRequestDto,
@@ -105,12 +108,40 @@ class AiGatewayServiceImpl(IAiGatewayService):
     def predict_fallback_office(self, dto: FallbackOfficeReqDto) -> FallbackOfficeDto:
         return self.router.infer_fallback_office(dto)
 
+    def _resolve_s3_location(self, bucket: str, key: str | None) -> tuple[str, str | None]:
+        resolved_bucket = (
+            bucket
+            or os.getenv("MEDIA_PROCESSED_BUCKET")
+            or os.getenv("REFERENCE_S3_BUCKET")
+            or ""
+        )
+        if not key:
+            return resolved_bucket, None
+        if key.startswith("http://") or key.startswith("https://"):
+            parsed = urlparse(key)
+            raw_path = unquote(parsed.path.lstrip("/"))
+            host = (parsed.hostname or "").lower()
+            # Virtual-hosted S3 URL: <bucket>.s3.<region>.amazonaws.com/<key>
+            if ".s3." in host or ".s3-" in host or host.endswith(".s3.amazonaws.com"):
+                host_bucket = host.split(".s3")[0]
+                if host_bucket:
+                    resolved_bucket = host_bucket
+                return resolved_bucket, raw_path or None
+            # Path-style S3 URL: s3.<region>.amazonaws.com/<bucket>/<key>
+            if host.startswith("s3.") or host.startswith("s3-") or host == "s3.amazonaws.com":
+                parts = raw_path.split("/", 1)
+                if len(parts) == 2 and parts[0]:
+                    return parts[0], parts[1]
+            return resolved_bucket, raw_path or None
+        return resolved_bucket, key
+
     def _resolve_jpeg(self, bucket: str, key: str | None, inline_b64: str | None, label: str) -> bytes:
         if inline_b64:
             return ensure_jpeg_bytes(base64.b64decode(inline_b64))
-        if not key or not bucket:
+        resolved_bucket, resolved_key = self._resolve_s3_location(bucket, key)
+        if not resolved_key or not resolved_bucket:
             raise ValueError(f"Missing {label} S3 key or inlineImageBase64.")
-        return self._download_jpeg_frames(bucket, [key])[0]
+        return self._download_jpeg_frames(resolved_bucket, [resolved_key])[0]
 
     def verify_fix_proof(self, dto: VerifyFixRequestDto) -> VerifyFixResultDto:
         before_jpeg = self._resolve_jpeg(
@@ -232,5 +263,38 @@ class AiGatewayServiceImpl(IAiGatewayService):
             landmarksAligned=vision.landmarksAligned,
             alignmentScore=vision.alignmentScore,
             guidanceText=vision.guidanceText,
+            providerUsed=provider,  # type: ignore[arg-type]
+        )
+
+    def compare_duplicate_issues(
+        self, dto: CompareDuplicateRequestDto
+    ) -> CompareDuplicateResultDto:
+        new_jpeg = self._resolve_jpeg(
+            dto.s3Bucket, dto.newImageKey, dto.newInlineBase64, "newImage"
+        )
+        resolved_candidates = []
+        for cand in dto.candidates[:3]:
+            cand_jpeg = self._resolve_jpeg(
+                dto.s3Bucket, cand.s3Key, cand.inlineBase64, f"candidate:{cand.semanticIssueId}"
+            )
+            resolved_candidates.append(
+                {
+                    "semanticIssueId": cand.semanticIssueId,
+                    "subcategory": cand.subcategory,
+                    "reportedAddress": cand.reportedAddress,
+                    "distanceMeters": cand.distanceMeters,
+                    "jpeg": cand_jpeg,
+                }
+            )
+        vision, provider = self.router.compare_duplicate_candidates(
+            new_jpeg=new_jpeg,
+            new_subcategory=dto.newSubcategory,
+            candidates=resolved_candidates,
+        )
+        return CompareDuplicateResultDto(
+            isSameIssue=vision.isSameIssue,
+            matchedIssueId=vision.matchedIssueId,
+            similarityScore=vision.similarityScore,
+            reasoning=vision.reasoning,
             providerUsed=provider,  # type: ignore[arg-type]
         )

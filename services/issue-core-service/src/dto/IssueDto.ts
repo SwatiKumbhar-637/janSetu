@@ -89,4 +89,27 @@ export interface IssueDto {
   notificationsDispatchedTo: string[];
   timeline: Array<{ status: string; actor: string; timestamp: string }>;
   createdAt: string;
+  citizenVotingDeadline?: string;
+}
+
+export interface ReopenIssueDto {
+  mediaTrackingId: string;
+  latitude: number;
+  longitude: number;
+  captureMode?: string;
+  capturedAtEpoch?: number;
+  note?: string;
+}
+
+export interface ReopenIssueResDto {
+  semanticIssueId: string;
+  reopened: boolean;
+  status: IssueStatus;
+  decision: "REOPENED" | "REJECTED_KEEP_CLOSED";
+  reopenGate1Passed: boolean;
+  gate1FailureReason?: string | null;
+  distanceMeters: number;
+  sceneMatchScore?: number | null;
+  defectStillVisibleScore?: number | null;
+  reasoning: string;
 }

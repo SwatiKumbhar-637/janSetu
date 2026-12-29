@@ -14,7 +14,7 @@ interface VotePageProps {
   onRequireCitizenAuth: (reason: string) => void;
   onOpenAttachBrokenPhoto: (
     semanticId: string,
-    context?: { beforeImageUrl?: string; category?: string }
+    context?: { beforeImageUrl?: string; category?: string; lat?: number; lng?: number }
   ) => void;
   onOpenAuth: () => void;
   onDataChanged?: () => void;
@@ -144,6 +144,8 @@ export const VotePage: React.FC<VotePageProps> = ({
                 onOpenAttachBrokenPhoto(semanticId, {
                   beforeImageUrl: ballot.beforeVisual.url,
                   category: ballot.category,
+                  lat: ballot.latitude,
+                  lng: ballot.longitude,
                 })
               }
             />

@@ -69,6 +69,29 @@ export const handler = async (event: AuthEvent): Promise<APIGatewayProxyResultV2
       return lambdaJsonResponse(okEnvelope(data, "Corroborating evidence added.", path, correlationId, 201));
     }
 
+    const reopenMatch = path.match(/^\/v1\/issues\/([^/]+)\/reopen$/);
+    if (method === "POST" && reopenMatch) {
+      const semanticId = decodeURIComponent(reopenMatch[1]);
+      const req = JSON.parse(event.body || "{}");
+      const data = await issueService.reopenIssue(semanticId, req, userId, correlationId);
+      return lambdaJsonResponse(
+        okEnvelope(
+          data,
+          data.reopened ? "Issue reopened after AI verification." : "Reopen rejected; issue remains closed.",
+          path,
+          correlationId,
+          200
+        )
+      );
+    }
+
+    const approveFixMatch = path.match(/^\/v1\/issues\/([^/]+)\/approve-fix$/);
+    if (method === "POST" && approveFixMatch) {
+      const semanticId = decodeURIComponent(approveFixMatch[1]);
+      const data = await issueService.approveAiVerifiedClosure(semanticId, userId);
+      return lambdaJsonResponse(okEnvelope(data, "AI-verified closure confirmed by citizen.", path, correlationId, 200));
+    }
+
     if (method === "GET" && path === "/v1/issues/my") {
       if (!userId || userId === "anon" || userId === "anon_demo") {
         return lambdaJsonResponse(

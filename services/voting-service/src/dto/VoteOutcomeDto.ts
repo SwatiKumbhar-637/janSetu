@@ -7,11 +7,15 @@ export interface CastVoteDto {
 
 export interface BallotDetailsDto {
   semanticIssueId: string;
+  status?: string;
   location: string;
+  latitude?: number;
+  longitude?: number;
   category: string;
   departmentName: string;
   responsibleOffice: string;
   votingActive: boolean;
+  disputeWindowActive?: boolean;
   remainingSeconds: number;
   beforeVisual: {
     mediaType: "IMAGE" | "VIDEO";
@@ -49,7 +53,7 @@ export interface VoteReceiptDto {
 
 export interface VoteOutcomeDto {
   semanticIssueId: string;
-  outcome: "CLOSED" | "REOPENED" | "SKIPPED";
+  outcome: "CLOSED" | "REOPENED" | "REOPEN_PHOTO_REQUIRED" | "SKIPPED";
   autoVerified: boolean;
   yesVotes: number;
   noVotes: number;

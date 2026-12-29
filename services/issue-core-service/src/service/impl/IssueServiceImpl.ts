@@ -4,14 +4,21 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import * as ngeohash from "ngeohash";
 import { DynamoKeys } from "../../contracts/dynamoKeys";
 import { ErrorCodeEnum } from "../../contracts/errorCodes";
-import { AiPerceptionResult, DepartmentCode } from "../../contracts/types";
-import { IssueCreateDto, IssueDto, PreviewRoutingDto, RoutingPreviewResDto } from "../../dto/IssueDto";
-import { IssueMasterEntity, OfficeIndexEntity } from "../../entity/IssueMasterEntity";
+import { DuplicateCandidateSummary, AiPerceptionResult, DepartmentCode } from "../../contracts/types";
+import {
+  IssueCreateDto,
+  IssueDto,
+  PreviewRoutingDto,
+  ReopenIssueDto,
+  ReopenIssueResDto,
+  RoutingPreviewResDto,
+} from "../../dto/IssueDto";
+import { IssueMasterEntity, MediaRecordEntity, OfficeIndexEntity } from "../../entity/IssueMasterEntity";
 import { IssueException } from "../../exception/IssueException";
 import { AiGatewayClient } from "../../http/AiGatewayClient";
 import { GisServiceClient } from "../../http/GisServiceClient";
 import { IIssueRepository } from "../../repository/interfaces/IIssueRepository";
-import { findNearestActiveDuplicate } from "../helper/DuplicateClusterHelper";
+import { findActiveDuplicatesWithinRadius } from "../helper/DuplicateClusterHelper";
 import { SemanticIdHelper } from "../helper/SemanticIdHelper";
 import { IIssueService } from "../interfaces/IIssueService";
 
@@ -48,6 +55,23 @@ export class IssueServiceImpl implements IIssueService {
     this.semanticHelper = new SemanticIdHelper(issueRepo);
   }
 
+  private async findNearbyIssuesIncludingNeighbors(
+    geohash5: string,
+    deptCode: string
+  ): Promise<IssueMasterEntity[]> {
+    const cells = Array.from(new Set([geohash5, ...ngeohash.neighbors(geohash5)]));
+    const lists = await Promise.all(
+      cells.map((cell) => this.issueRepo.findNearbyIssuesByGeohash(cell, deptCode))
+    );
+    const deduped = new Map<string, IssueMasterEntity>();
+    for (const items of lists) {
+      for (const item of items) {
+        deduped.set(item.semanticIssueId, item);
+      }
+    }
+    return Array.from(deduped.values());
+  }
+
   private async signProcessedKey(key?: string): Promise<string> {
     if (!key || !this.processedBucket) return "";
     if (key.startsWith("http")) return key;
@@ -56,6 +80,79 @@ export class IssueServiceImpl implements IIssueService {
       new GetObjectCommand({ Bucket: this.processedBucket, Key: key }),
       { expiresIn: 3600 }
     );
+  }
+
+  private async resolveVerifiedDuplicate(params: {
+    nearby: IssueMasterEntity[];
+    media: MediaRecordEntity;
+    subcategory: string;
+    latitude: number;
+    longitude: number;
+    correlationId: string;
+  }): Promise<DuplicateCandidateSummary | null> {
+    const candidates = findActiveDuplicatesWithinRadius(
+      params.nearby,
+      params.latitude,
+      params.longitude,
+      30,
+      3
+    );
+    if (candidates.length === 0) return null;
+
+    const newImageKey =
+      params.media.processedKey ||
+      params.media.keyframeKeys?.[0] ||
+      params.media.thumbnailKey ||
+      "";
+    const visualCandidates = candidates.filter((c) => Boolean(c.mediaKey));
+
+    let chosen = candidates[0];
+    let similarityScore: number | undefined;
+    let aiMatchReasoning: string | undefined;
+
+    if (newImageKey && visualCandidates.length > 0 && this.processedBucket) {
+      try {
+        const cmp = await this.aiClient.compareDuplicate(
+          {
+            s3Bucket: this.processedBucket,
+            newImageKey,
+            newSubcategory: params.subcategory,
+            candidates: visualCandidates.map((c) => ({
+              semanticIssueId: c.semanticIssueId,
+              subcategory: c.subcategory,
+              reportedAddress: c.reportedAddress,
+              distanceMeters: c.distanceMeters,
+              s3Key: c.mediaKey,
+            })),
+          },
+          params.correlationId
+        );
+        if (!cmp.isSameIssue) {
+          return null;
+        }
+        const matched = candidates.find((c) => c.semanticIssueId === cmp.matchedIssueId);
+        if (matched) chosen = matched;
+        similarityScore = cmp.similarityScore;
+        aiMatchReasoning = cmp.reasoning;
+      } catch {
+        // Fallback to nearest same-department candidate within 30m if visual comparison fails
+      }
+    }
+
+    const thumbnailUrl = await this.signProcessedKey(chosen.thumbnailKey).catch(() => "");
+    return {
+      semanticIssueId: chosen.semanticIssueId,
+      departmentCode: chosen.departmentCode,
+      subcategory: chosen.subcategory,
+      status: chosen.status,
+      supportCount: chosen.supportCount,
+      distanceMeters: chosen.distanceMeters,
+      reportedAddress: chosen.reportedAddress,
+      thumbnailUrl,
+      createdAt: chosen.createdAt,
+      similarityScore,
+      aiMatchReasoning,
+    };
   }
 
   private async resolveRouting(params: {
@@ -73,6 +170,7 @@ export class IssueServiceImpl implements IIssueService {
         longitude: params.longitude,
         departmentCode: params.deptCode,
         aiAssetHint: params.assetHint,
+        reportedAddress: params.reportedAddress,
       },
       params.correlationId
     );
@@ -169,8 +267,15 @@ export class IssueServiceImpl implements IIssueService {
       correlationId,
     });
 
-    const nearby = await this.issueRepo.findNearbyIssuesByGeohash(routed.geohash5, ai.departmentCode);
-    const duplicateCandidate = findNearestActiveDuplicate(nearby, dto.latitude, dto.longitude, 30);
+    const nearby = await this.findNearbyIssuesIncludingNeighbors(routed.geohash5, ai.departmentCode);
+    const duplicateCandidate = await this.resolveVerifiedDuplicate({
+      nearby,
+      media,
+      subcategory: ai.subcategory,
+      latitude: dto.latitude,
+      longitude: dto.longitude,
+      correlationId,
+    });
 
     return {
       departmentCode: ai.departmentCode,
@@ -239,10 +344,17 @@ export class IssueServiceImpl implements IIssueService {
       correlationId,
     });
 
-    // 30m Duplicate Check on GSI-2
+    // 30m Duplicate Check on GSI-2 (same-dept + visual photo comparison)
     if (!dto.forceNewIssue) {
-      const nearby = await this.issueRepo.findNearbyIssuesByGeohash(routed.geohash5, effectiveDept);
-      const existingIssue = findNearestActiveDuplicate(nearby, dto.latitude, dto.longitude, 30);
+      const nearby = await this.findNearbyIssuesIncludingNeighbors(routed.geohash5, effectiveDept);
+      const existingIssue = await this.resolveVerifiedDuplicate({
+        nearby,
+        media,
+        subcategory: ai.subcategory,
+        latitude: dto.latitude,
+        longitude: dto.longitude,
+        correlationId,
+      });
       if (existingIssue) {
         throw new IssueException(
           ErrorCodeEnum.DUPLICATE_ISSUE_DETECTED,
@@ -482,6 +594,144 @@ export class IssueServiceImpl implements IIssueService {
     };
   }
 
+  async reopenIssue(
+    semanticIssueId: string,
+    dto: ReopenIssueDto,
+    userId: string,
+    correlationId: string
+  ): Promise<ReopenIssueResDto> {
+    const issue = await this.issueRepo.findBySemanticId(semanticIssueId);
+    if (!issue) {
+      throw new IssueException(ErrorCodeEnum.ISSUE_NOT_FOUND, `Issue ${semanticIssueId} not found.`, 404);
+    }
+
+    const media = await this.issueRepo.getMediaRecord(dto.mediaTrackingId);
+    if (!media || media.status !== "READY") {
+      throw new IssueException(
+        ErrorCodeEnum.MEDIA_STILL_PROCESSING,
+        "Reopen media is missing or still processing.",
+        400
+      );
+    }
+
+    const reopenImageKey = media.processedKey || media.keyframeKeys?.[0] || media.thumbnailKey || "";
+    const beforeImageKey = issue.processedKey || issue.thumbnailKey || "";
+    if (!beforeImageKey || !reopenImageKey) {
+      throw new IssueException(
+        ErrorCodeEnum.VALIDATION_ERROR,
+        "Before and Reopen images are required for AI verification.",
+        400
+      );
+    }
+
+    const closedAtEpoch = issue.afterSubmittedAt
+      ? Math.floor(Date.parse(issue.afterSubmittedAt) / 1000)
+      : Math.floor(Date.parse(issue.createdAt) / 1000);
+    const capturedAtEpoch = dto.capturedAtEpoch || Math.floor(Date.now() / 1000);
+
+    const verification = await this.aiClient.verifyReopen(
+      {
+        s3Bucket: this.processedBucket,
+        beforeImageKey,
+        reopenImageKey,
+        afterImageKey: issue.afterProcessedKey || undefined,
+        beforeLat: issue.latitude,
+        beforeLng: issue.longitude,
+        reopenLat: dto.latitude,
+        reopenLng: dto.longitude,
+        captureMode: dto.captureMode || "ENVIRONMENT_CAMERA",
+        closedAtEpoch,
+        capturedAtEpoch,
+        issueCategory: issue.subcategory || issue.departmentName,
+      },
+      correlationId
+    );
+
+    if (verification.decision === "REOPENED") {
+      const nextDeadlineEpoch =
+        Math.floor(Date.now() / 1000) + Number(issue.aiEstimatedHours || 48) * 3600;
+      await this.issueRepo.reopenIssueWithSla({
+        semanticIssueId,
+        deptCode: issue.deptCode,
+        nextDeadlineEpoch,
+        actor: `Citizen Reopen AI Verified (${userId})`,
+        reopenMediaKey: reopenImageKey,
+      });
+
+      await this.eb.send(
+        new PutEventsCommand({
+          Entries: [
+            {
+              EventBusName: this.eventBusName,
+              Source: "jansetu.issue-core",
+              DetailType: "issue.reopened",
+              Detail: JSON.stringify({
+                semanticIssueId,
+                deptCode: issue.deptCode,
+                officeId: issue.officeId,
+                deptHeadUserId: issue.deptHeadUserId,
+                officeHeadUserId: issue.officeHeadUserId,
+                sceneMatchScore: verification.sceneMatchScore,
+                defectStillVisibleScore: verification.defectStillVisibleScore,
+                nextDeadlineEpoch,
+              }),
+            },
+          ],
+        })
+      );
+
+      return {
+        semanticIssueId,
+        reopened: true,
+        status: "REOPENED",
+        decision: "REOPENED",
+        reopenGate1Passed: verification.reopenGate1Passed,
+        gate1FailureReason: verification.gate1FailureReason,
+        distanceMeters: verification.distanceMeters,
+        sceneMatchScore: verification.sceneMatchScore,
+        defectStillVisibleScore: verification.defectStillVisibleScore,
+        reasoning: verification.reasoning,
+      };
+    }
+
+    if (issue.status === "CLOSED_AI_VERIFIED" || issue.status === "PENDING_CITIZEN_VOTE") {
+      await this.issueRepo.finalizeCitizenApprovedClose({
+        semanticIssueId,
+        deptCode: issue.deptCode,
+        actor: `Reopen Rejected by AI (${verification.reasoning})`,
+      });
+    }
+
+    return {
+      semanticIssueId,
+      reopened: false,
+      status: "CLOSED",
+      decision: "REJECTED_KEEP_CLOSED",
+      reopenGate1Passed: verification.reopenGate1Passed,
+      gate1FailureReason: verification.gate1FailureReason,
+      distanceMeters: verification.distanceMeters,
+      sceneMatchScore: verification.sceneMatchScore,
+      defectStillVisibleScore: verification.defectStillVisibleScore,
+      reasoning: verification.reasoning,
+    };
+  }
+
+  async approveAiVerifiedClosure(
+    semanticIssueId: string,
+    userId: string
+  ): Promise<{ semanticIssueId: string; status: "CLOSED" }> {
+    const issue = await this.issueRepo.findBySemanticId(semanticIssueId);
+    if (!issue) {
+      throw new IssueException(ErrorCodeEnum.ISSUE_NOT_FOUND, `Issue ${semanticIssueId} not found.`, 404);
+    }
+    await this.issueRepo.finalizeCitizenApprovedClose({
+      semanticIssueId,
+      deptCode: issue.deptCode,
+      actor: `Citizen Approved AI Fix (${userId})`,
+    });
+    return { semanticIssueId, status: "CLOSED" };
+  }
+
   private async toIssueDto(entity: IssueMasterEntity): Promise<IssueDto> {
     const [mediaUrl, thumbUrl, afterUrl, afterThumb] = await Promise.all([
       this.signProcessedKey(entity.processedKey),
@@ -530,6 +780,7 @@ export class IssueServiceImpl implements IIssueService {
       notificationsDispatchedTo: [entity.deptHeadName, entity.officeHeadName],
       timeline: entity.timeline || [],
       createdAt: entity.createdAt,
+      ...(entity.citizenVotingDeadline ? { citizenVotingDeadline: entity.citizenVotingDeadline } : {}),
     };
   }
 }

@@ -43,6 +43,8 @@ function normalizeBallotDetails(
   return {
     semanticIssueId: String(raw.semanticIssueId || fallbackId),
     location: String(raw.location || raw.reportedAddress || "Verified Civic Site"),
+    ...(typeof raw.latitude === "number" ? { latitude: raw.latitude } : {}),
+    ...(typeof raw.longitude === "number" ? { longitude: raw.longitude } : {}),
     category: (raw.category || raw.departmentCode || "RD") as BallotDetails["category"],
     departmentName: String(raw.departmentName || raw.category || "Civic Department"),
     responsibleOffice: String(raw.responsibleOffice || raw.officeName || "Local Civic Office"),

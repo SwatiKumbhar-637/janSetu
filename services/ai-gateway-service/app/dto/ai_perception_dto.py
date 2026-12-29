@@ -174,3 +174,31 @@ class FrameHintVisionSchema(BaseModel):
 
 class FrameHintResultDto(FrameHintVisionSchema):
     providerUsed: Literal["BEDROCK_HAIKU", "GEMINI_FLASH"]
+
+
+class DuplicateCandidateInputDto(BaseModel):
+    semanticIssueId: str
+    subcategory: str = ""
+    reportedAddress: str = ""
+    distanceMeters: float = 0.0
+    s3Key: Optional[str] = None
+    inlineBase64: Optional[str] = None
+
+
+class CompareDuplicateRequestDto(BaseModel):
+    s3Bucket: str = ""
+    newImageKey: Optional[str] = None
+    newInlineBase64: Optional[str] = None
+    newSubcategory: str = ""
+    candidates: List[DuplicateCandidateInputDto] = Field(min_length=1, max_length=3)
+
+
+class CompareDuplicateVisionSchema(BaseModel):
+    isSameIssue: bool
+    matchedIssueId: Optional[str] = None
+    similarityScore: int = Field(ge=0, le=100)
+    reasoning: str
+
+
+class CompareDuplicateResultDto(CompareDuplicateVisionSchema):
+    providerUsed: Literal["BEDROCK_HAIKU", "GEMINI_FLASH"]

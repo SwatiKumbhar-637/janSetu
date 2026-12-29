@@ -1,5 +1,6 @@
 import { haversineMeters } from "../hooks/useGeolocation";
 import type {
+  ApproveFixResponse,
   AuthTokenResponse,
   AuthUser,
   BallotDetails,
@@ -15,6 +16,7 @@ import type {
   MediaType,
   OtpSendResponse,
   PresignUploadResponse,
+  ReopenIssueResponse,
   RoutingPreviewResponse,
   ScoreboardData,
   SlaBenchmarkConfig,
@@ -746,6 +748,83 @@ export async function demoAddEvidence(
   };
 }
 
+export async function demoReopenIssue(params: {
+  semanticIssueId: string;
+  mediaTrackingId: string;
+  latitude: number;
+  longitude: number;
+  note?: string;
+}): Promise<ReopenIssueResponse> {
+  const found = issuesState.find(
+    (i) => i.semanticIssueId === params.semanticIssueId
+  );
+  if (!found) {
+    throw makeCorrError(404, "ISSUE_NOT_FOUND", "Issue not found.");
+  }
+  const dist = Math.round(
+    haversineMeters(
+      found.latitude,
+      found.longitude,
+      params.latitude,
+      params.longitude
+    )
+  );
+  if (dist > 30) {
+    return {
+      semanticIssueId: found.semanticIssueId,
+      reopened: false,
+      status: found.status,
+      decision: "REJECTED_KEEP_CLOSED",
+      reopenGate1Passed: false,
+      gate1FailureReason: `Citizen GPS is ${dist}m away from the issue site (must be within 30m).`,
+      distanceMeters: dist,
+      reasoning: `Rejected at Reopen Gate 1: ${dist}m exceeds 30m geofence.`,
+    };
+  }
+  found.status = "REOPENED";
+  found.evidenceCount += 1;
+  found.timeline.push({
+    status: "REOPENED",
+    actor: "Citizen Live Reopen Verification",
+    note:
+      params.note ||
+      "Citizen uploaded live GPS-verified reopen proof; defect still visible.",
+    timestamp: new Date().toISOString(),
+  });
+  return {
+    semanticIssueId: found.semanticIssueId,
+    reopened: true,
+    status: "REOPENED",
+    decision: "REOPENED",
+    reopenGate1Passed: true,
+    distanceMeters: dist,
+    sceneMatchScore: 91,
+    defectStillVisibleScore: 88,
+    reasoning:
+      "Gate 1 & Gate 2 passed: live photo matches site landmarks and confirms unresolved defect.",
+  };
+}
+
+export async function demoApproveAiVerifiedClosure(
+  semanticIssueId: string
+): Promise<ApproveFixResponse> {
+  const found = issuesState.find((i) => i.semanticIssueId === semanticIssueId);
+  if (!found) {
+    throw makeCorrError(404, "ISSUE_NOT_FOUND", "Issue not found.");
+  }
+  found.status = "CLOSED";
+  found.timeline.push({
+    status: "CLOSED",
+    actor: "Citizen Approved AI Fix",
+    note: "Citizen confirmed the AI-verified resolution during the 48h dispute window.",
+    timestamp: new Date().toISOString(),
+  });
+  return {
+    semanticIssueId: found.semanticIssueId,
+    status: "CLOSED",
+  };
+}
+
 export async function demoGetBallot(semanticIssueId: string): Promise<BallotDetails> {
   const issue = await demoGetIssueById(semanticIssueId);
   const tally = issue.voting ?? {
@@ -759,6 +838,8 @@ export async function demoGetBallot(semanticIssueId: string): Promise<BallotDeta
   return {
     semanticIssueId: issue.semanticIssueId,
     location: issue.reportedAddress,
+    latitude: issue.latitude,
+    longitude: issue.longitude,
     category: issue.category,
     departmentName: issue.category,
     responsibleOffice: issue.responsibleOffice,

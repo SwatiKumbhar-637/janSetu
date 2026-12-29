@@ -16,6 +16,25 @@ export interface FallbackOfficeRes {
   departmentName: string;
 }
 
+export interface CompareDuplicateRes {
+  isSameIssue: boolean;
+  matchedIssueId: string | null;
+  similarityScore: number;
+  reasoning: string;
+}
+
+export interface VerifyReopenRes {
+  decision: "REOPENED" | "REJECTED_KEEP_CLOSED";
+  reopenGate1Passed: boolean;
+  gate1FailureReason?: string | null;
+  distanceMeters: number;
+  pHashDistance: number;
+  clarityScore: number;
+  sceneMatchScore?: number | null;
+  defectStillVisibleScore?: number | null;
+  reasoning: string;
+}
+
 export class AiGatewayClient {
   private readonly lambda = new LambdaClient({});
   private readonly functionName = process.env.AI_GATEWAY_FUNCTION_NAME || "jansetu-ai-gateway-dev";
@@ -99,5 +118,43 @@ export class AiGatewayClient {
     correlationId: string
   ): Promise<FallbackOfficeRes> {
     return this.invokeEndpoint<FallbackOfficeRes>("/internal/v1/ai/fallback-office", params, correlationId);
+  }
+
+  async compareDuplicate(
+    params: {
+      s3Bucket: string;
+      newImageKey: string;
+      newSubcategory: string;
+      candidates: Array<{
+        semanticIssueId: string;
+        subcategory: string;
+        reportedAddress: string;
+        distanceMeters: number;
+        s3Key: string;
+      }>;
+    },
+    correlationId: string
+  ): Promise<CompareDuplicateRes> {
+    return this.invokeEndpoint<CompareDuplicateRes>("/internal/v1/ai/compare-duplicate", params, correlationId);
+  }
+
+  async verifyReopen(
+    params: {
+      s3Bucket: string;
+      beforeImageKey: string;
+      reopenImageKey: string;
+      afterImageKey?: string;
+      beforeLat: number;
+      beforeLng: number;
+      reopenLat: number;
+      reopenLng: number;
+      captureMode: string;
+      closedAtEpoch: number;
+      capturedAtEpoch: number;
+      issueCategory: string;
+    },
+    correlationId: string
+  ): Promise<VerifyReopenRes> {
+    return this.invokeEndpoint<VerifyReopenRes>("/internal/v1/ai/verify-reopen", params, correlationId);
   }
 }

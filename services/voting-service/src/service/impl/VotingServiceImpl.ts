@@ -12,16 +12,13 @@ import { IVotingRepository } from "../../repository/interfaces/IVotingRepository
 import { IVotingService } from "../interfaces/IVotingService";
 
 /**
- * Democratic Citizen Verification business logic:
- * enforces CITIZEN-only voting, prevents duplicates, and evaluates >30% approval
- * with configurable VOTE_MIN_QUORUM upon EventBridge window expiration.
+ * Citizen Verification business logic:
+ * - Path A (CLOSED_AI_VERIFIED): 48h dispute window; auto-closes if no valid reopen photo submitted.
+ * - Path B (PENDING_CITIZEN_VOTE): 48h community vote; >50% Fixed or 0 votes -> CLOSED;
+ *   <=50% Fixed -> requires Citizen Live Reopen Photo + AI Gate check (no reopen without photo).
  */
 export class VotingServiceImpl implements IVotingService {
-  private readonly minQuorum: number;
-
-  constructor(private readonly votingRepo: IVotingRepository) {
-    this.minQuorum = Math.max(1, Number(process.env.VOTE_MIN_QUORUM || 1));
-  }
+  constructor(private readonly votingRepo: IVotingRepository) {}
 
   async getBallot(semanticIssueId: string, userId?: string): Promise<BallotDetailsDto> {
     const issue = await this.votingRepo.getIssueVotingState(semanticIssueId);
@@ -54,11 +51,15 @@ export class VotingServiceImpl implements IVotingService {
 
     return {
       semanticIssueId: issue.semanticIssueId,
+      status: issue.status,
       location: issue.reportedAddress || issue.officeName || "Verified Civic Site",
+      ...(typeof issue.latitude === "number" ? { latitude: issue.latitude } : {}),
+      ...(typeof issue.longitude === "number" ? { longitude: issue.longitude } : {}),
       category: issue.deptCode,
       departmentName: issue.departmentName || issue.deptCode,
       responsibleOffice: issue.officeName || "Local Civic Office",
       votingActive: issue.status === "PENDING_CITIZEN_VOTE",
+      disputeWindowActive: issue.status === "CLOSED_AI_VERIFIED",
       remainingSeconds,
       beforeVisual: {
         mediaType: issue.mediaType || "IMAGE",
@@ -158,11 +159,6 @@ export class VotingServiceImpl implements IVotingService {
     const total = tally.yesVotes + tally.noVotes;
     const approvalRate = total > 0 ? Math.round((tally.yesVotes / total) * 1000) / 10 : 0;
 
-    // Immediately finalize & remove/reopen once quorum is met so map reflects verification right away
-    if (total >= this.minQuorum) {
-      await this.evaluateVotingOutcome(semanticIssueId);
-    }
-
     return {
       semanticIssueId,
       receiptHash: tally.receiptHash,
@@ -176,7 +172,10 @@ export class VotingServiceImpl implements IVotingService {
 
   async evaluateVotingOutcome(semanticIssueId: string): Promise<VoteOutcomeDto> {
     const issue = await this.votingRepo.getIssueVotingState(semanticIssueId);
-    if (!issue || issue.status !== "PENDING_CITIZEN_VOTE") {
+    if (
+      !issue ||
+      (issue.status !== "PENDING_CITIZEN_VOTE" && issue.status !== "CLOSED_AI_VERIFIED")
+    ) {
       return {
         semanticIssueId,
         outcome: "SKIPPED",
@@ -187,11 +186,40 @@ export class VotingServiceImpl implements IVotingService {
       };
     }
 
+    // Path A: 48h dispute window expired with no valid citizen reopen -> finalize CLOSED
+    if (issue.status === "CLOSED_AI_VERIFIED") {
+      await this.votingRepo.finalizeVoteOutcome({
+        semanticId: semanticIssueId,
+        deptCode: issue.deptCode,
+        newStatus: "CLOSED",
+        approvalRate: 100,
+        autoVerified: true,
+      });
+      await this.votingRepo.publishVoteConcludedEvent({
+        semanticIssueId,
+        outcome: "CLOSED",
+        autoVerified: true,
+        yesVotes: 0,
+        noVotes: 0,
+        approvalRate: 100,
+        deptHeadUserId: issue.deptHeadUserId,
+        officeHeadUserId: issue.officeHeadUserId,
+      });
+      return {
+        semanticIssueId,
+        outcome: "CLOSED",
+        autoVerified: true,
+        yesVotes: 0,
+        noVotes: 0,
+        approvalRate: 100,
+      };
+    }
+
     const yes = Number(issue.citizenVotesYes || 0);
     const no = Number(issue.citizenVotesNo || 0);
     const total = yes + no;
 
-    // Zero objections in voting window -> Auto-Verify & Close (FR-1.4.6)
+    // 0 votes in 48h window -> Auto-Verify & Close
     if (total === 0) {
       await this.votingRepo.finalizeVoteOutcome({
         semanticId: semanticIssueId,
@@ -223,8 +251,8 @@ export class VotingServiceImpl implements IVotingService {
     const approvalRate = (yes / total) * 100;
     const roundedRate = Math.round(approvalRate * 10) / 10;
 
-    // Approval > 30% and quorum met -> CLOSED & purged from active map
-    if (approvalRate > 30.0 && total >= this.minQuorum) {
+    // > 50% Say Fixed -> CLOSED
+    if (approvalRate > 50.0) {
       await this.votingRepo.finalizeVoteOutcome({
         semanticId: semanticIssueId,
         deptCode: issue.deptCode,
@@ -252,26 +280,22 @@ export class VotingServiceImpl implements IVotingService {
       };
     }
 
-    // <= 30% Approval -> REOPENED & sparse SLA#PENDING re-attached
-    const nextDeadlineEpoch =
-      Math.floor(Date.now() / 1000) + Number(issue.aiEstimatedHours || 48) * 3600;
-
+    // <= 50% Say Fixed without a valid Citizen Reopen Photo -> Low-weight feedback only; stays CLOSED
+    // (Citizen can still submit a live reopen photo via POST /v1/issues/{id}/reopen to trigger AI Reopen)
     await this.votingRepo.finalizeVoteOutcome({
       semanticId: semanticIssueId,
       deptCode: issue.deptCode,
-      newStatus: "REOPENED",
+      newStatus: "CLOSED",
       approvalRate,
       autoVerified: false,
-      nextDeadlineEpoch,
     });
     await this.votingRepo.publishVoteConcludedEvent({
       semanticIssueId,
-      outcome: "REOPENED",
+      outcome: "REOPEN_PHOTO_REQUIRED",
       autoVerified: false,
       yesVotes: yes,
       noVotes: no,
       approvalRate: roundedRate,
-      nextDeadlineEpoch,
       deptHeadUserId: issue.deptHeadUserId,
       officeHeadUserId: issue.officeHeadUserId,
       officeName: issue.officeName,
@@ -279,12 +303,11 @@ export class VotingServiceImpl implements IVotingService {
 
     return {
       semanticIssueId,
-      outcome: "REOPENED",
+      outcome: "REOPEN_PHOTO_REQUIRED",
       autoVerified: false,
       yesVotes: yes,
       noVotes: no,
       approvalRate: roundedRate,
-      newDeadlineEpoch: nextDeadlineEpoch,
     };
   }
 }

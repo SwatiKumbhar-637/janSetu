@@ -373,6 +373,11 @@ Resources:
       CodeUri: ../services/gis-service/
       Handler: dist/controller/gisController.handler
       MemorySize: 512
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref JanSetuMasterTable
+        - S3ReadPolicy:
+            BucketName: !Ref MediaProcessedBucket
       Events:
         ResolveJurisdiction:
           Type: HttpApi
@@ -450,6 +455,20 @@ Resources:
           Properties:
             ApiId: !Ref JanSetuHttpApi
             Path: /v1/issues/{semanticIssueId}/evidence
+            Method: POST
+            Auth: { Authorizer: JwtAuthorizer }
+        ReopenIssue:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/issues/{semanticIssueId}/reopen
+            Method: POST
+            Auth: { Authorizer: JwtAuthorizer }
+        ApproveFix:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/issues/{semanticIssueId}/approve-fix
             Method: POST
             Auth: { Authorizer: JwtAuthorizer }
 
@@ -547,11 +566,22 @@ Resources:
             BucketName: !Ref MediaProcessedBucket
         - Statement:
             - Effect: Allow
+              Action: ["s3:GetObject"]
+              Resource: !Sub "arn:aws:s3:::jansetu-media-raw-${AWS::AccountId}-${StageName}/*"
+            - Effect: Allow
               Action:
                 - rekognition:DetectLabels
                 - rekognition:DetectModerationLabels
                 - bedrock:InvokeModel
               Resource: "*"
+      Events:
+        FrameHint:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/ai/frame-hint
+            Method: POST
+            Auth: { Authorizer: JwtAuthorizer }
 
   AnalyticsMapFunction:
     Type: AWS::Serverless::Function
@@ -635,6 +665,7 @@ Resources:
             EventBusName: !Ref JanSetuEventBus
             Pattern:
               source:
+                - "jansetu.issue-core"
                 - "jansetu.issues"
                 - "jansetu.voting"
 

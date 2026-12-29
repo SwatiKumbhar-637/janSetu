@@ -5,6 +5,7 @@ export interface IGisService {
     lat: number,
     lng: number,
     deptCode: DepartmentCode,
-    aiAssetHint?: string
+    aiAssetHint?: string,
+    reportedAddress?: string
   ): Promise<JurisdictionResult>;
 }

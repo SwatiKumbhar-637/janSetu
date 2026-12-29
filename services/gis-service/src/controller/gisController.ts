@@ -40,7 +40,8 @@ export const handler = async (
       req.latitude,
       req.longitude,
       req.departmentCode || "RD",
-      req.aiAssetHint
+      req.aiAssetHint,
+      req.reportedAddress
     );
 
     logStructured({

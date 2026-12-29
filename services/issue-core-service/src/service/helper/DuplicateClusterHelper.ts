@@ -12,28 +12,57 @@ export function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: 
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+export interface NearbyCandidateWithMedia extends DuplicateCandidateSummary {
+  mediaKey: string;
+  thumbnailKey: string;
+}
+
+export function findActiveDuplicatesWithinRadius(
+  candidates: IssueMasterEntity[],
+  lat: number,
+  lng: number,
+  radiusMeters = 30,
+  limit = 3
+): NearbyCandidateWithMedia[] {
+  const matches: NearbyCandidateWithMedia[] = [];
+
+  for (const item of candidates) {
+    if (
+      item.status === "CLOSED" ||
+      item.status === "DISCARDED" ||
+      (item.status as string) === "CLOSED_AI_VERIFIED"
+    ) {
+      continue;
+    }
+    const dist = haversineMeters(lat, lng, item.latitude, item.longitude);
+    if (dist <= radiusMeters) {
+      matches.push({
+        semanticIssueId: item.semanticIssueId,
+        departmentCode: item.deptCode,
+        subcategory: item.subcategory,
+        status: item.status,
+        supportCount: item.supportCount,
+        distanceMeters: Math.round(dist * 10) / 10,
+        reportedAddress: item.reportedAddress,
+        createdAt: item.createdAt,
+        mediaKey: item.processedKey || item.thumbnailKey || "",
+        thumbnailKey: item.thumbnailKey || item.processedKey || "",
+      });
+    }
+  }
+
+  matches.sort((a, b) => a.distanceMeters - b.distanceMeters);
+  return matches.slice(0, limit);
+}
+
 export function findNearestActiveDuplicate(
   candidates: IssueMasterEntity[],
   lat: number,
   lng: number,
   radiusMeters = 30
 ): DuplicateCandidateSummary | null {
-  let closest: DuplicateCandidateSummary | null = null;
-
-  for (const item of candidates) {
-    if (item.status === "CLOSED" || item.status === "DISCARDED") continue;
-    const dist = haversineMeters(lat, lng, item.latitude, item.longitude);
-    if (dist <= radiusMeters && (!closest || dist < closest.distanceMeters)) {
-      closest = {
-        semanticIssueId: item.semanticIssueId,
-        subcategory: item.subcategory,
-        status: item.status,
-        supportCount: item.supportCount,
-        distanceMeters: Math.round(dist * 10) / 10,
-        reportedAddress: item.reportedAddress,
-      };
-    }
-  }
-
-  return closest;
+  const list = findActiveDuplicatesWithinRadius(candidates, lat, lng, radiusMeters, 1);
+  if (list.length === 0) return null;
+  const { mediaKey: _m, thumbnailKey: _t, ...summary } = list[0];
+  return summary;
 }
