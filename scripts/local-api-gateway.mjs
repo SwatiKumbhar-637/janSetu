@@ -887,6 +887,115 @@ const localWorkforceOpsHandler = workforceOpsControllerMod.createWorkforceHandle
   new workforceJeSvcMod.JeServiceImpl(localOfficeJeRepo, localAiVerificationClient)
 );
 
+function resolveWorkforceOfficeForCoords({ lat, lng, deptCode, severity, gis, fb }) {
+  const numLat = Number(lat);
+  const numLng = Number(lng);
+  let districtCode = gis?.territoryMatched && gis?.district?.code ? gis.district.code : undefined;
+  let districtName = gis?.territoryMatched && gis?.district?.name ? gis.district.name : undefined;
+
+  try {
+    const bPath = path.join(ROOT, "infra", "seed-data", "district_boundaries.json");
+    const dPath = path.join(ROOT, "infra", "seed-data", "districts.json");
+    const boundaries = fs.existsSync(bPath) ? JSON.parse(fs.readFileSync(bPath, "utf8")) : {};
+    const districtsList = fs.existsSync(dPath) ? JSON.parse(fs.readFileSync(dPath, "utf8")) : [];
+    if (!districtCode && Number.isFinite(numLat) && Number.isFinite(numLng)) {
+      for (const [code, b] of Object.entries(boundaries)) {
+        const [[s, w], [n, e]] = b.bounds || [[0, 0], [0, 0]];
+        if (numLat >= s && numLat <= n && numLng >= w && numLng <= e) {
+          districtCode = code;
+          const meta = districtsList.find((d) => d.districtCode === code);
+          districtName = meta?.districtName || code;
+          break;
+        }
+      }
+    }
+    if (!districtCode && districtsList.length > 0 && Number.isFinite(numLat) && Number.isFinite(numLng)) {
+      let best = null;
+      let bestDist = Infinity;
+      for (const d of districtsList) {
+        if (typeof d.lat !== "number" || typeof d.lng !== "number") continue;
+        const dist = haversineMeters(numLat, numLng, d.lat, d.lng);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = d;
+        }
+      }
+      if (best && bestDist < 120000) {
+        districtCode = best.districtCode;
+        districtName = best.districtName;
+      }
+    }
+  } catch {
+    // ignore seed lookup error
+  }
+
+  districtCode ||= fb?.districtCode && fb.districtCode !== "UNV" ? fb.districtCode : "SAN";
+  districtName ||= fb?.districtName || districtCode;
+
+  let nearestArea = null;
+  let allAreas = [];
+  try {
+    const aPath = path.join(ROOT, "infra", "seed-data", "areas", `MH_${districtCode}.json`);
+    if (fs.existsSync(aPath)) {
+      allAreas = JSON.parse(fs.readFileSync(aPath, "utf8"));
+      if (Number.isFinite(numLat) && Number.isFinite(numLng)) {
+        let bestDist = Infinity;
+        for (const a of allAreas) {
+          if (typeof a.lat !== "number" || typeof a.lng !== "number") continue;
+          const d = haversineMeters(numLat, numLng, a.lat, a.lng);
+          if (d < bestDist) {
+            bestDist = d;
+            nearestArea = a;
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore area load error
+  }
+
+  const activeOffices = wfState.offices.filter(
+    (o) => o.status === "ACTIVE" && o.deptCode === String(deptCode || "RD").toUpperCase() && o.districtCode === districtCode
+  );
+  let matchedOffice = null;
+  if (String(severity || "").toUpperCase() === "CRITICAL") {
+    matchedOffice = activeOffices.find((o) => o.is24x7 || String(o.officeType || "").includes("24X7")) || null;
+  }
+  if (!matchedOffice && nearestArea) {
+    const targetName = String(nearestArea.areaName || "").trim().toLowerCase();
+    matchedOffice = activeOffices.find((o) =>
+      (o.coveredAreas || []).some((ca) => String(ca).trim().toLowerCase() === targetName)
+    ) || null;
+  }
+  if (!matchedOffice && gis?.territoryMatched && gis?.responsibleOffice?.officeId) {
+    matchedOffice = activeOffices.find((o) => o.officeId === gis.responsibleOffice.officeId) || null;
+  }
+  if (!matchedOffice && activeOffices.length > 0 && Number.isFinite(numLat) && Number.isFinite(numLng)) {
+    // Pick nearest active office in district using coveredAreas centroids
+    let bestOfficeDist = Infinity;
+    for (const off of activeOffices) {
+      for (const areaName of off.coveredAreas || []) {
+        const meta = allAreas.find((a) => String(a.areaName).toLowerCase() === String(areaName).toLowerCase());
+        if (meta && typeof meta.lat === "number" && typeof meta.lng === "number") {
+          const d = haversineMeters(numLat, numLng, meta.lat, meta.lng);
+          if (d < bestOfficeDist) {
+            bestOfficeDist = d;
+            matchedOffice = off;
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    districtCode,
+    districtName,
+    areaName: nearestArea?.areaName,
+    hierarchyType: nearestArea?.areaType === "RURAL" ? "RURAL" : (gis?.hierarchyType || fb?.hierarchyType || "URBAN"),
+    matchedOffice,
+  };
+}
+
 function readRawBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -1421,6 +1530,14 @@ const server = http.createServer(async (req, res) => {
           ? await callAiFallbackOffice(payload, ai, ai.departmentCode, correlationId)
           : null;
         mediaRec.fb = fb;
+        const routed = resolveWorkforceOfficeForCoords({
+          lat: payload.latitude,
+          lng: payload.longitude,
+          deptCode: ai.departmentCode,
+          severity: ai.severity,
+          gis,
+          fb,
+        });
 
         return sendJson(
           res,
@@ -1431,19 +1548,24 @@ const server = http.createServer(async (req, res) => {
               departmentName: ai.departmentName,
               subcategory: ai.subcategory,
               severity: ai.severity,
-              officeName: gis?.territoryMatched
+              officeName: routed.matchedOffice
+                ? routed.matchedOffice.name
+                : gis?.territoryMatched
                 ? gis.responsibleOffice.name
                 : fb?.officeName || ai.predictedOfficeType,
-              officeId: gis?.territoryMatched
+              officeId: routed.matchedOffice
+                ? routed.matchedOffice.officeId
+                : gis?.territoryMatched
                 ? gis.responsibleOffice.officeId
                 : fb?.officeId || "AI_GEO_FALLBACK",
-              districtName: gis?.territoryMatched
-                ? gis.district.name
-                : fb?.districtName || "Local District",
-              hierarchyType: gis?.territoryMatched
-                ? gis.hierarchyType
-                : fb?.hierarchyType || "URBAN",
-              resolutionSource: gis?.territoryMatched ? gis.resolutionSource : "AI_GEO_FALLBACK",
+              districtName: routed.districtName || "Local District",
+              areaName: routed.areaName,
+              hierarchyType: routed.hierarchyType,
+              resolutionSource: routed.matchedOffice
+                ? "GIS_EXACT"
+                : gis?.territoryMatched
+                ? gis.resolutionSource
+                : "AI_GEO_FALLBACK",
               aiRoutingReasoning: ai.aiRoutingReasoning,
               aiEstimatedHours: ai.aiEstimatedHours,
               confidence: ai.confidence,
@@ -1472,20 +1594,30 @@ const server = http.createServer(async (req, res) => {
         const fb = !gis?.territoryMatched
           ? mediaRec?.fb || (await callAiFallbackOffice(payload, ai, dept, correlationId))
           : null;
+        const routed = resolveWorkforceOfficeForCoords({
+          lat: payload.latitude,
+          lng: payload.longitude,
+          deptCode: dept,
+          severity: ai.severity,
+          gis,
+          fb,
+        });
         const resolvedDistrictName =
+          routed.districtName ||
           payload.districtName ||
           (gis?.territoryMatched ? gis?.district?.name : fb?.districtName) ||
           "Local District";
-        const distCode =
-          gis?.territoryMatched && gis?.district?.code
-            ? gis.district.code
-            : fb?.districtCode && fb.districtCode !== "UNV"
-            ? fb.districtCode
-            : resolvedDistrictName.slice(0, 3).toUpperCase().replace(/[^A-Z]/g, "") || "LOC";
-        const offCode =
-          gis?.territoryMatched && gis?.responsibleOffice?.officeCode
-            ? gis.responsibleOffice.officeCode
-            : fb?.officeCode || "GEN";
+        const distCode = routed.districtCode || "SAN";
+        const offCode = routed.matchedOffice
+          ? routed.matchedOffice.officeCode
+          : gis?.territoryMatched && gis?.responsibleOffice?.officeCode
+          ? gis.responsibleOffice.officeCode
+          : fb?.officeCode || "GEN";
+        const resolvedOfficeId = routed.matchedOffice
+          ? routed.matchedOffice.officeId
+          : gis?.territoryMatched
+          ? gis.responsibleOffice.officeId
+          : fb?.officeId || "AI_GEO_FALLBACK";
         const semanticIssueId = `${distCode}-${offCode}-${dept}-2026-${String(localSeq++).padStart(4, "0")}`;
         const nowIso = new Date().toISOString();
         const deadlineIso = new Date(Date.now() + (ai.aiEstimatedHours || 24) * 3600000).toISOString();
@@ -1499,18 +1631,24 @@ const server = http.createServer(async (req, res) => {
           subcategory: ai.subcategory,
           severity: ai.severity || "HIGH",
           description: payload.description || "",
-          reportedAddress: payload.reportedAddress || resolvedDistrictName || "Reported Site",
+          reportedAddress: payload.reportedAddress || routed.areaName || resolvedDistrictName || "Reported Site",
+          areaName: routed.areaName,
           latitude: payload.latitude,
           longitude: payload.longitude,
-          hierarchyType: gis?.territoryMatched ? gis.hierarchyType : fb?.hierarchyType || "URBAN",
+          hierarchyType: routed.hierarchyType,
+          districtCode: distCode,
           districtName: resolvedDistrictName,
-          responsibleOffice: gis?.territoryMatched
+          responsibleOffice: routed.matchedOffice
+            ? routed.matchedOffice.name
+            : gis?.territoryMatched
             ? gis.responsibleOffice.name
             : fb?.officeName || ai.predictedOfficeType,
-          officeId: gis?.territoryMatched
-            ? gis.responsibleOffice.officeId
-            : fb?.officeId || "AI_GEO_FALLBACK",
-          resolutionSource: gis?.territoryMatched ? gis.resolutionSource : "AI_GEO_FALLBACK",
+          officeId: resolvedOfficeId,
+          resolutionSource: routed.matchedOffice
+            ? "GIS_EXACT"
+            : gis?.territoryMatched
+            ? gis.resolutionSource
+            : "AI_GEO_FALLBACK",
           aiConfidenceScore: ai.confidence || 0.9,
           aiEstimatedHours: ai.aiEstimatedHours || 24,
           aiResolutionDeadline: deadlineIso,
@@ -1520,12 +1658,34 @@ const server = http.createServer(async (req, res) => {
           createdByUserId: getLocalUserId(req),
           supporters: [getLocalUserId(req)],
           createdAt: nowIso,
-          beforeMedia: { type: mediaRec.mediaType, url: mediaUrl, thumbnail: mediaUrl },
+          beforeMedia: { type: mediaRec.mediaType, url: mediaUrl, thumbnail: mediaUrl, trackingId: mediaRec.trackingId },
           evidenceClips: [],
           timeline: [{ status: "REPORTED", actor: "Verified Citizen", timestamp: nowIso }],
         };
         localIssues.set(semanticIssueId, issue);
         saveLocalIssues();
+
+        try {
+          await localDeptService.handleIssueReportedEvent({
+            semanticIssueId,
+            deptCode: dept,
+            stateCode: "MH",
+            districtCode: distCode,
+            subcategory: ai.subcategory,
+            severity: ai.severity || "HIGH",
+            status: "REPORTED",
+            reportedAddress: issue.reportedAddress,
+            areaName: routed.areaName,
+            latitude: payload.latitude,
+            longitude: payload.longitude,
+            officeIdHint: routed.matchedOffice ? routed.matchedOffice.officeId : undefined,
+            reportedAt: nowIso,
+            slaDeadlineEpoch: Math.floor(Date.parse(deadlineIso) / 1000),
+          });
+        } catch {
+          // Non-fatal if dept doesn't match canonical
+        }
+
         return sendJson(res, 201, envelope(issue, "Civic issue registered (local mode).", pathname, correlationId, 201));
       }
 
