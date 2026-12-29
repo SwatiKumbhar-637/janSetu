@@ -41,6 +41,8 @@ import {
   JECameraCapturePage,
   JEAiCheckPage,
   JEHistoryProfilePage,
+  JEMapPage,
+  JEHistoryPage,
 } from "./pages/je/JEMobilePages";
 
 export default function App() {
@@ -84,6 +86,8 @@ export default function App() {
         {/* JE Mobile Companion (Standalone Stitch layout) */}
         <Route path="/je/login" element={<JELoginPage />} />
         <Route path="/je/home" element={<JEHomePage />} />
+        <Route path="/je/map" element={<JEMapPage />} />
+        <Route path="/je/history" element={<JEHistoryPage />} />
         <Route path="/je/task" element={<JETaskDetailPage />} />
         <Route path="/je/camera" element={<JECameraCapturePage />} />
         <Route path="/je/ai-check" element={<JEAiCheckPage />} />

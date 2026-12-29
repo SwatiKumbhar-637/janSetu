@@ -1,9 +1,40 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { OfficeStitchLayout } from "./OfficeStitchLayout";
+import { isApiConfigured } from "../../services/v2ApiClient";
+import { officeApi } from "../../services/officeApi";
+
+interface LiveOfficerRow {
+  employeeId: string;
+  fullName: string;
+  officialEmail: string;
+  designation: string;
+  mobileNumber: string;
+  assignedScope: string[];
+  activeIssuesCount: number;
+  aiPassRate: number;
+  trackingEnabled: boolean;
+}
 
 export const OfficeOfficersPage: React.FC = () => {
   const navigate = useNavigate();
+  const [liveItems, setLiveItems] = useState<LiveOfficerRow[] | null>(null);
+  const [kpis, setKpis] = useState<{ total: number; onlineTracking: number; totalActiveCaseload: number } | null>(null);
+
+  useEffect(() => {
+    if (!isApiConfigured()) return;
+    officeApi
+      .listOfficers()
+      .then((res) => {
+        setLiveItems(res.items as LiveOfficerRow[]);
+        setKpis({
+          total: res.kpis.total ?? 0,
+          onlineTracking: res.kpis.onlineTracking ?? 0,
+          totalActiveCaseload: res.kpis.totalActiveCaseload ?? 0,
+        });
+      })
+      .catch(() => {});
+  }, []);
 
   return (
     <OfficeStitchLayout
@@ -17,10 +48,10 @@ export const OfficeOfficersPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <h1 className="font-headline text-headline-lg text-on-surface tabular-nums">
-              Field Officers (8)
+              Field Officers ({kpis ? kpis.total : 8})
             </h1>
             <p className="font-body text-body-md text-on-surface-variant">
-              Manage Junior Engineers (FIELD_JE) under Miraj Block Panchayat Samiti (RD_SAN_MIR)
+              Manage Junior Engineers (FIELD_JE) under your office jurisdiction
             </p>
           </div>
           <button
@@ -42,7 +73,7 @@ export const OfficeOfficersPage: React.FC = () => {
               Total Field JEs
             </span>
             <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-              8
+              {kpis ? kpis.total : 8}
             </span>
           </article>
           <article className="rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-lg flex flex-col gap-1">
@@ -50,7 +81,7 @@ export const OfficeOfficersPage: React.FC = () => {
               Online / Active Tracking
             </span>
             <span className="font-headline text-headline-lg text-on-success-container tabular-nums">
-              5
+              {kpis ? kpis.onlineTracking : 5}
             </span>
           </article>
           <article className="rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-lg flex flex-col gap-1">
@@ -58,7 +89,7 @@ export const OfficeOfficersPage: React.FC = () => {
               Total Active Caseload
             </span>
             <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-              24
+              {kpis ? kpis.totalActiveCaseload : 24}
             </span>
           </article>
         </section>
@@ -134,6 +165,61 @@ export const OfficeOfficersPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant">
+              {liveItems ? (
+                liveItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="px-4 py-8 text-center font-body text-body-md text-on-surface-variant">
+                      No Field JEs added yet. Click "+ Add Field JE" to create one.
+                    </td>
+                  </tr>
+                ) : (
+                  liveItems.map((o) => (
+                    <tr key={o.employeeId} className="hover:bg-surface-container-low">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-container font-label text-label-md text-on-primary-container">
+                            {o.fullName.slice(0, 2).toUpperCase()}
+                          </span>
+                          <div>
+                            <div className="font-title text-title-md text-on-surface">{o.fullName}</div>
+                            <div className="font-body text-body-sm text-on-surface-variant">{o.officialEmail}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-mono-sm text-on-surface whitespace-nowrap">{o.employeeId}</td>
+                      <td className="px-4 py-3 font-body text-body-md text-on-surface">{o.designation}</td>
+                      <td className="px-4 py-3 font-body text-body-md text-on-surface-variant tabular-nums whitespace-nowrap">{o.mobileNumber}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          {(o.assignedScope || []).map((s) => (
+                            <span key={s} className="rounded-full bg-primary-container px-2 py-0.5 font-label text-label-sm text-on-primary-container">
+                              {s}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 font-title text-title-md text-on-surface tabular-nums">{o.activeIssuesCount}</td>
+                      <td className="px-4 py-3 font-label text-label-md text-on-success-container tabular-nums">{o.aiPassRate}%</td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary-container px-2.5 py-0.5 font-label text-label-sm text-on-secondary-container">
+                          <span className={`inline-block h-2 w-2 rounded-full ${o.trackingEnabled ? "bg-success" : "bg-outline"}`} />
+                          {o.trackingEnabled ? "On" : "Off"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/office/officers/${o.employeeId}`)}
+                          className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1 font-label text-label-sm text-on-surface hover:bg-surface-container-low"
+                        >
+                          View
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )
+              ) : (
+                <>
               {/* Row 1 */}
               <tr className="hover:bg-surface-container-low">
                 <td className="px-4 py-3">
@@ -478,6 +564,8 @@ export const OfficeOfficersPage: React.FC = () => {
                   </div>
                 </td>
               </tr>
+                </>
+              )}
             </tbody>
           </table>
         </div>

@@ -1,16 +1,52 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { OfficeStitchLayout } from "./OfficeStitchLayout";
+import { isApiConfigured } from "../../services/v2ApiClient";
+import { officeApi, OfficeDashboardRes } from "../../services/officeApi";
 
 export const OfficeDashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const [liveData, setLiveData] = useState<OfficeDashboardRes | null>(null);
+
+  const loadDashboard = () => {
+    if (!isApiConfigured()) return;
+    officeApi
+      .getDashboard()
+      .then((res) => setLiveData(res))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadDashboard();
+  }, []);
+
+  const handleAcknowledge = async (id: string) => {
+    if (isApiConfigured()) {
+      await officeApi.acknowledgeIssue(id);
+      loadDashboard();
+    } else {
+      navigate(`/office/issues/${id}`);
+    }
+  };
+
+  const kpis = liveData?.kpis || {
+    openReported: 12,
+    inProgress: 9,
+    aiClosed30d: 48,
+    pendingVoteDispute: 3,
+    slaBreachRisk: 2,
+  };
+
+  const profileLabel = liveData?.office?.officeHeadName
+    ? `${liveData.office.officeHeadName} • Office Head`
+    : "Pravin Shinde • BDO - Office Head";
 
   return (
     <OfficeStitchLayout
       activeNav="dashboard"
       breadcrumbParent="Office Dashboard"
       breadcrumbCurrent="Overview"
-      profileLabel="Pravin Shinde • BDO - Office Head"
+      profileLabel={profileLabel}
       showHeaderSearch
     >
       {/* Main Operational Workspace */}
@@ -31,7 +67,7 @@ export const OfficeDashboardPage: React.FC = () => {
             </div>
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-                12
+                {kpis.openReported}
               </span>
               <span className="font-label text-label-md text-primary">+2 today</span>
             </div>
@@ -51,7 +87,7 @@ export const OfficeDashboardPage: React.FC = () => {
             </div>
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-                9
+                {kpis.inProgress}
               </span>
               <span className="font-body text-body-sm text-on-surface-variant">On track</span>
             </div>
@@ -68,7 +104,7 @@ export const OfficeDashboardPage: React.FC = () => {
             </div>
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-                3
+                {kpis.pendingVoteDispute}
               </span>
               <span className="font-label text-label-md text-ai-info">Requires attention</span>
             </div>
@@ -85,7 +121,7 @@ export const OfficeDashboardPage: React.FC = () => {
             </div>
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-headline text-headline-lg text-on-error-container tabular-nums">
-                2
+                {kpis.slaBreachRisk}
               </span>
               <span className="font-label text-label-md text-on-error-container">
                 Overdue / critical
@@ -143,6 +179,57 @@ export const OfficeDashboardPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant">
+                  {liveData ? (
+                    liveData.priorityQueue.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-6 text-center font-body text-body-md text-on-surface-variant">
+                          No open issues in this office yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      liveData.priorityQueue.map((item) => (
+                        <tr
+                          key={item.semanticIssueId}
+                          className="hover:bg-surface-container-low transition-colors duration-state-change"
+                        >
+                          <td className="px-4 py-3 font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
+                            {item.semanticIssueId}
+                          </td>
+                          <td className="px-4 py-3 font-body text-body-md text-on-surface">
+                            {item.category}
+                          </td>
+                          <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
+                            {item.villageOrCity || "—"}
+                          </td>
+                          <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
+                            {item.executionTrack || "Routine"}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="inline-flex items-center rounded-full bg-primary-container px-2.5 py-0.5 font-label text-label-sm text-on-primary-container">
+                              {item.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 font-body text-body-md text-on-surface tabular-nums whitespace-nowrap">
+                            {item.slaDeadlineAt ? new Date(item.slaDeadlineAt).toLocaleDateString() : "24h"}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                item.status === "REPORTED"
+                                  ? handleAcknowledge(item.semanticIssueId)
+                                  : navigate(`/office/issues/${item.semanticIssueId}`)
+                              }
+                              className="rounded border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-label text-label-md text-on-surface hover:bg-surface-container-low"
+                            >
+                              {item.status === "REPORTED" ? "Acknowledge" : "Open"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )
+                  ) : (
+                    <>
                   <tr className="hover:bg-surface-container-low transition-colors duration-state-change">
                     <td className="px-4 py-3 font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
                       RD-SAN-0142
@@ -262,6 +349,8 @@ export const OfficeDashboardPage: React.FC = () => {
                       </button>
                     </td>
                   </tr>
+                    </>
+                  )}
                 </tbody>
               </table>
             </div>

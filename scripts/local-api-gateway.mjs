@@ -32,6 +32,9 @@ const [
   workforceControllerMod,
   workforceDeptSvcMod,
   workforceAdminSvcMod,
+  workforceOpsControllerMod,
+  workforceOfficeSvcMod,
+  workforceJeSvcMod,
 ] = await Promise.all([
   loadHandler("services/iam-service/dist/controller/authController.js", "handler"),
   loadHandler("services/iam-service/dist/controller/authController.js", "authorizerHandler"),
@@ -42,6 +45,9 @@ const [
   import(pathToFileURL(path.join(ROOT, "services/workforce-service/dist/controller/deptController.js")).href),
   import(pathToFileURL(path.join(ROOT, "services/workforce-service/dist/service/impl/DeptServiceImpl.js")).href),
   import(pathToFileURL(path.join(ROOT, "services/workforce-service/dist/service/impl/AdminServiceImpl.js")).href),
+  import(pathToFileURL(path.join(ROOT, "services/workforce-service/dist/controller/workforceController.js")).href),
+  import(pathToFileURL(path.join(ROOT, "services/workforce-service/dist/service/impl/OfficeServiceImpl.js")).href),
+  import(pathToFileURL(path.join(ROOT, "services/workforce-service/dist/service/impl/JeServiceImpl.js")).href),
 ]);
 
 // Local in-memory store used ONLY when AWS credentials are absent
@@ -301,6 +307,88 @@ function createInitialWorkforceState() {
     unclaimed: [],
     aiAudits,
     settings: {},
+    officeSettings: {},
+    officers: [
+      {
+        employeeId: "MH-SAN-JE-042",
+        fullName: "Omkar Deshpande",
+        designation: "Junior Engineer (Roads)",
+        role: "FIELD_JE",
+        officialEmail: "omkar.deshpande@maharashtra.gov.in",
+        mobileNumber: "+91 9823042042",
+        departmentName: "Roads & Bridges Department",
+        officeId: "RD_SAN_MIR",
+        officeName: "Miraj Block Panchayat Samiti - Roads Cell",
+        state: "Maharashtra (MH)",
+        district: "Sangli (SAN)",
+        areaType: "BOTH",
+        officeHeadName: "Suresh Chavan",
+        assignedScope: ["Budhagaon (CT)", "Kupwad City", "Sangli Ward 12 (Wanlesswadi)"],
+        trackingEnabled: true,
+        status: "ACTIVE",
+        liveStatus: "ON_SITE",
+        lastLat: 16.8483,
+        lastLng: 74.5882,
+        lastPingAt: nowIso,
+        activeIssuesCount: 1,
+        aiPassRate: 94.2,
+        closed30d: 18,
+        rejectedProofs: 1,
+      },
+      {
+        employeeId: "MH-SAN-JE-043",
+        fullName: "Snehal Jadhav",
+        designation: "Junior Engineer (Roads)",
+        role: "FIELD_JE",
+        officialEmail: "snehal.jadhav@maharashtra.gov.in",
+        mobileNumber: "+91 9823042043",
+        departmentName: "Roads & Bridges Department",
+        officeId: "RD_SAN_MIR",
+        officeName: "Miraj Block Panchayat Samiti - Roads Cell",
+        state: "Maharashtra (MH)",
+        district: "Sangli (SAN)",
+        areaType: "RURAL",
+        officeHeadName: "Suresh Chavan",
+        assignedScope: ["Bedag", "Arag"],
+        trackingEnabled: true,
+        status: "ACTIVE",
+        liveStatus: "ON_DUTY",
+        lastLat: 16.8091,
+        lastLng: 74.7385,
+        lastPingAt: nowIso,
+        activeIssuesCount: 0,
+        aiPassRate: 91.5,
+        closed30d: 14,
+        rejectedProofs: 1,
+      },
+      {
+        employeeId: "MH-WS-JE-011",
+        fullName: "Prasad Patil",
+        designation: "Junior Engineer (Water Supply)",
+        role: "FIELD_JE",
+        officialEmail: "prasad.patil@maharashtra.gov.in",
+        mobileNumber: "+91 9823011011",
+        departmentName: "Water Supply Department",
+        officeId: "WS_SAN_MIR",
+        officeName: "Miraj Rural & Urban Water Supply Office",
+        state: "Maharashtra (MH)",
+        district: "Sangli (SAN)",
+        areaType: "BOTH",
+        officeHeadName: "Nitin Pawar",
+        assignedScope: ["Budhagaon (CT)", "Kupwad City"],
+        trackingEnabled: true,
+        status: "ACTIVE",
+        liveStatus: "ON_DUTY",
+        lastLat: 16.8856,
+        lastLng: 74.6335,
+        lastPingAt: nowIso,
+        activeIssuesCount: 0,
+        aiPassRate: 96.0,
+        closed30d: 11,
+        rejectedProofs: 0,
+      },
+    ],
+    dependencies: [],
     killSwitch: {
       PK: "CONFIG#GLOBAL", SK: "SOCIAL_KILL_SWITCH",
       enabled: false, paused: false, reason: "Automated escalation active", updatedAt: nowIso, updatedBy: "System Admin",
@@ -312,7 +400,12 @@ function createInitialWorkforceState() {
 let wfState = (() => {
   try {
     if (fs.existsSync(LOCAL_WORKFORCE_PATH)) {
-      return JSON.parse(fs.readFileSync(LOCAL_WORKFORCE_PATH, "utf8"));
+      const parsed = JSON.parse(fs.readFileSync(LOCAL_WORKFORCE_PATH, "utf8"));
+      const def = createInitialWorkforceState();
+      parsed.officers ||= def.officers;
+      parsed.dependencies ||= [];
+      parsed.officeSettings ||= {};
+      return parsed;
     }
   } catch {
     // ignore corrupt local state
@@ -484,6 +577,315 @@ const localDeptAdminRepo = {
 const localDeptService = new workforceDeptSvcMod.DeptServiceImpl(localDeptAdminRepo, localSeedRepo);
 const localAdminService = new workforceAdminSvcMod.AdminServiceImpl(localAdminRepo);
 const localWorkforceHandler = workforceControllerMod.createDeptHandler(localDeptService, localAdminService);
+
+function toWorkforceIssueRecord(iss) {
+  if (!iss) return null;
+  const officeId = iss.officeId || `${iss.departmentCode || "RD"}_${iss.districtCode || "SAN"}_MIR`;
+  return {
+    semanticIssueId: iss.semanticIssueId,
+    title: iss.title || iss.subcategory || "Civic Issue",
+    description: iss.description || iss.aiSummary || "",
+    category: iss.subcategory || iss.categoryCode || iss.departmentCode || "POTHOLE",
+    deptCode: iss.departmentCode || iss.categoryCode || "RD",
+    officeId,
+    officeName: iss.officeName || "Miraj Office",
+    districtCode: iss.districtCode || "SAN",
+    villageOrCity: iss.villageOrCity || iss.areaName || "Sangli",
+    reportedAddress: iss.reportedAddress || iss.address || "Sangli District",
+    status: iss.status || "REPORTED",
+    priority: iss.severity || "MEDIUM",
+    executionTrack: iss.executionTrack,
+    beforeImageKey: iss.beforeMedia?.trackingId || iss.beforeImageKey,
+    beforeThumbnailKey: iss.beforeMedia?.thumbnail || iss.beforeMedia?.url,
+    afterImageKey: iss.afterMedia?.trackingId || iss.afterImageKey,
+    afterThumbnailKey: iss.afterMedia?.thumbnail || iss.afterMedia?.url,
+    beforeLat: Number(iss.latitude ?? iss.beforeLat ?? 16.8483),
+    beforeLng: Number(iss.longitude ?? iss.beforeLng ?? 74.5882),
+    createdAt: iss.createdAt || new Date().toISOString(),
+    acknowledgedAt: iss.acknowledgedAt,
+    assignedJeId: iss.assignedJeId,
+    assignedJeName: iss.assignedJeName,
+    assignedAtEpoch: iss.assignedAtEpoch,
+    slaDeadlineAt: iss.aiResolutionDeadline || iss.slaDeadlineAt,
+    slaDeadlineEpoch: iss.aiResolutionDeadline
+      ? Math.floor(Date.parse(iss.aiResolutionDeadline) / 1000)
+      : undefined,
+    supportersCount: iss.supportersCount ?? 1,
+    aiVerificationResult: iss.aiVerificationResult,
+    timeline: iss.timeline || [],
+    citizenDisputeDeadline: iss.citizenDisputeDeadline,
+    repeatDefectFlag: Boolean(iss.repeatDefectFlag),
+  };
+}
+
+const localOfficeJeRepo = {
+  async getOfficeMetadata(officeId) {
+    const found = wfState.offices.find((o) => o.officeId === officeId);
+    const deptCode = found?.deptCode || officeId.split("_")[0] || "RD";
+    const districtCode = found?.districtCode || officeId.split("_")[1] || "SAN";
+    const dept = wfState.departments.find((d) => d.deptCode === deptCode);
+    const rawType = String(found?.officeType || "BOTH").toUpperCase();
+    return {
+      officeId,
+      officeName: found?.name || `${officeId} Office`,
+      deptCode,
+      departmentName: dept?.deptName || `${deptCode} Department`,
+      state: "Maharashtra (MH)",
+      district: `${districtCode === "SAN" ? "Sangli" : districtCode} (${districtCode})`,
+      districtCode,
+      areaType: rawType === "URBAN" || rawType === "RURAL" ? rawType : "BOTH",
+      officeHeadName: found?.headName || "Office Head",
+      officeHeadUserId: `off_${officeId.toLowerCase()}`,
+      villagesOrCitiesCovered: found?.coveredAreas || [],
+      issuesSolved: found?.categories || [],
+      settings: wfState.officeSettings[officeId] || {
+        workingHours: "09:30 AM – 06:00 PM",
+        slaWarningSms: true,
+        aiRejectEmail: true,
+        citizenDisputePush: true,
+        defaultLiveTracking: true,
+      },
+    };
+  },
+  async saveOfficeSettings(officeId, settings) {
+    wfState.officeSettings[officeId] = settings;
+    saveWfState();
+  },
+  async listOfficeIssues(officeId) {
+    return Array.from(localIssues.values())
+      .map(toWorkforceIssueRecord)
+      .filter((i) => i && i.officeId === officeId);
+  },
+  async getIssueById(id) {
+    const raw = localIssues.get(id);
+    if (!raw) return null;
+    return toWorkforceIssueRecord(raw);
+  },
+  async getMediaKeyByTrackingId(id) {
+    const rec = getLocalMedia(id);
+    if (!rec) return null;
+    return { s3Bucket: "local-dev", s3RawKey: id };
+  },
+  async signS3Key(key) {
+    if (!key) return undefined;
+    if (String(key).startsWith("http://") || String(key).startsWith("https://") || String(key).startsWith("data:")) {
+      return key;
+    }
+    return `http://127.0.0.1:${PORT}/local-s3/${encodeURIComponent(String(key))}`;
+  },
+  async acknowledgeIssue(id, actor, note) {
+    const iss = localIssues.get(id);
+    if (!iss) throw new Error(`Issue ${id} not found`);
+    const now = new Date().toISOString();
+    iss.status = "ACKNOWLEDGED";
+    iss.acknowledgedAt = now;
+    iss.timeline = [...(iss.timeline || []), { status: "ACKNOWLEDGED", actor, timestamp: now, note: note || "Acknowledged by Office Head" }];
+    saveLocalIssues();
+    return now;
+  },
+  async assignIssuesToJe(ids, officer, actor) {
+    const now = new Date().toISOString();
+    for (const id of ids) {
+      const iss = localIssues.get(id);
+      if (!iss) continue;
+      iss.status = "WORK_ASSIGNED";
+      iss.assignedJeId = officer.employeeId;
+      iss.assignedJeName = officer.fullName;
+      iss.delegatedToName = officer.fullName;
+      iss.assignedAtEpoch = Math.floor(Date.now() / 1000);
+      iss.timeline = [...(iss.timeline || []), { status: "WORK_ASSIGNED", actor, timestamp: now, note: `Assigned to ${officer.fullName}` }];
+      officer.activeIssuesCount = (officer.activeIssuesCount || 0) + 1;
+    }
+    saveLocalIssues();
+    saveWfState();
+    return ids.length;
+  },
+  async transferIssue(id, _fromOff, toOff, dept, reason, actor) {
+    const iss = localIssues.get(id);
+    if (!iss) return;
+    iss.status = "TRANSFERRED";
+    iss.officeId = toOff;
+    iss.departmentCode = dept;
+    iss.timeline = [...(iss.timeline || []), { status: "TRANSFERRED", actor, timestamp: new Date().toISOString(), note: reason }];
+    saveLocalIssues();
+  },
+  async respondToTransfer(id, _off, action, officer, reason, actor) {
+    const iss = localIssues.get(id);
+    if (!iss) return "ACKNOWLEDGED";
+    iss.status = action === "ACCEPT" ? (officer ? "WORK_ASSIGNED" : "ACKNOWLEDGED") : "RETURNED";
+    if (officer) {
+      iss.assignedJeId = officer.employeeId;
+      iss.assignedJeName = officer.fullName;
+    }
+    iss.timeline = [...(iss.timeline || []), { status: iss.status, actor, timestamp: new Date().toISOString(), note: reason }];
+    saveLocalIssues();
+    return iss.status;
+  },
+  async createBlockedDependency(params) {
+    wfState.dependencies.push({
+      linkedTicketId: params.linkedTicketId,
+      parentIssueId: params.parentIssueId,
+      requesterOfficeId: params.requesterOfficeId,
+      blockingOfficeId: params.blockingOfficeId,
+      blockingDeptCode: params.blockingDeptCode,
+      blockerReason: params.blockerReason,
+      slaPausedAt: params.slaPausedAt,
+      depSlaDeadline: params.depSlaDeadline,
+      status: "WAITING_ACK",
+    });
+    const iss = localIssues.get(params.parentIssueId);
+    if (iss) {
+      iss.status = "BLOCKED_DEPENDENCY";
+      iss.timeline = [...(iss.timeline || []), { status: "BLOCKED_DEPENDENCY", actor: params.actor, timestamp: new Date().toISOString(), note: params.blockerReason }];
+      saveLocalIssues();
+    }
+    saveWfState();
+  },
+  async clearBlockedDependency(params) {
+    const dep = wfState.dependencies.find((d) => d.linkedTicketId === params.linkedTicketId);
+    if (dep) dep.status = "CLEARED";
+    const iss = localIssues.get(params.parentIssueId);
+    if (iss) {
+      iss.status = "WORK_ASSIGNED";
+      iss.timeline = [...(iss.timeline || []), { status: "WORK_ASSIGNED", actor: params.actor, timestamp: new Date().toISOString(), note: params.remarks || "Dependency cleared" }];
+      saveLocalIssues();
+    }
+    saveWfState();
+  },
+  async listOfficeDependencies(officeId) {
+    return {
+      waitingOnOthers: wfState.dependencies.filter((d) => d.requesterOfficeId === officeId),
+      blockingOthers: wfState.dependencies.filter((d) => d.blockingOfficeId === officeId),
+    };
+  },
+  async discardOrRejectFlag(id, action, remarks, actor) {
+    const iss = localIssues.get(id);
+    const next = action === "DISCARD" ? "DISCARDED" : "WORK_ASSIGNED";
+    if (iss) {
+      iss.status = next;
+      iss.timeline = [...(iss.timeline || []), { status: next, actor, timestamp: new Date().toISOString(), note: remarks }];
+      saveLocalIssues();
+    }
+    return next;
+  },
+  async listFieldOfficers(officeId) {
+    return wfState.officers.filter((o) => o.officeId === officeId);
+  },
+  async getFieldOfficer(officeId, employeeId) {
+    return wfState.officers.find((o) => o.officeId === officeId && o.employeeId === employeeId) || null;
+  },
+  async createFieldOfficer(officer) {
+    wfState.officers.push(officer);
+    saveWfState();
+  },
+  async updateFieldOfficerStatus(officeId, employeeId, status) {
+    const off = wfState.officers.find((o) => o.officeId === officeId && o.employeeId === employeeId);
+    if (off) {
+      off.status = status;
+      saveWfState();
+    }
+  },
+  async updateFieldOfficerLocation(officeId, employeeId, lat, lng, recordedAt) {
+    const off = wfState.officers.find((o) => o.officeId === officeId && o.employeeId === employeeId);
+    if (off) {
+      off.lastLat = lat;
+      off.lastLng = lng;
+      off.lastPingAt = recordedAt;
+      off.liveStatus = "ON_SITE";
+      saveWfState();
+    }
+  },
+  async listJeTasks(officeId, employeeId) {
+    return Array.from(localIssues.values())
+      .map(toWorkforceIssueRecord)
+      .filter((i) => i && i.officeId === officeId && (!i.assignedJeId || i.assignedJeId === employeeId));
+  },
+  async selectJeExecutionTrack(id, track, nextStatus, slaDeadlineAt, _epoch, actor) {
+    const iss = localIssues.get(id);
+    if (!iss) return;
+    iss.executionTrack = track;
+    iss.status = nextStatus;
+    iss.aiResolutionDeadline = slaDeadlineAt;
+    iss.timeline = [...(iss.timeline || []), { status: nextStatus, actor, timestamp: new Date().toISOString(), note: `Track ${track} selected` }];
+    saveLocalIssues();
+  },
+  async markJeRedFlagged(id, reasonCode, remarks, _proofKey, actor) {
+    const iss = localIssues.get(id);
+    if (!iss) return;
+    iss.status = "RED_FLAGGED";
+    iss.redFlag = { reasonCode, explanation: remarks, flaggedByOfficerName: actor, flaggedAt: new Date().toISOString() };
+    iss.timeline = [...(iss.timeline || []), { status: "RED_FLAGGED", actor, timestamp: new Date().toISOString(), note: remarks }];
+    saveLocalIssues();
+  },
+  async postJeProgressUpdate(id, nextStatus, note, actor) {
+    const iss = localIssues.get(id);
+    const timestamp = new Date().toISOString();
+    if (iss) {
+      iss.status = nextStatus;
+      iss.timeline = [...(iss.timeline || []), { status: nextStatus, actor, timestamp, note }];
+      saveLocalIssues();
+    }
+    return { status: nextStatus, timestamp };
+  },
+  async recordAiVerificationOutcome(params) {
+    const iss = localIssues.get(params.semanticIssueId);
+    if (!iss) return;
+    iss.status = params.nextStatus;
+    iss.aiVerificationResult = params.result;
+    if (params.citizenDisputeDeadline) iss.citizenDisputeDeadline = params.citizenDisputeDeadline;
+    if (params.afterImageKey) {
+      const url = `http://127.0.0.1:${PORT}/local-s3/${encodeURIComponent(params.afterImageKey)}`;
+      iss.afterMedia = { type: "IMAGE", url, thumbnail: url, submittedBy: params.actor, submittedAt: new Date().toISOString(), resolutionNotes: params.remarks || "AI verified proof" };
+    }
+    iss.timeline = [...(iss.timeline || []), { status: params.nextStatus, actor: params.actor, timestamp: new Date().toISOString(), note: params.result.reasoning }];
+    saveLocalIssues();
+  },
+  async listAiAuditHistoryForJe() {
+    return wfState.aiAudits || [];
+  },
+  async publishWorkforceEvent() {},
+};
+
+const localGisTransferClient = {
+  async resolveOfficeForDept(_lat, _lng, deptCode) {
+    const found = wfState.offices.find((o) => o.deptCode === String(deptCode || "").toUpperCase());
+    return found ? { officeId: found.officeId, officeName: found.name } : null;
+  },
+};
+
+const localAiVerificationClient = {
+  async verifyFix(payload, correlationId) {
+    try {
+      const resp = await fetch(`${process.env.AI_GATEWAY_LOCAL_URL}/internal/v1/ai/verify-fix`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Correlation-ID": correlationId },
+        body: JSON.stringify(payload),
+      });
+      const json = await resp.json();
+      if (json?.success && json.data) return json.data;
+    } catch {
+      // Fallback when local Python AI service is unavailable
+    }
+    return {
+      decision: "CLOSED_AI_VERIFIED",
+      gate1Passed: true,
+      gate1FailureReason: null,
+      distanceMeters: 4.2,
+      pHashDistance: 14,
+      clarityScore: 88,
+      sceneMatchScore: 91,
+      fixConfidenceScore: 90,
+      categoryVisibility: "VISUAL",
+      reasoning: "Resolution proof accepted in local verification mode.",
+      providerUsed: "GEMINI_FLASH",
+    };
+  },
+};
+
+const localWorkforceOpsHandler = workforceOpsControllerMod.createWorkforceHandler(
+  new workforceOfficeSvcMod.OfficeServiceImpl(localOfficeJeRepo, localGisTransferClient),
+  new workforceJeSvcMod.JeServiceImpl(localOfficeJeRepo, localAiVerificationClient)
+);
 
 function readRawBody(req) {
   return new Promise((resolve, reject) => {
@@ -1760,9 +2162,12 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    if (pathname.startsWith("/v1/ai/") && method === "POST") {
+    if ((pathname.startsWith("/v1/ai/") || pathname.startsWith("/internal/v1/ai/")) && method === "POST") {
       try {
-        const aiResp = await fetch(`${process.env.AI_GATEWAY_LOCAL_URL}${pathname}`, {
+        const aiPath = pathname.startsWith("/internal/v1/ai/")
+          ? pathname
+          : pathname;
+        const aiResp = await fetch(`${process.env.AI_GATEWAY_LOCAL_URL}${aiPath}`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-Correlation-ID": correlationId },
           body: bodyStr || "{}",
@@ -1902,6 +2307,48 @@ const server = http.createServer(async (req, res) => {
           200
         )
       );
+    }
+
+    if (USE_LOCAL_STORE && (pathname.startsWith("/v1/office/") || pathname.startsWith("/v1/je/"))) {
+      const authHeader = String(req.headers?.authorization || "");
+      let claims = null;
+      if (authHeader.startsWith("Bearer ")) {
+        const parts = authHeader.slice(7).trim().split(".");
+        if (parts.length >= 2) {
+          try {
+            claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+          } catch {
+            claims = null;
+          }
+        }
+      }
+      const devOfficeId = String(req.headers?.["x-dev-office-id"] || "").trim() || "RD_SAN_MIR";
+      const devEmpId = String(req.headers?.["x-dev-employee-id"] || "").trim() || "MH-SAN-JE-042";
+      if (!claims?.userId) {
+        const parts = devOfficeId.split("_");
+        const deptCode = parts[0] || "RD";
+        const districtCode = parts[1] || "SAN";
+        if (pathname.startsWith("/v1/je/")) {
+          claims = {
+            userId: devEmpId,
+            employeeId: devEmpId,
+            role: "FIELD_JE",
+            deptCode,
+            districtCode,
+            officeId: devOfficeId,
+          };
+        } else {
+          claims = {
+            userId: `off_${devOfficeId.toLowerCase()}`,
+            role: "OFFICE_HEAD",
+            deptCode,
+            districtCode,
+            officeId: devOfficeId,
+          };
+        }
+      }
+      const result = await localWorkforceOpsHandler(toApiGwEvent(req, url, bodyStr, claims));
+      return sendLambdaResponse(res, result);
     }
 
     if (USE_LOCAL_STORE && (pathname.startsWith("/v1/admin/") || pathname.startsWith("/v1/dept/"))) {

@@ -2,17 +2,21 @@
   "name": "workforce-service",
   "version": "1.0.0",
   "private": true,
-  "description": "JanSetu v3 Node.js 20 TypeScript Workforce Service (Department Portal, S3 Seed Lookup, EventBridge Intake Consumer)",
+  "description": "JanSetu v3 Node.js 20 TypeScript Workforce Service (Department/Admin Portal, Office/JE Ops, S3 Seed Lookup, EventBridge Consumer)",
   "scripts": {
     "build": "tsc",
-    "test": "tsc -p tsconfig.test.json && node --test dist-test/tests/*.test.js"
+    "dev:local": "npm run build && node dist/localServer.js",
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/tests/*.test.js dist-test/src/test/*.test.js"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.600.0",
     "@aws-sdk/client-eventbridge": "^3.600.0",
+    "@aws-sdk/client-lambda": "^3.600.0",
     "@aws-sdk/client-s3": "^3.600.0",
     "@aws-sdk/client-scheduler": "^3.600.0",
-    "@aws-sdk/lib-dynamodb": "^3.600.0"
+    "@aws-sdk/lib-dynamodb": "^3.600.0",
+    "@aws-sdk/s3-request-presigner": "^3.600.0",
+    "aws-xray-sdk-core": "^3.6.0"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.140",

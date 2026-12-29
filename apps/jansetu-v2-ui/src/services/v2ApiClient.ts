@@ -1572,3 +1572,57 @@ function mapAdminDeptDto(raw: Record<string, unknown>): AdminDepartmentSummary {
     createdAt: raw.createdAt ? String(raw.createdAt) : undefined,
   };
 }
+
+// ============================================================================
+// LLD-2 Office Head & Field JE Unified Request Helpers
+// ============================================================================
+
+export function getAuthToken(): string {
+  return (
+    window.localStorage.getItem(TOKEN_STORAGE_KEY) ||
+    window.sessionStorage.getItem(TOKEN_STORAGE_KEY) ||
+    ""
+  );
+}
+
+export function setAuthToken(token: string) {
+  window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+}
+
+export async function v2Request<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const correlationId = generateCorrelationId();
+  const token = getAuthToken();
+  const devOfficeId = window.localStorage.getItem("jansetu_dev_office_id") || "";
+  const devEmployeeId = window.localStorage.getItem("jansetu_dev_employee_id") || "";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Correlation-ID": correlationId,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(devOfficeId ? { "X-Dev-Office-Id": devOfficeId } : {}),
+    ...(devEmployeeId ? { "X-Dev-Employee-Id": devEmployeeId } : {}),
+    ...((options.headers as Record<string, string>) || {}),
+  };
+
+  const resp = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+  });
+
+  const json = (await resp.json()) as ApiEnvelope<T>;
+  if (!resp.ok || !json.success) {
+    throw new V2ApiError(
+      json.error?.details || json.message || `Request failed (${resp.status})`,
+      json.statusCode || resp.status,
+      json.error?.errorCode || `HTTP_${resp.status}`,
+      json.error?.details
+    );
+  }
+  return json.data as T;
+}
+
+export function isApiConfigured(): boolean {
+  return Boolean(API_BASE_URL);
+}

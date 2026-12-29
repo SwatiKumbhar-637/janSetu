@@ -31,10 +31,10 @@ const SECTIONS = [
     screens: [
       { id: "1", name: "Office Dashboard Overview", to: "/office/dashboard" },
       { id: "2", name: "Issues Queue", to: "/office/issues" },
-      { id: "3", name: "Issue Detail, Triage & AI Verification", to: "/office/issues/iss-1" },
+      { id: "3", name: "Issue Detail, Triage & AI Verification", to: "/office/issues/SAN-MIR-RD-2026-0001" },
       { id: "4", name: "Field Officers Directory", to: "/office/officers" },
       { id: "5", name: "Add Field JE / Sub-Officer", to: "/office/officers/new" },
-      { id: "6", name: "Officer Profile & Tracking", to: "/office/officers/je-01" },
+      { id: "6", name: "Officer Profile & Tracking", to: "/office/officers/MH-SAN-JE-042" },
       { id: "7", name: "Reports & SLA", to: "/office/reports" },
       { id: "8", name: "Territory & Live Field Map", to: "/office/map" },
       { id: "9", name: "Transfers & Dependencies", to: "/office/transfers" },
