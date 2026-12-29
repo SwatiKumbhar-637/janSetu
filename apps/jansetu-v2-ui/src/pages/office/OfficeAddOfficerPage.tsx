@@ -1,9 +1,73 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { OfficeStitchLayout } from "./OfficeStitchLayout";
+import { isApiConfigured } from "../../services/v2ApiClient";
+import { officeApi } from "../../services/officeApi";
 
 export const OfficeAddOfficerPage: React.FC = () => {
   const navigate = useNavigate();
+
+  const [officeMeta, setOfficeMeta] = useState({
+    departmentName: "Roads & Bridges (RD)",
+    officeName: "Miraj Block Panchayat Samiti - Roads Cell (RD_SAN_MIR)",
+    state: "Maharashtra (MH)",
+    district: "Sangli (SAN)",
+    areaType: "BOTH (Urban + Rural)",
+    officeHeadName: "Pravin Shinde (BDO)",
+  });
+
+  const [fullName, setFullName] = useState("Amit Kulkarni");
+  const [designation, setDesignation] = useState("Junior Engineer - Roads");
+  const [employeeId, setEmployeeId] = useState("MH-SAN-JE-042");
+  const [officialEmail, setOfficialEmail] = useState("amit.kulkarni@maharashtra.gov.in");
+  const [mobileNumber, setMobileNumber] = useState("+91 98XXXXXX45");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    if (!isApiConfigured()) return;
+    officeApi
+      .getDashboard()
+      .then((res) => {
+        setOfficeMeta({
+          departmentName: `${res.office.departmentName} (${res.office.deptCode})`,
+          officeName: `${res.office.officeName} (${res.office.officeId})`,
+          state: res.office.state,
+          district: res.office.district,
+          areaType: res.office.areaType,
+          officeHeadName: res.office.officeHeadName,
+        });
+      })
+      .catch(() => {
+        // Keep default display values if not authenticated yet
+      });
+  }, []);
+
+  const handleSubmit = async () => {
+    setErrorMsg("");
+    if (!isApiConfigured()) {
+      navigate("/office/officers");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await officeApi.createOfficer({
+        fullName,
+        designation,
+        employeeId,
+        role: "FIELD_JE",
+        officialEmail,
+        mobileNumber,
+        assignedScope: ["Budhagaon (CT)", "Kupwad"],
+        trackingEnabled: true,
+      });
+      navigate("/office/officers");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to create Field JE.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <OfficeStitchLayout
@@ -42,29 +106,27 @@ export const OfficeAddOfficerPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
               <div>
                 <p className="font-label text-label-sm text-on-surface-variant">Department</p>
-                <p className="font-body text-body-md text-on-surface">Roads &amp; Bridges (RD)</p>
+                <p className="font-body text-body-md text-on-surface">{officeMeta.departmentName}</p>
               </div>
               <div className="sm:col-span-2">
                 <p className="font-label text-label-sm text-on-surface-variant">Office Name</p>
-                <p className="font-body text-body-md text-on-surface">
-                  Miraj Block Panchayat Samiti - Roads Cell (RD_SAN_MIR)
-                </p>
+                <p className="font-body text-body-md text-on-surface">{officeMeta.officeName}</p>
               </div>
               <div>
                 <p className="font-label text-label-sm text-on-surface-variant">State</p>
-                <p className="font-body text-body-md text-on-surface">Maharashtra (MH)</p>
+                <p className="font-body text-body-md text-on-surface">{officeMeta.state}</p>
               </div>
               <div>
                 <p className="font-label text-label-sm text-on-surface-variant">District</p>
-                <p className="font-body text-body-md text-on-surface">Sangli (SAN)</p>
+                <p className="font-body text-body-md text-on-surface">{officeMeta.district}</p>
               </div>
               <div>
                 <p className="font-label text-label-sm text-on-surface-variant">Area Type</p>
-                <p className="font-body text-body-md text-on-surface">BOTH (Urban + Rural)</p>
+                <p className="font-body text-body-md text-on-surface">{officeMeta.areaType}</p>
               </div>
               <div className="sm:col-span-3">
                 <p className="font-label text-label-sm text-on-surface-variant">Office Head</p>
-                <p className="font-body text-body-md text-on-surface">Pravin Shinde (BDO)</p>
+                <p className="font-body text-body-md text-on-surface">{officeMeta.officeHeadName}</p>
               </div>
             </div>
           </section>
@@ -81,7 +143,8 @@ export const OfficeAddOfficerPage: React.FC = () => {
                 <input
                   id="je-name"
                   type="text"
-                  defaultValue="Amit Kulkarni"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
                   className="w-full rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
               </div>
@@ -95,7 +158,8 @@ export const OfficeAddOfficerPage: React.FC = () => {
                 <input
                   id="je-designation"
                   type="text"
-                  defaultValue="Junior Engineer - Roads"
+                  value={designation}
+                  onChange={(e) => setDesignation(e.target.value)}
                   className="w-full rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
               </div>
@@ -107,7 +171,8 @@ export const OfficeAddOfficerPage: React.FC = () => {
                 <input
                   id="je-empid"
                   type="text"
-                  defaultValue="MH-SAN-JE-042"
+                  value={employeeId}
+                  onChange={(e) => setEmployeeId(e.target.value)}
                   className="w-full rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 font-mono text-mono-md text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
               </div>
@@ -132,7 +197,8 @@ export const OfficeAddOfficerPage: React.FC = () => {
                 <input
                   id="je-email"
                   type="email"
-                  defaultValue="amit.kulkarni@maharashtra.gov.in"
+                  value={officialEmail}
+                  onChange={(e) => setOfficialEmail(e.target.value)}
                   className="w-full rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
               </div>
@@ -143,12 +209,19 @@ export const OfficeAddOfficerPage: React.FC = () => {
                 <input
                   id="je-mobile"
                   type="tel"
-                  defaultValue="+91 98XXXXXX45"
+                  value={mobileNumber}
+                  onChange={(e) => setMobileNumber(e.target.value)}
                   className="w-full rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
               </div>
             </div>
           </section>
+
+          {errorMsg && (
+            <p className="rounded border border-error bg-error-container/40 px-3 py-2 font-body text-body-sm text-on-error-container">
+              {errorMsg}
+            </p>
+          )}
 
           {/* 3. Footer Actions */}
           <div className="border-t border-outline-variant pt-gutter-lg flex flex-wrap items-center justify-end gap-gutter-md">
@@ -161,10 +234,11 @@ export const OfficeAddOfficerPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => navigate("/office/officers")}
-              className="rounded bg-primary px-5 py-2 font-label text-label-lg text-on-primary hover:opacity-95"
+              disabled={submitting}
+              onClick={handleSubmit}
+              className="rounded bg-primary px-5 py-2 font-label text-label-lg text-on-primary hover:opacity-95 disabled:opacity-60"
             >
-              Create Field JE &amp; Send OTP Invite
+              {submitting ? "Creating..." : "Create Field JE & Send OTP Invite"}
             </button>
           </div>
         </div>

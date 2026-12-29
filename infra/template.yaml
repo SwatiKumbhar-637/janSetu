@@ -613,6 +613,46 @@ Resources:
         - EventBridgePutEventsPolicy:
             EventBusName: !Ref JanSetuEventBus
 
+  WorkforceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "jansetu-workforce-${StageName}"
+      CodeUri: ../services/workforce-service/
+      Handler: dist/controller/workforceController.handler
+      Timeout: 25
+      Environment:
+        Variables:
+          AI_GATEWAY_FUNCTION_NAME: !Sub "jansetu-ai-gateway-${StageName}"
+          GIS_FUNCTION_NAME: !Ref GisServiceFunction
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref JanSetuMasterTable
+        - S3ReadPolicy:
+            BucketName: !Ref MediaRawBucket
+        - S3ReadPolicy:
+            BucketName: !Ref MediaProcessedBucket
+        - EventBridgePutEventsPolicy:
+            EventBusName: !Ref JanSetuEventBus
+        - LambdaInvokePolicy:
+            FunctionName: !Sub "jansetu-ai-gateway-${StageName}"
+        - LambdaInvokePolicy:
+            FunctionName: !Ref GisServiceFunction
+      Events:
+        OfficeProxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/office/{proxy+}
+            Method: ANY
+            Auth: { Authorizer: JwtAuthorizer }
+        JeProxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/je/{proxy+}
+            Method: ANY
+            Auth: { Authorizer: JwtAuthorizer }
+
   NotificationConsumerFunction:
     Type: AWS::Serverless::Function
     Properties:
