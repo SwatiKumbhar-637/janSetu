@@ -9,7 +9,9 @@
     "areaId": "MUS_KW",
     "areaName": "Ward K-West (Andheri West)",
     "defaultOfficeCode": "KW",
-    "gramPanchayatOrULB": "BMC Ward K-West"
+    "gramPanchayatOrULB": "BMC Ward K-West",
+    "lat": 19.1197,
+    "lng": 72.8464
   },
   {
     "stateCode": "MH",
@@ -21,6 +23,8 @@
     "areaId": "MUS_L",
     "areaName": "Ward L (Kurla)",
     "defaultOfficeCode": "L",
-    "gramPanchayatOrULB": "BMC Ward L"
+    "gramPanchayatOrULB": "BMC Ward L",
+    "lat": 19.0726,
+    "lng": 72.8845
   }
 ]

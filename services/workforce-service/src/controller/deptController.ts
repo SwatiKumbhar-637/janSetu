@@ -102,6 +102,15 @@ export function createDeptHandler(
         return finish(200, data, "Area seed data loaded");
       }
 
+      if (method === "GET" && path === "/v1/dept/issue-categories") {
+        const data = await service.getIssueCategories(claims, {
+          deptCode: query.deptCode,
+          stateCode: query.stateCode,
+          districtCode: query.districtCode,
+        });
+        return finish(200, data, "Department issue categories loaded");
+      }
+
       // 2. Dashboard
       if (method === "GET" && path === "/v1/dept/dashboard") {
         const data = await service.getDashboard(claims, {

@@ -8,6 +8,7 @@ import {
   DeptSettingsEntity,
   DistrictSeedItem,
   EscalationItemDto,
+  IssueMapSeedItem,
   IssueReportedEventDetail,
   IssueRoutingResult,
   NudgeEscalationReq,
@@ -33,13 +34,14 @@ export interface IDeptService {
     taluka?: string,
     areaType?: string
   ): Promise<AreaSeedItem[]>;
+  getIssueCategories(claims: UserClaimsDto, query?: DeptScopeQuery): Promise<IssueMapSeedItem[]>;
   getDashboard(claims: UserClaimsDto, query?: DeptScopeQuery): Promise<DeptDashboardRes>;
   listOffices(claims: UserClaimsDto, query?: DeptScopeQuery): Promise<OfficeDto[]>;
   createOffice(claims: UserClaimsDto, req: CreateOfficeReq): Promise<OfficeDto>;
   getOfficeDetail(
     claims: UserClaimsDto,
     officeId: string
-  ): Promise<{ office: OfficeDto; issueCount: number }>;
+  ): Promise<{ office: OfficeDto; issueCount: number; recentIssues: EscalationItemDto[] }>;
   updateOffice(claims: UserClaimsDto, officeId: string, req: UpdateOfficeReq): Promise<OfficeDto>;
   resendOfficeOtp(claims: UserClaimsDto, officeId: string): Promise<OfficeDto>;
   getEscalations(

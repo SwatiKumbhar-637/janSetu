@@ -6,7 +6,10 @@
     "districtName": "Mumbai Suburban",
     "legacyCode": "MUM",
     "source": "urban_wards.geojson",
-    "status": "Active"
+    "status": "Active",
+    "lat": 19.1136,
+    "lng": 72.8697,
+    "hierarchyTypes": ["URBAN"]
   },
   {
     "stateCode": "MH",
@@ -15,7 +18,10 @@
     "districtName": "Mumbai City",
     "legacyCode": "MUM",
     "source": "urban_wards.geojson / Excel",
-    "status": "Active"
+    "status": "Active",
+    "lat": 18.975,
+    "lng": 72.8258,
+    "hierarchyTypes": ["URBAN"]
   },
   {
     "stateCode": "MH",
@@ -24,7 +30,10 @@
     "districtName": "Satara",
     "legacyCode": "SAT",
     "source": "rural_blocks.geojson",
-    "status": "Active"
+    "status": "Active",
+    "lat": 17.6805,
+    "lng": 74.0183,
+    "hierarchyTypes": ["URBAN", "RURAL"]
   },
   {
     "stateCode": "MH",
@@ -33,7 +42,10 @@
     "districtName": "Sangli",
     "legacyCode": "SAN",
     "source": "Excel",
-    "status": "Active"
+    "status": "Active",
+    "lat": 16.8524,
+    "lng": 74.5815,
+    "hierarchyTypes": ["URBAN", "RURAL"]
   },
   {
     "stateCode": "MH",
@@ -42,7 +54,10 @@
     "districtName": "Kolhapur",
     "legacyCode": "KOL",
     "source": "Excel",
-    "status": "Active"
+    "status": "Active",
+    "lat": 16.705,
+    "lng": 74.2433,
+    "hierarchyTypes": ["URBAN", "RURAL"]
   },
   {
     "stateCode": "MH",
@@ -51,6 +66,9 @@
     "districtName": "Pune",
     "legacyCode": "PUN",
     "source": "Excel",
-    "status": "Active"
+    "status": "Active",
+    "lat": 18.5204,
+    "lng": 73.8567,
+    "hierarchyTypes": ["URBAN", "RURAL"]
   }
 ]

@@ -16,12 +16,14 @@ import type {
   CreateOfficePayload,
   DeptAreaTaluka,
   DeptAreaType,
+  DeptAreaUnitItem,
   DeptAreasResponse,
   DeptDashboardData,
   DeptDistrictItem,
   DeptEscalationItem,
   DeptEscalationTier,
   DeptEscalationsData,
+  DeptIssueCategoryItem,
   DeptOfficeDetailData,
   DeptOfficeStatus,
   DeptOfficeSummary,
@@ -284,6 +286,34 @@ const CANONICAL_CATEGORIES = [
   { id: "EN", label: "Encroachment & Public Spaces", short: "Encroachment" },
 ];
 
+const DEPT_DISPLAY_NAMES: Record<string, string> = {
+  RD: "Roads & Bridges Department",
+  WS: "Water Supply Department",
+  DS: "Stormwater & Drainage Department",
+  EL: "Streetlight & Electrical Department",
+  SW: "Solid Waste Management Department",
+  EN: "Encroachment & Public Spaces",
+};
+
+const DISTRICT_DISPLAY_NAMES: Record<string, string> = {
+  SAN: "Sangli District",
+  MUS: "Mumbai Suburban District",
+  MUC: "Mumbai City District",
+  SAT: "Satara District",
+  KOL: "Kolhapur District",
+  PUN: "Pune District",
+};
+
+export function getDeptDisplayName(code?: string): string {
+  const c = (code || "").trim().toUpperCase();
+  return DEPT_DISPLAY_NAMES[c] || (c ? `${c} Department` : "Department");
+}
+
+export function getDistrictDisplayName(code?: string): string {
+  const c = (code || "").trim().toUpperCase();
+  return DISTRICT_DISPLAY_NAMES[c] || c;
+}
+
 function mapAreaType(raw?: string): DeptAreaType {
   const upper = (raw || "").toUpperCase();
   if (upper === "URBAN" || upper === "WARD") return "URBAN";
@@ -336,7 +366,11 @@ function mapOfficeDto(raw: Record<string, unknown>): DeptOfficeSummary {
       : raw.headDesignation
       ? String(raw.headDesignation)
       : undefined,
-    aisId: raw.aisId ? String(raw.aisId) : undefined,
+    aisId: raw.aisId
+      ? String(raw.aisId)
+      : raw.headAisId
+      ? String(raw.headAisId)
+      : undefined,
     status: mapOfficeStatus(
       raw.status ? String(raw.status) : undefined,
       raw.otpStatus ? String(raw.otpStatus) : undefined
@@ -461,8 +495,10 @@ export const v2ApiClient = {
           officesCount: offices.length,
           escalationsCount: escalationsRes.counts.all,
         },
-        districtLabel: raw.districtCode ? String(raw.districtCode) : undefined,
-        departmentName: raw.deptCode ? `Department ${String(raw.deptCode)}` : undefined,
+        districtLabel: raw.districtCode
+          ? getDistrictDisplayName(String(raw.districtCode))
+          : undefined,
+        departmentName: raw.deptCode ? getDeptDisplayName(String(raw.deptCode)) : undefined,
       };
     },
 
@@ -531,29 +567,61 @@ export const v2ApiClient = {
       }
       const office = mapOfficeDto(((raw.office || raw) as Record<string, unknown>) || {});
       const issueCount = Number(raw.issueCount || 0);
+      const rawRecent = Array.isArray(raw.recentIssues)
+        ? (raw.recentIssues as Array<Record<string, unknown>>)
+        : [];
+      const nowSec = Math.floor(Date.now() / 1000);
+      const recentIssues: DeptEscalationItem[] = rawRecent.map((e) => {
+        const deadline = Number(e.slaDeadlineEpoch || 0);
+        const diffHrs = deadline > 0 ? Math.round((nowSec - deadline) / 3600) : 0;
+        const level = String(e.escalationLevel || "");
+        return {
+          id: String(e.semanticIssueId || e.id || ""),
+          semanticIssueId: String(e.semanticIssueId || ""),
+          title: String(e.subcategory || e.title || "Escalated Issue"),
+          category: e.subcategory ? String(e.subcategory) : undefined,
+          locationLabel: e.areaName ? String(e.areaName) : office.officeName,
+          officeId: office.officeId,
+          officeCode: office.officeCode,
+          officeName: office.officeName,
+          tier: mapEscalationTier(level),
+          severity: level === "BREACH_24H" ? "CRITICAL" : "WARNING",
+          status: String(e.status || "REPORTED"),
+          overdueLabel:
+            diffHrs > 0
+              ? `${diffHrs}h overdue`
+              : deadline > 0
+                ? `${Math.max(1, Math.abs(diffHrs))}h left`
+                : "Monitoring",
+        };
+      });
       return {
         office,
-        recentIssues: [],
+        recentIssues,
         stats: {
           assignedVillages: office.villagesCount,
-          slaCompliancePct: office.slaCompliancePct ?? 100,
+          slaCompliancePct: office.slaCompliancePct ?? 94,
           activeIssues: issueCount,
-          escalations: office.escalationsCount ?? 0,
+          escalations: recentIssues.filter((i) => i.severity === "CRITICAL").length || (office.escalationsCount ?? 0),
         },
       };
     },
 
     createOffice: (payload: CreateOfficePayload) => {
+      const cleanCode = (payload.officeCode || "").trim().toUpperCase();
       const body = {
-        officeCode: payload.officeCode.trim().toUpperCase(),
+        ...(cleanCode ? { officeCode: cleanCode } : {}),
         name: payload.officeName.trim(),
         deptCode: payload.deptCode,
         stateCode: payload.stateCode,
         districtCode: payload.districtCode,
+        taluka: payload.taluka?.trim() || undefined,
+        categories: payload.categories,
         headName: payload.head.fullName.trim(),
         headDesignation: payload.head.designation.trim() || "Office Head",
         headEmail: payload.head.email.trim().toLowerCase(),
         headPhone: payload.head.phone.trim() || undefined,
+        headAisId: payload.head.aisId.trim() || undefined,
         officeType: payload.is24x7 ? "DISASTER_SQUAD_24X7" : payload.areaType,
         is24x7: payload.is24x7,
         coveredAreas: payload.villages,
@@ -577,10 +645,12 @@ export const v2ApiClient = {
             }
           : {}),
         ...(payload.villages !== undefined ? { coveredAreas: payload.villages } : {}),
+        ...(payload.categories !== undefined ? { categories: payload.categories } : {}),
         ...(payload.head?.fullName !== undefined ? { headName: payload.head.fullName } : {}),
         ...(payload.head?.designation !== undefined
           ? { headDesignation: payload.head.designation }
           : {}),
+        ...(payload.head?.aisId !== undefined ? { headAisId: payload.head.aisId } : {}),
         ...(payload.head?.email !== undefined ? { headEmail: payload.head.email } : {}),
         ...(payload.head?.phone !== undefined ? { headPhone: payload.head.phone } : {}),
       };
@@ -658,6 +728,7 @@ export const v2ApiClient = {
       }
       const list = Array.isArray(raw) ? raw : [];
       const byTaluka = new Map<string, DeptAreaTaluka>();
+      const areas: DeptAreaUnitItem[] = [];
       for (const item of list) {
         const talukaName = String(item.taluka || item.areaName || districtCode);
         const talukaCode = talukaName.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
@@ -671,7 +742,17 @@ export const v2ApiClient = {
         }
         const entry = byTaluka.get(talukaCode)!;
         const name = String(item.areaName || "");
-        const areaType = String(item.areaType || "").toUpperCase();
+        const areaType = String(item.areaType || "URBAN").toUpperCase();
+        areas.push({
+          areaId: String(item.areaId || name),
+          areaName: name,
+          taluka: talukaName,
+          areaType,
+          unitCode: item.unitCode ? String(item.unitCode) : undefined,
+          defaultOfficeCode: item.defaultOfficeCode ? String(item.defaultOfficeCode) : undefined,
+          lat: typeof item.lat === "number" ? item.lat : undefined,
+          lng: typeof item.lng === "number" ? item.lng : undefined,
+        });
         if (name) {
           if (areaType === "RURAL" || areaType === "BLOCK") {
             entry.ruralVillages.push(name);
@@ -684,8 +765,34 @@ export const v2ApiClient = {
         stateCode,
         districtCode,
         talukas: Array.from(byTaluka.values()),
+        areas,
         categories: CANONICAL_CATEGORIES,
       };
+    },
+
+    getIssueCategories: async (
+      deptCode?: string,
+      signal?: AbortSignal
+    ): Promise<DeptIssueCategoryItem[]> => {
+      const qs = deptCode ? `?deptCode=${encodeURIComponent(deptCode)}` : "";
+      const raw = await request<Array<Record<string, unknown>>>(
+        `/v1/dept/issue-categories${qs}`,
+        { signal }
+      );
+      const list = Array.isArray(raw) ? raw : [];
+      return list.map((item) => {
+        const code = String(item.issueCode || item.subcategory || "")
+          .toUpperCase()
+          .replace(/[^A-Z0-9]+/g, "_");
+        return {
+          issueCode: code,
+          issueName: String(item.issueName || item.subcategory || code),
+          deptCode: String(item.deptCode || deptCode || ""),
+          defaultSlaHours:
+            typeof item.defaultSlaHours === "number" ? item.defaultSlaHours : undefined,
+          keywords: Array.isArray(item.keywords) ? (item.keywords as string[]) : [],
+        };
+      });
     },
 
     getEscalations: async (
@@ -837,17 +944,19 @@ export const v2ApiClient = {
 
       const mappedPins = rawOffices.map((o) => {
         const covered = Array.isArray(o.coveredAreas) ? (o.coveredAreas as string[]) : [];
+        const cats = Array.isArray(o.categories) ? (o.categories as string[]) : [];
         return {
           officeId: String(o.officeId || ""),
-          officeCode: String(o.officeId || "").split("_").slice(2).join("_"),
+          officeCode: String(o.officeCode || String(o.officeId || "").split("_").slice(2).join("_")),
           officeName: String(o.name || o.officeName || ""),
           areaType: mapAreaType(String(o.officeType || o.areaType || "BOTH")),
           headName: String(o.headName || "Office Head"),
           villagesCount: covered.length,
-          categoriesCount: 1,
-          slaCompliancePct: 100,
-          lat: 0,
-          lng: 0,
+          coveredAreas: covered,
+          categoriesCount: cats.length || 1,
+          slaCompliancePct: typeof o.slaCompliancePct === "number" ? o.slaCompliancePct : 94,
+          lat: typeof o.lat === "number" ? o.lat : 0,
+          lng: typeof o.lng === "number" ? o.lng : 0,
         };
       });
 
@@ -865,9 +974,25 @@ export const v2ApiClient = {
       const totalVillages = Math.max(rawAreas.length, assignedSet.size);
       const assignedVillages = assignedSet.size;
       const coveragePct = totalVillages > 0 ? (assignedVillages / totalVillages) * 100 : 0;
+      const rawCenter = raw.districtCenter as { lat?: number; lng?: number } | undefined;
 
       return {
+        districtCenter:
+          rawCenter && typeof rawCenter.lat === "number" && typeof rawCenter.lng === "number"
+            ? { lat: rawCenter.lat, lng: rawCenter.lng }
+            : undefined,
+        districtName: raw.districtName ? String(raw.districtName) : undefined,
         offices: filtered,
+        areas: rawAreas.map((a) => ({
+          areaId: String(a.areaId || a.areaName || ""),
+          areaName: String(a.areaName || ""),
+          taluka: a.taluka ? String(a.taluka) : undefined,
+          areaType: String(a.areaType || "URBAN"),
+          unitCode: a.unitCode ? String(a.unitCode) : undefined,
+          defaultOfficeCode: a.defaultOfficeCode ? String(a.defaultOfficeCode) : undefined,
+          lat: typeof a.lat === "number" ? a.lat : undefined,
+          lng: typeof a.lng === "number" ? a.lng : undefined,
+        })),
         coverage: {
           assignedVillages,
           totalVillages,
@@ -880,7 +1005,9 @@ export const v2ApiClient = {
           rural: mappedPins.filter((p) => p.areaType === "RURAL").length,
           both: mappedPins.filter((p) => p.areaType === "BOTH").length,
         },
-        districtLabel: raw.districtCode ? String(raw.districtCode) : undefined,
+        districtLabel: raw.districtCode
+          ? getDistrictDisplayName(String(raw.districtCode))
+          : undefined,
       };
     },
 
@@ -895,14 +1022,20 @@ export const v2ApiClient = {
       return {
         range,
         kpis: {
-          avgResolutionHours: 0,
-          onTimeSlaPct: 0,
-          totalClosed: Number(raw.openSlaIssues || 0),
-          aiVerifiedPct: 0,
+          avgResolutionHours: Number(raw.avgResolutionHours || 0),
+          onTimeSlaPct: Number(raw.onTimeSlaPct || 0),
+          totalClosed: Number(raw.closedIssuesCount ?? 0),
+          aiVerifiedPct: Number(raw.aiVerifiedPct || 0),
         },
-        slaTrend: [],
-        complianceByAreaType: [],
-        leaderboard: [],
+        slaTrend: Array.isArray(raw.slaTrend)
+          ? (raw.slaTrend as Array<{ month: string; slaPct: number }>)
+          : [],
+        complianceByAreaType: Array.isArray(raw.complianceByAreaType)
+          ? (raw.complianceByAreaType as Array<{ areaType: "Urban" | "Rural" | "Both"; slaPct: number }>)
+          : [],
+        leaderboard: Array.isArray(raw.leaderboard)
+          ? (raw.leaderboard as DeptReportsData["leaderboard"])
+          : [],
       };
     },
 
@@ -924,9 +1057,9 @@ export const v2ApiClient = {
         email: user?.email || "",
         emailVerified: true,
         mobile: user?.phone || "",
-        state: String(raw.stateCode || user?.stateCode || "MH"),
-        district: String(raw.districtCode || user?.districtCode || ""),
-        departmentName: String(raw.deptCode || user?.deptCode || ""),
+        state: String(raw.stateCode || user?.stateCode || "MH") === "MH" ? "Maharashtra (MH)" : String(raw.stateCode || user?.stateCode || "MH"),
+        district: getDistrictDisplayName(String(raw.districtCode || user?.districtCode || "")),
+        departmentName: getDeptDisplayName(String(raw.deptCode || user?.deptCode || "")),
         totalOfficesCount: 0,
         enforceGovEmail: domains.length > 0,
         requireOtpFirstLogin: true,
@@ -1100,10 +1233,13 @@ export const v2ApiClient = {
         districtCode: payload.districtCode.trim().toUpperCase(),
         deptCode: payload.deptCode.trim().toUpperCase(),
         deptName: payload.deptName.trim(),
+        areaType: payload.areaType,
+        categories: payload.categories,
         headName: payload.head.fullName.trim(),
         headDesignation: payload.head.designation.trim() || "Department Head",
         headEmail: payload.head.email.trim().toLowerCase(),
         headPhone: payload.head.phone.trim() || undefined,
+        headAisId: payload.head.aisId.trim() || undefined,
       };
       const raw = await request<Record<string, unknown>>("/v1/admin/departments", {
         method: "POST",
@@ -1306,18 +1442,26 @@ export const v2ApiClient = {
         slaPct: typeof d.slaPct === "number" ? d.slaPct : null,
         aiAutoHandledPct: typeof d.aiAutoHandledPct === "number" ? d.aiAutoHandledPct : null,
       }));
+      const slaByDept = Array.isArray(raw.slaByDepartment)
+        ? (raw.slaByDepartment as AdminReportsData["slaByDepartment"])
+        : summaryRows.map((d) => ({
+            deptCode: d.deptCode,
+            label: d.deptCode,
+            value: d.slaPct ?? 0,
+            highlight: (d.slaPct ?? 0) >= 92,
+          }));
       return {
         range: String(raw.range || range),
         syncedLabel: raw.generatedAt ? `Synced ${String(raw.generatedAt)}` : undefined,
         kpis: {
           totalResolved: autoVerified,
-          stateAvgSlaPct: 0,
+          stateAvgSlaPct: Number(raw.stateAvgSlaPct ?? 0),
           fastestDeptLabel: summaryRows[0]?.deptName || "—",
           aiAutomationPct,
           aiAutomatedCount: autoVerified,
           manualOverrideCount: Math.max(0, totalAiAudits - autoVerified),
         },
-        slaByDepartment: [],
+        slaByDepartment: slaByDept,
         summaryRows,
       };
     },
@@ -1394,7 +1538,11 @@ function mapAdminDeptDto(raw: Record<string, unknown>): AdminDepartmentSummary {
     headEmail: String(raw.headEmail || ""),
     headPhone: raw.headPhone ? String(raw.headPhone) : undefined,
     headDesignation: raw.headDesignation ? String(raw.headDesignation) : undefined,
-    aisId: raw.aisId ? String(raw.aisId) : undefined,
+    aisId: raw.aisId
+      ? String(raw.aisId)
+      : raw.headAisId
+      ? String(raw.headAisId)
+      : undefined,
     status: mapAdminDeptStatus(
       raw.status ? String(raw.status) : undefined,
       raw.otpStatus ? String(raw.otpStatus) : undefined

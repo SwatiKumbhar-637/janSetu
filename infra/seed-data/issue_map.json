@@ -1,0 +1,182 @@
+[
+  {
+    "issueCode": "POTHOLE",
+    "subcategory": "Potholes and road damage",
+    "issueName": "Potholes and road damage",
+    "deptCode": "RD",
+    "defaultSlaHours": 48,
+    "categoryVisibility": "HIGH_VISUAL",
+    "keywords": ["pothole", "asphalt", "road", "crater", "surface"]
+  },
+  {
+    "issueCode": "HIGHWAY_DAMAGE",
+    "subcategory": "Highway pothole / surface crack",
+    "issueName": "Highway pothole / surface crack",
+    "deptCode": "RD",
+    "defaultSlaHours": 24,
+    "categoryVisibility": "HIGH_VISUAL",
+    "keywords": ["highway", "nh", "sh", "expressway", "carriageway"]
+  },
+  {
+    "issueCode": "CULVERT",
+    "subcategory": "Culvert / bridge wing wall crack",
+    "issueName": "Culvert / bridge wing wall crack",
+    "deptCode": "RD",
+    "defaultSlaHours": 72,
+    "categoryVisibility": "MEDIUM_VISUAL",
+    "keywords": ["culvert", "bridge", "parapet", "wing wall"]
+  },
+  {
+    "issueCode": "FOOTPATH_REPAIR",
+    "subcategory": "Damaged footpath / curbstone",
+    "issueName": "Damaged footpath / curbstone",
+    "deptCode": "RD",
+    "defaultSlaHours": 72,
+    "categoryVisibility": "HIGH_VISUAL",
+    "keywords": ["footpath", "curb", "paver", "sidewalk"]
+  },
+  {
+    "issueCode": "PIPE_LEAK",
+    "subcategory": "Drinking water pipe leakage",
+    "issueName": "Drinking water pipe leakage",
+    "deptCode": "WS",
+    "defaultSlaHours": 24,
+    "categoryVisibility": "HIGH_VISUAL",
+    "keywords": ["pipe", "leakage", "burst", "water main"]
+  },
+  {
+    "issueCode": "CONTAMINATED_WATER",
+    "subcategory": "Contaminated / muddy water supply",
+    "issueName": "Contaminated / muddy water supply",
+    "deptCode": "WS",
+    "defaultSlaHours": 12,
+    "categoryVisibility": "LOW_VISUAL_UNDERGROUND",
+    "keywords": ["contaminated", "muddy", "dirty water", "odor"]
+  },
+  {
+    "issueCode": "LOW_PRESSURE",
+    "subcategory": "Low pressure / no water supply",
+    "issueName": "Low pressure / no water supply",
+    "deptCode": "WS",
+    "defaultSlaHours": 24,
+    "categoryVisibility": "LOW_VISUAL_UNDERGROUND",
+    "keywords": ["no water", "low pressure", "dry tap", "shortage"]
+  },
+  {
+    "issueCode": "VALVE_CHAMBER",
+    "subcategory": "Damaged sluice valve / chamber cover",
+    "issueName": "Damaged sluice valve / chamber cover",
+    "deptCode": "WS",
+    "defaultSlaHours": 36,
+    "categoryVisibility": "MEDIUM_VISUAL",
+    "keywords": ["valve", "chamber", "standpost", "borewell"]
+  },
+  {
+    "issueCode": "DRAIN_BLOCK",
+    "subcategory": "Storm drain slab collapse / block",
+    "issueName": "Storm drain slab collapse / block",
+    "deptCode": "DS",
+    "defaultSlaHours": 36,
+    "categoryVisibility": "HIGH_VISUAL",
+    "keywords": ["drain", "nala", "clog", "stormwater"]
+  },
+  {
+    "issueCode": "MANHOLE_OPEN",
+    "subcategory": "Open / broken manhole cover",
+    "issueName": "Open / broken manhole cover",
+    "deptCode": "DS",
+    "defaultSlaHours": 12,
+    "categoryVisibility": "HIGH_VISUAL",
+    "keywords": ["manhole", "open cover", "sewer lid", "chamber"]
+  },
+  {
+    "issueCode": "SEWER_OVERFLOW",
+    "subcategory": "Sewage overflow / waterlogging",
+    "issueName": "Sewage overflow / waterlogging",
+    "deptCode": "DS",
+    "defaultSlaHours": 24,
+    "categoryVisibility": "HIGH_VISUAL",
+    "keywords": ["sewage", "overflow", "waterlogging", "flood"]
+  },
+  {
+    "issueCode": "STREETLIGHT",
+    "subcategory": "Streetlight not working / pole hazard",
+    "issueName": "Streetlight not working / pole hazard",
+    "deptCode": "EL",
+    "defaultSlaHours": 24,
+    "categoryVisibility": "MEDIUM_VISUAL",
+    "keywords": ["streetlight", "lamp", "pole", "dark"]
+  },
+  {
+    "issueCode": "HT_GRID",
+    "subcategory": "Load shedding / HT grid failure",
+    "issueName": "Load shedding / HT grid failure",
+    "deptCode": "EL",
+    "defaultSlaHours": 12,
+    "categoryVisibility": "MEDIUM_VISUAL",
+    "keywords": ["transformer", "feeder", "ht line", "power cut"]
+  },
+  {
+    "issueCode": "OPEN_JUNCTION",
+    "subcategory": "Open feeder pillar / dangling wire",
+    "issueName": "Open feeder pillar / dangling wire",
+    "deptCode": "EL",
+    "defaultSlaHours": 12,
+    "categoryVisibility": "HIGH_VISUAL",
+    "keywords": ["feeder pillar", "spark", "wire", "junction box"]
+  },
+  {
+    "issueCode": "GARBAGE_PILE",
+    "subcategory": "Uncollected garbage / waste pile",
+    "issueName": "Uncollected garbage / waste pile",
+    "deptCode": "SW",
+    "defaultSlaHours": 24,
+    "categoryVisibility": "HIGH_VISUAL",
+    "keywords": ["garbage", "trash", "dump", "waste"]
+  },
+  {
+    "issueCode": "DOOR_COLLECTION",
+    "subcategory": "Missed door-to-door collection van",
+    "issueName": "Missed door-to-door collection van",
+    "deptCode": "SW",
+    "defaultSlaHours": 24,
+    "categoryVisibility": "LOW_VISUAL_UNDERGROUND",
+    "keywords": ["ghanta gadi", "collection", "bin", "waste van"]
+  },
+  {
+    "issueCode": "PUBLIC_TOILET",
+    "subcategory": "Public toilet sanitation issue",
+    "issueName": "Public toilet sanitation issue",
+    "deptCode": "SW",
+    "defaultSlaHours": 24,
+    "categoryVisibility": "MEDIUM_VISUAL",
+    "keywords": ["toilet", "sanitation", "cleaning", "swachh"]
+  },
+  {
+    "issueCode": "ENCROACHMENT",
+    "subcategory": "Footpath / road encroachment",
+    "issueName": "Footpath / road encroachment",
+    "deptCode": "EN",
+    "defaultSlaHours": 48,
+    "categoryVisibility": "HIGH_VISUAL",
+    "keywords": ["encroachment", "illegal stall", "footpath", "obstruction"]
+  },
+  {
+    "issueCode": "ILLEGAL_BANNER",
+    "subcategory": "Unauthorized hoarding / banner hazard",
+    "issueName": "Unauthorized hoarding / banner hazard",
+    "deptCode": "EN",
+    "defaultSlaHours": 24,
+    "categoryVisibility": "HIGH_VISUAL",
+    "keywords": ["hoarding", "banner", "flex", "billboard"]
+  },
+  {
+    "issueCode": "STRAY_HAZARD",
+    "subcategory": "Abandoned vehicle / debris obstruction",
+    "issueName": "Abandoned vehicle / debris obstruction",
+    "deptCode": "EN",
+    "defaultSlaHours": 48,
+    "categoryVisibility": "HIGH_VISUAL",
+    "keywords": ["abandoned vehicle", "debris", "rubble", "obstruction"]
+  }
+]

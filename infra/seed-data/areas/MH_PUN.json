@@ -1,0 +1,44 @@
+[
+  {
+    "stateCode": "MH",
+    "districtCode": "PUN",
+    "taluka": "Pune City",
+    "areaType": "URBAN",
+    "unitCode": "SHV",
+    "unitName": "Shivajinagar Ward",
+    "areaId": "PUN_CT_SHV",
+    "areaName": "Shivajinagar Ward",
+    "defaultOfficeCode": "PMC_SHV",
+    "gramPanchayatOrULB": "Pune Municipal Corporation",
+    "lat": 18.5308,
+    "lng": 73.8475
+  },
+  {
+    "stateCode": "MH",
+    "districtCode": "PUN",
+    "taluka": "Pune City",
+    "areaType": "URBAN",
+    "unitCode": "KOT",
+    "unitName": "Kothrud Ward",
+    "areaId": "PUN_CT_KOT",
+    "areaName": "Kothrud Ward",
+    "defaultOfficeCode": "PMC_KOT",
+    "gramPanchayatOrULB": "Pune Municipal Corporation",
+    "lat": 18.5074,
+    "lng": 73.8077
+  },
+  {
+    "stateCode": "MH",
+    "districtCode": "PUN",
+    "taluka": "Mulshi",
+    "areaType": "RURAL",
+    "unitCode": "HIN",
+    "unitName": "Hinjewadi Gram Panchayat",
+    "areaId": "PUN_MUL_HIN",
+    "areaName": "Hinjewadi Gram Panchayat",
+    "defaultOfficeCode": "MUL",
+    "gramPanchayatOrULB": "Hinjewadi Gram Panchayat",
+    "lat": 18.5913,
+    "lng": 73.7389
+  }
+]

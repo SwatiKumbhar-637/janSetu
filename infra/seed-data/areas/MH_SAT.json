@@ -9,6 +9,22 @@
     "areaId": "SAT_PH_BARAD",
     "areaName": "Barad",
     "defaultOfficeCode": "PH",
-    "gramPanchayatOrULB": "Barad Gram Panchayat"
+    "gramPanchayatOrULB": "Barad Gram Panchayat",
+    "lat": 17.9267,
+    "lng": 74.524
+  },
+  {
+    "stateCode": "MH",
+    "districtCode": "SAT",
+    "taluka": "Phaltan",
+    "areaType": "URBAN",
+    "unitCode": "PH_CT",
+    "unitName": "Phaltan Municipal Council",
+    "areaId": "SAT_PH_CT",
+    "areaName": "Phaltan Municipal Council",
+    "defaultOfficeCode": "PH",
+    "gramPanchayatOrULB": "Phaltan Municipal Council",
+    "lat": 17.9917,
+    "lng": 74.4319
   }
 ]

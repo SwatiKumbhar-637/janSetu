@@ -68,9 +68,14 @@ export const DeptOfficeDetailPage: React.FC = () => {
     if (!data) return;
     setBusyAction("nudge");
     try {
-      const targetId = data.recentIssues?.[0]?.id || data.office.officeId;
-      await v2ApiClient.dept.nudgeEscalation(targetId);
-      showToast(`Nudge notification sent to ${data.office.officeHeadName}`);
+      const targetIssueId = data.recentIssues?.[0]?.semanticIssueId;
+      if (targetIssueId) {
+        await v2ApiClient.dept.nudgeEscalation(targetIssueId);
+        showToast(`SLA escalation nudge sent to ${data.office.officeHeadName} for ${targetIssueId}`);
+      } else {
+        await v2ApiClient.dept.resendOfficeOtp(data.office.officeId);
+        showToast(`Reminder notification sent to ${data.office.officeHeadName} (no overdue issues queued)`);
+      }
     } catch (err) {
       showToast(err instanceof V2ApiError ? err.message : "Failed to send nudge notification.");
     } finally {

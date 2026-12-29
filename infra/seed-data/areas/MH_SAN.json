@@ -9,7 +9,9 @@
     "areaId": "SAN_MIR_KUP",
     "areaName": "Kupwad City",
     "defaultOfficeCode": "MIR",
-    "gramPanchayatOrULB": "Sangli-Miraj-Kupwad Municipal Corp"
+    "gramPanchayatOrULB": "Sangli-Miraj-Kupwad Municipal Corp",
+    "lat": 16.8856,
+    "lng": 74.6335
   },
   {
     "stateCode": "MH",
@@ -21,7 +23,23 @@
     "areaId": "SAN_MIR_SNG_W12",
     "areaName": "Sangli Ward 12 (Wanlesswadi)",
     "defaultOfficeCode": "MIR",
-    "gramPanchayatOrULB": "Sangli-Miraj-Kupwad Municipal Corp"
+    "gramPanchayatOrULB": "Sangli-Miraj-Kupwad Municipal Corp",
+    "lat": 16.8483,
+    "lng": 74.5882
+  },
+  {
+    "stateCode": "MH",
+    "districtCode": "SAN",
+    "taluka": "Miraj",
+    "areaType": "URBAN",
+    "unitCode": "MIR_CT",
+    "unitName": "Miraj City",
+    "areaId": "SAN_MIR_CT",
+    "areaName": "Miraj City",
+    "defaultOfficeCode": "MIR",
+    "gramPanchayatOrULB": "Sangli-Miraj-Kupwad Municipal Corp",
+    "lat": 16.8222,
+    "lng": 74.6509
   },
   {
     "stateCode": "MH",
@@ -33,7 +51,9 @@
     "areaId": "SAN_MIR_BDG_CT",
     "areaName": "Budhagaon (CT)",
     "defaultOfficeCode": "MIR",
-    "gramPanchayatOrULB": "Budhagaon Gram Panchayat"
+    "gramPanchayatOrULB": "Budhagaon Gram Panchayat",
+    "lat": 16.8872,
+    "lng": 74.5572
   },
   {
     "stateCode": "MH",
@@ -45,7 +65,9 @@
     "areaId": "SAN_MIR_BED",
     "areaName": "Bedag",
     "defaultOfficeCode": "MIR",
-    "gramPanchayatOrULB": "Bedag Gram Panchayat"
+    "gramPanchayatOrULB": "Bedag Gram Panchayat",
+    "lat": 16.8091,
+    "lng": 74.7385
   },
   {
     "stateCode": "MH",
@@ -57,7 +79,9 @@
     "areaId": "SAN_MIR_ARG",
     "areaName": "Arag",
     "defaultOfficeCode": "MIR",
-    "gramPanchayatOrULB": "Arag Gram Panchayat"
+    "gramPanchayatOrULB": "Arag Gram Panchayat",
+    "lat": 16.7745,
+    "lng": 74.7691
   },
   {
     "stateCode": "MH",
@@ -69,6 +93,36 @@
     "areaId": "SAN_ATP_ATP",
     "areaName": "Atpadi Village",
     "defaultOfficeCode": "ATP",
-    "gramPanchayatOrULB": "Atpadi Panchayat Samiti"
+    "gramPanchayatOrULB": "Atpadi Panchayat Samiti",
+    "lat": 17.4207,
+    "lng": 74.9383
+  },
+  {
+    "stateCode": "MH",
+    "districtCode": "SAN",
+    "taluka": "Walwa",
+    "areaType": "URBAN",
+    "unitCode": "ISL",
+    "unitName": "Islampur Municipal Council",
+    "areaId": "SAN_WAL_ISL",
+    "areaName": "Islampur Municipal Council",
+    "defaultOfficeCode": "WAL",
+    "gramPanchayatOrULB": "Uran Islampur Municipal Council",
+    "lat": 17.0496,
+    "lng": 74.2651
+  },
+  {
+    "stateCode": "MH",
+    "districtCode": "SAN",
+    "taluka": "Tasgaon",
+    "areaType": "URBAN",
+    "unitCode": "TAS",
+    "unitName": "Tasgaon Municipal Council",
+    "areaId": "SAN_TAS_TAS",
+    "areaName": "Tasgaon Municipal Council",
+    "defaultOfficeCode": "TAS",
+    "gramPanchayatOrULB": "Tasgaon Municipal Council",
+    "lat": 17.0322,
+    "lng": 74.6025
   }
 ]

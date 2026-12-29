@@ -22,6 +22,9 @@ export interface DepartmentEntity {
   headEmail: string;
   headPhone?: string;
   headOfficerId?: string;
+  headAisId?: string;
+  areaType?: string;
+  categories?: string[];
   status: DepartmentStatus;
   otpStatus: OtpStatus;
   otpResentAt?: string;
@@ -74,6 +77,9 @@ export interface CreateDepartmentReq {
   headEmail: string;
   headPhone?: string;
   socialEscalationPolicy?: boolean;
+  areaType?: string;
+  categories?: string[];
+  headAisId?: string;
 }
 
 export interface ResendDepartmentOtpReq {
@@ -88,6 +94,7 @@ export interface ReassignDepartmentHeadReq {
   headDesignation?: string;
   headEmail: string;
   headPhone?: string;
+  headAisId?: string;
   reason?: string;
 }
 
@@ -109,6 +116,9 @@ export interface DepartmentDto {
   headDesignation: string;
   headEmail: string;
   headPhone?: string;
+  headAisId?: string;
+  areaType?: string;
+  categories?: string[];
   status: DepartmentStatus;
   otpStatus: OtpStatus;
   otpResentAt?: string;
@@ -191,7 +201,14 @@ export interface AdminReportsRes {
   fraudQueueCount: number;
   pendingSlaCount: number;
   totalAiAudits: number;
+  stateAvgSlaPct: number;
   aiOutcomes: Record<string, number>;
+  slaByDepartment: Array<{
+    deptCode: string;
+    label: string;
+    value: number;
+    highlight?: boolean;
+  }>;
   departmentBreakdown: Array<{
     deptCode: string;
     deptName: string;
@@ -201,6 +218,7 @@ export interface AdminReportsRes {
     otpStatus: OtpStatus;
     officeCount: number;
     activeOfficeCount: number;
+    slaPct: number | null;
   }>;
   killSwitch: KillSwitchRes;
   generatedAt: string;

@@ -169,19 +169,39 @@ export interface DeptAreaTaluka {
   ruralVillages: string[];
 }
 
+export interface DeptAreaUnitItem {
+  areaId: string;
+  areaName: string;
+  taluka?: string;
+  areaType: "URBAN" | "RURAL" | string;
+  unitCode?: string;
+  defaultOfficeCode?: string;
+  lat?: number;
+  lng?: number;
+}
+
+export interface DeptIssueCategoryItem {
+  issueCode: string;
+  issueName: string;
+  deptCode: string;
+  defaultSlaHours?: number;
+  keywords?: string[];
+}
+
 export interface DeptAreasResponse {
   stateCode: string;
   districtCode: string;
   districtName?: string;
   talukas: DeptAreaTaluka[];
-  categories: Array<{ id: string; label: string; short: string }>;
+  areas?: DeptAreaUnitItem[];
+  categories: Array<{ id: string; label: string; short: string; defaultSlaHours?: number }>;
 }
 
 export interface CreateOfficePayload {
   stateCode: string;
   districtCode: string;
   taluka: string;
-  officeCode: string;
+  officeCode?: string;
   officeName: string;
   deptCode?: string;
   areaType: DeptAreaType;
@@ -249,6 +269,7 @@ export interface DeptTerritoryOfficePin {
   areaType: DeptAreaType;
   headName: string;
   villagesCount: number;
+  coveredAreas?: string[];
   categoriesCount: number;
   slaCompliancePct: number;
   lat: number;
@@ -258,7 +279,10 @@ export interface DeptTerritoryOfficePin {
 }
 
 export interface DeptTerritoryMapData {
+  districtCenter?: { lat: number; lng: number };
+  districtName?: string;
   offices: DeptTerritoryOfficePin[];
+  areas?: DeptAreaUnitItem[];
   coverage: {
     assignedVillages: number;
     totalVillages: number;

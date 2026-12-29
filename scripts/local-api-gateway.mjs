@@ -248,7 +248,7 @@ function createInitialWorkforceState() {
       name: "Miraj Block Panchayat Samiti - Roads Cell", deptCode: "RD", stateCode: "MH", districtCode: "SAN", taluka: "Miraj",
       headName: "Suresh Chavan", headDesignation: "Office Head (BDO)", headEmail: "bdo.miraj@maharashtra.gov.in",
       officeType: "BOTH", is24x7: false, coveredAreas: ["Budhagaon (CT)", "Kupwad City", "Bedag", "Arag", "Sangli Ward 12 (Wanlesswadi)"],
-      categories: ["Potholes", "Culverts", "Road Surface"], status: "ACTIVE", otpStatus: "VERIFIED", createdAt: nowIso, updatedAt: nowIso,
+      categories: ["POTHOLE", "HIGHWAY_DAMAGE", "CULVERT"], status: "ACTIVE", otpStatus: "VERIFIED", createdAt: nowIso, updatedAt: nowIso,
     },
     {
       PK: "OFFICE#WS_SAN_MIR", SK: "META", GSI1_PK: "DEPT#WS#SAN", GSI1_SK: "OFFICE#WS_SAN_MIR", entityType: "OFFICE",
@@ -256,7 +256,7 @@ function createInitialWorkforceState() {
       name: "Miraj Rural & Urban Water Supply Office", deptCode: "WS", stateCode: "MH", districtCode: "SAN", taluka: "Miraj",
       headName: "Nitin Pawar", headDesignation: "Sub-Divisional Engineer", headEmail: "ws.miraj@maharashtra.gov.in",
       officeType: "BOTH", is24x7: false, coveredAreas: ["Budhagaon (CT)", "Kupwad City", "Bedag"],
-      categories: ["Pipe Leakage", "Drinking Water"], status: "ACTIVE", otpStatus: "VERIFIED", createdAt: nowIso, updatedAt: nowIso,
+      categories: ["PIPE_LEAK", "CONTAMINATED_WATER", "LOW_PRESSURE"], status: "ACTIVE", otpStatus: "VERIFIED", createdAt: nowIso, updatedAt: nowIso,
     },
     {
       PK: "OFFICE#RD_SAN_ATP", SK: "META", GSI1_PK: "DEPT#RD#SAN", GSI1_SK: "OFFICE#RD_SAN_ATP", entityType: "OFFICE",
@@ -264,7 +264,7 @@ function createInitialWorkforceState() {
       name: "Block Development Officer, Atpadi Office", deptCode: "RD", stateCode: "MH", districtCode: "SAN", taluka: "Atpadi",
       headName: "Amol Sawant", headDesignation: "BDO Atpadi", headEmail: "bdo.atpadi@maharashtra.gov.in",
       officeType: "RURAL", is24x7: false, coveredAreas: ["Atpadi Village"],
-      categories: ["Potholes", "Road Patching"], status: "ACTIVE", otpStatus: "PENDING", createdAt: nowIso, updatedAt: nowIso,
+      categories: ["POTHOLE", "CULVERT"], status: "ACTIVE", otpStatus: "PENDING", createdAt: nowIso, updatedAt: nowIso,
     },
     {
       PK: "OFFICE#RD_MUS_KW", SK: "META", GSI1_PK: "DEPT#RD#MUS", GSI1_SK: "OFFICE#RD_MUS_KW", entityType: "OFFICE",
@@ -272,7 +272,7 @@ function createInitialWorkforceState() {
       name: "Ward K-West Municipal Office", deptCode: "RD", stateCode: "MH", districtCode: "MUS", taluka: "K-West",
       headName: "Sneha Kulkarni", headDesignation: "Assistant Municipal Commissioner", headEmail: "amc.kwest@mcgm.gov.in",
       officeType: "URBAN", is24x7: false, coveredAreas: ["Ward K-West (Andheri West)"],
-      categories: ["Potholes", "Resurfacing", "Footpaths"], status: "ACTIVE", otpStatus: "VERIFIED", createdAt: nowIso, updatedAt: nowIso,
+      categories: ["POTHOLE", "FOOTPATH_REPAIR"], status: "ACTIVE", otpStatus: "VERIFIED", createdAt: nowIso, updatedAt: nowIso,
     },
     {
       PK: "OFFICE#EL_MUS_SUBDIV", SK: "META", GSI1_PK: "DEPT#EL#MUS", GSI1_SK: "OFFICE#EL_MUS_SUBDIV", entityType: "OFFICE",
@@ -280,7 +280,7 @@ function createInitialWorkforceState() {
       name: "MSEDCL / Adani HT Grid Sub-Division", deptCode: "EL", stateCode: "MH", districtCode: "MUS", taluka: "ALL",
       headName: "Ramesh Iyer", headDesignation: "Executive Engineer", headEmail: "grid.suburban@mahadiscom.gov.in",
       officeType: "DISASTER_SQUAD_24X7", is24x7: true, coveredAreas: ["Ward K-West (Andheri West)", "Ward L (Kurla)"],
-      categories: ["Load Shedding", "HT Grid", "Transformer"], status: "ACTIVE", otpStatus: "VERIFIED", createdAt: nowIso, updatedAt: nowIso,
+      categories: ["STREETLIGHT", "HT_GRID", "OPEN_JUNCTION"], status: "ACTIVE", otpStatus: "VERIFIED", createdAt: nowIso, updatedAt: nowIso,
     },
   ];
   const aiAudits = [
@@ -349,11 +349,37 @@ const localSeedRepo = {
       return [];
     }
   },
-  async getIssueMap() { return []; },
+  async getIssueMap(deptCode) {
+    try {
+      const p = path.join(ROOT, "infra", "seed-data", "issue_map.json");
+      const all = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : [];
+      if (!deptCode) return all;
+      const target = String(deptCode).trim().toUpperCase();
+      return all.filter((item) => String(item.deptCode || "").toUpperCase() === target);
+    } catch {
+      return [];
+    }
+  },
   async getHighways() {
     try {
       const p = path.join(ROOT, "infra", "seed-data", "highways_nhai_pwd.geojson");
-      return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : [];
+      if (!fs.existsSync(p)) return [];
+      const parsed = JSON.parse(fs.readFileSync(p, "utf8"));
+      if (Array.isArray(parsed)) return parsed;
+      if (parsed && Array.isArray(parsed.features)) {
+        return parsed.features.map((f) => ({
+          highwayCode: f?.properties?.highwayCode || f?.properties?.ref || f?.properties?.name || "HW",
+          highwayName: f?.properties?.name || f?.properties?.highwayName || "Highway Corridor",
+          ownerAgency: f?.properties?.ownerAgency || f?.properties?.authority || "NHAI / PWD",
+          districtCodes: Array.isArray(f?.properties?.districtCodes)
+            ? f.properties.districtCodes
+            : f?.properties?.districtCode
+              ? [String(f.properties.districtCode)]
+              : ["SAN", "SAT", "KOL", "PUN", "MUS", "MUC"],
+          deptCode: f?.properties?.deptCode || "RD",
+        }));
+      }
+      return [];
     } catch { return []; }
   },
 };

@@ -699,6 +699,13 @@ Resources:
             Path: /v1/dept/areas
             Method: GET
             Auth: { Authorizer: JwtAuthorizer }
+        DeptIssueCategoriesGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/dept/issue-categories
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
         DeptDashboardGet:
           Type: HttpApi
           Properties:

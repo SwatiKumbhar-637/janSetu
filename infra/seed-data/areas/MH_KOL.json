@@ -1,0 +1,44 @@
+[
+  {
+    "stateCode": "MH",
+    "districtCode": "KOL",
+    "taluka": "Karveer",
+    "areaType": "URBAN",
+    "unitCode": "RAJ",
+    "unitName": "Rajarampuri (Kolhapur City)",
+    "areaId": "KOL_KAR_RAJ",
+    "areaName": "Rajarampuri (Kolhapur City)",
+    "defaultOfficeCode": "KAR",
+    "gramPanchayatOrULB": "Kolhapur Municipal Corporation",
+    "lat": 16.6964,
+    "lng": 74.2449
+  },
+  {
+    "stateCode": "MH",
+    "districtCode": "KOL",
+    "taluka": "Hatkanangale",
+    "areaType": "RURAL",
+    "unitCode": "SHR",
+    "unitName": "Shiroli MIDC & Gram Panchayat",
+    "areaId": "KOL_HAT_SHR",
+    "areaName": "Shiroli MIDC & Gram Panchayat",
+    "defaultOfficeCode": "HAT",
+    "gramPanchayatOrULB": "Shiroli Gram Panchayat",
+    "lat": 16.7429,
+    "lng": 74.2932
+  },
+  {
+    "stateCode": "MH",
+    "districtCode": "KOL",
+    "taluka": "Hatkanangale",
+    "areaType": "URBAN",
+    "unitCode": "ICH",
+    "unitName": "Ichalkaranji Municipal Corp",
+    "areaId": "KOL_HAT_ICH",
+    "areaName": "Ichalkaranji Municipal Corp",
+    "defaultOfficeCode": "ICH",
+    "gramPanchayatOrULB": "Ichalkaranji Municipal Corporation",
+    "lat": 16.6912,
+    "lng": 74.4605
+  }
+]

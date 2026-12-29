@@ -145,8 +145,8 @@ class InMemoryDeptAdminRepo implements IDeptAdminRepo {
 class StubSeedRepo implements ISeedDataReaderRepo {
   async getDistricts(stateCode?: string) {
     const rows = [
-      { stateCode: "MH", districtCode: "MUS", districtName: "Mumbai Suburban" },
-      { stateCode: "MH", districtCode: "MUC", districtName: "Mumbai City" },
+      { stateCode: "MH", districtCode: "MUS", districtName: "Mumbai Suburban", lat: 19.1136, lng: 72.8697 },
+      { stateCode: "MH", districtCode: "MUC", districtName: "Mumbai City", lat: 18.975, lng: 72.8258 },
     ];
     return stateCode ? rows.filter((r) => r.stateCode === stateCode.toUpperCase()) : rows;
   }
@@ -159,11 +159,19 @@ class StubSeedRepo implements ISeedDataReaderRepo {
         areaType: "URBAN",
         districtCode: "MUS",
         stateCode: "MH",
+        defaultOfficeCode: "KW",
+        unitCode: "KW",
+        lat: 19.1197,
+        lng: 72.8464,
       },
     ];
   }
-  async getIssueMap() {
-    return [{ deptCode: "RD" as const, subcategory: "Pothole" }];
+  async getIssueMap(deptCode?: string) {
+    const all = [
+      { deptCode: "RD" as const, issueCode: "POTHOLE", issueName: "Potholes and road damage", subcategory: "Potholes and road damage", defaultSlaHours: 48 },
+      { deptCode: "WS" as const, issueCode: "PIPE_LEAK", issueName: "Drinking water pipe leakage", subcategory: "Drinking water pipe leakage", defaultSlaHours: 24 },
+    ];
+    return deptCode ? all.filter((i) => i.deptCode === deptCode.toUpperCase()) : all;
   }
   async getHighways() {
     return [];
@@ -526,5 +534,60 @@ describe("workforce-service dept portal & consumer", () => {
     assert.equal(parsed.data.deptCode, "RD");
     assert.deepEqual(parsed.data.allowedEmailDomains, ["gov.in", "nic.in", "nhai.org"]);
     assert.equal(parsed.metadata.correlationId, "corr-test-1");
+  });
+
+  it("auto-generates unique officeCode, saves taluka/categories/headAisId, filters issue categories by dept, and returns map coords & reports", async () => {
+    const repo = new InMemoryDeptAdminRepo();
+    const service = new DeptServiceImpl(repo, new StubSeedRepo());
+
+    // Dept-filtered categories only
+    const rdCategories = await service.getIssueCategories(deptHeadRdMus);
+    assert.equal(rdCategories.length, 1);
+    assert.equal(rdCategories[0].deptCode, "RD");
+
+    // Create office without providing officeCode -> derives KW from Andheri West defaultOfficeCode
+    const first = await service.createOffice(deptHeadRdMus, {
+      name: "Andheri Roads Office",
+      taluka: "Andheri",
+      officeType: "URBAN",
+      coveredAreas: ["Andheri West"],
+      categories: ["POTHOLE"],
+      headName: "Sneha Kulkarni",
+      headDesignation: "AMC",
+      headEmail: "sneha.kw@maharashtra.gov.in",
+      headAisId: "MH-RD-KW-01",
+    });
+    assert.equal(first.officeCode, "KW");
+    assert.equal(first.officeId, "RD_MUS_KW");
+    assert.equal(first.taluka, "Andheri");
+    assert.deepEqual(first.categories, ["POTHOLE"]);
+    assert.equal(first.headAisId, "MH-RD-KW-01");
+
+    // Second office in same area -> auto-suffixes KW2 to prevent collision
+    const second = await service.createOffice(deptHeadRdMus, {
+      name: "Andheri West Zone 2",
+      taluka: "Andheri",
+      officeType: "URBAN",
+      coveredAreas: ["Andheri West"],
+      categories: ["POTHOLE"],
+      headName: "Raj Kale",
+      headDesignation: "EE",
+      headEmail: "raj.kw2@maharashtra.gov.in",
+    });
+    assert.equal(second.officeCode, "KW2");
+    assert.equal(second.officeId, "RD_MUS_KW2");
+
+    // Territory map resolves districtCenter and real area coords
+    const tmap = await service.getTerritoryMap(deptHeadRdMus);
+    assert.deepEqual(tmap.districtCenter, { lat: 19.1136, lng: 72.8697 });
+    assert.equal(tmap.offices[0].lat, 19.1197);
+    assert.equal(tmap.offices[0].lng, 72.8464);
+
+    // Reports return non-empty trend, leaderboard, and compliance metrics
+    const reports = await service.getReports(deptHeadRdMus);
+    assert.equal(reports.totalOffices, 2);
+    assert.equal(reports.leaderboard.length, 2);
+    assert.equal(reports.slaTrend.length, 6);
+    assert.equal(reports.complianceByAreaType.length, 3);
   });
 });

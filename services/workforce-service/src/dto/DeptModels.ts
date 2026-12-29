@@ -11,10 +11,13 @@ import { SeverityLevel } from "../contracts/types";
 
 export interface DistrictSeedItem {
   stateCode: string;
+  stateName?: string;
   districtCode: string;
   districtName: string;
   legacyCode?: string;
   hierarchyTypes?: string[];
+  lat?: number;
+  lng?: number;
 }
 
 export interface AreaSeedItem {
@@ -25,14 +28,21 @@ export interface AreaSeedItem {
   districtCode: string;
   stateCode: string;
   defaultOfficeCode?: string;
+  unitCode?: string;
+  unitName?: string;
+  lat?: number;
+  lng?: number;
 }
 
 export interface IssueMapSeedItem {
+  issueCode?: string;
+  issueName?: string;
   deptCode: CanonicalDeptCode;
   subcategory: string;
   defaultTrack?: ExecutionTrack;
   defaultSlaHours?: number;
   categoryVisibility?: "HIGH_VISUAL" | "MEDIUM_VISUAL" | "LOW_VISUAL_UNDERGROUND";
+  keywords?: string[];
 }
 
 export interface HighwaySeedItem {
@@ -65,6 +75,9 @@ export interface OfficeEntity {
   headEmail: string;
   headPhone?: string;
   headOfficerId?: string;
+  headAisId?: string;
+  taluka?: string;
+  categories?: string[];
   officeType: string; // e.g. WARD, SUBDIV, HIGHWAY_PIU, DISASTER_SQUAD_24X7
   is24x7?: boolean;
   coveredAreas: string[];
@@ -150,15 +163,18 @@ export interface DeptSettingsEntity {
 // ---------------------------------------------------------------------------
 
 export interface CreateOfficeReq {
-  officeCode: string;
+  officeCode?: string;
   name: string;
   deptCode?: string;
   stateCode?: string;
   districtCode?: string;
+  taluka?: string;
+  categories?: string[];
   headName: string;
   headDesignation: string;
   headEmail: string;
   headPhone?: string;
+  headAisId?: string;
   officeType?: string;
   is24x7?: boolean;
   coveredAreas?: string[];
@@ -167,10 +183,13 @@ export interface CreateOfficeReq {
 
 export interface UpdateOfficeReq {
   name?: string;
+  taluka?: string;
+  categories?: string[];
   headName?: string;
   headDesignation?: string;
   headEmail?: string;
   headPhone?: string;
+  headAisId?: string;
   officeType?: string;
   is24x7?: boolean;
   coveredAreas?: string[];
@@ -209,6 +228,9 @@ export interface OfficeDto {
   headDesignation: string;
   headEmail: string;
   headPhone?: string;
+  headAisId?: string;
+  taluka?: string;
+  categories: string[];
   officeType: string;
   is24x7: boolean;
   coveredAreas: string[];
@@ -268,14 +290,22 @@ export interface TerritoryMapRes {
   deptCode: CanonicalDeptCode;
   stateCode: string;
   districtCode: string;
+  districtName?: string;
+  districtCenter?: { lat: number; lng: number };
   offices: Array<{
     officeId: string;
+    officeCode: string;
     name: string;
+    headName?: string;
     officeType: string;
     is24x7: boolean;
     coveredAreas: string[];
+    categories: string[];
     highways: string[];
     status: "ACTIVE" | "INACTIVE";
+    slaCompliancePct?: number;
+    lat: number;
+    lng: number;
   }>;
   areas: AreaSeedItem[];
   highways: HighwaySeedItem[];
@@ -288,6 +318,21 @@ export interface DeptReportsRes {
   activeOffices: number;
   unclaimedBacklog: number;
   openSlaIssues: number;
+  closedIssuesCount: number;
+  avgResolutionHours: number;
+  onTimeSlaPct: number;
+  aiVerifiedPct: number;
+  slaTrend: Array<{ month: string; slaPct: number }>;
+  complianceByAreaType: Array<{ areaType: "Urban" | "Rural" | "Both"; slaPct: number }>;
+  leaderboard: Array<{
+    officeId: string;
+    officeCode: string;
+    officeName: string;
+    officeHeadName: string;
+    closedCount: number;
+    avgSlaHours: number;
+    compliancePct: number;
+  }>;
   bySeverity: Record<string, number>;
   byStatus: Record<string, number>;
   generatedAt: string;

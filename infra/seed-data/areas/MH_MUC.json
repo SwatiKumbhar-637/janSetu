@@ -9,6 +9,8 @@
     "areaId": "MUC_FS",
     "areaName": "Ward F-South (Parel)",
     "defaultOfficeCode": "FS",
-    "gramPanchayatOrULB": "BMC Ward F-South"
+    "gramPanchayatOrULB": "BMC Ward F-South",
+    "lat": 19.0022,
+    "lng": 72.8416
   }
 ]
