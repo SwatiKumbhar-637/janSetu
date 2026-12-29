@@ -174,20 +174,25 @@ export async function fetchDistrictBoundaryFromNominatim(
 export async function fetchDistrictAreasFromOverpass(
   stateCode: string,
   districtMeta: Pick<DistrictSeedItem, "districtCode" | "districtName" | "lat" | "lng">,
-  timeoutMs = 15000
+  timeoutMs = 18000
 ): Promise<AreaSeedItem[]> {
-  const cleanName = districtMeta.districtName.replace(/district/i, "").trim();
+  const cleanName = districtMeta.districtName.replace(/\([^)]*\)/g, "").replace(/district/i, "").trim();
   const escaped = cleanName.replace(/"/g, '\\"');
   const query = `
-[out:json][timeout:14];
+[out:json][timeout:16];
 (
+  area["name"~"^${escaped}( district)?$",i]["boundary"="administrative"]["admin_level"~"^(4|5)$"];
   area["name"~"^${escaped}( district)?$",i]["boundary"="administrative"];
 )->.d;
+(
+  rel["boundary"="administrative"]["admin_level"="6"](area.d);
+);
+out bb center tags 60;
 (
   node["place"~"^(city|town|suburb|quarter|village|hamlet|neighbourhood)$"](area.d);
   way["place"~"^(city|town|suburb|quarter|village|hamlet|neighbourhood)$"](area.d);
 );
-out center tags 350;`.trim();
+out center tags 400;`.trim();
 
   const runOverpass = async (q: string) => {
     const controller = new AbortController();
@@ -205,10 +210,12 @@ out center tags 350;`.trim();
       if (!resp.ok) return [];
       const data = (await resp.json()) as {
         elements?: Array<{
+          type?: string;
           id: number;
           lat?: number;
           lon?: number;
           center?: { lat: number; lon: number };
+          bounds?: { minlat: number; minlon: number; maxlat: number; maxlon: number };
           tags?: Record<string, string>;
         }>;
       };
@@ -227,7 +234,7 @@ out center tags 350;`.trim();
     typeof districtMeta.lng === "number"
   ) {
     const fallbackQuery = `
-[out:json][timeout:14];
+[out:json][timeout:16];
 (
   node["place"~"^(city|town|suburb|quarter|village|hamlet|neighbourhood)$"](around:38000,${districtMeta.lat},${districtMeta.lng});
   way["place"~"^(city|town|suburb|quarter|village|hamlet|neighbourhood)$"](around:38000,${districtMeta.lat},${districtMeta.lng});
@@ -235,6 +242,52 @@ out center tags 350;`.trim();
 out center tags 250;`.trim();
     elements = await runOverpass(fallbackQuery);
   }
+
+  // Extract official Taluka / Tehsil boundaries (admin_level=6)
+  const talukas: Array<{
+    name: string;
+    lat: number;
+    lng: number;
+    bounds?: { minlat: number; minlon: number; maxlat: number; maxlon: number };
+  }> = [];
+
+  for (const el of elements) {
+    const tags = el.tags || {};
+    if (tags.boundary === "administrative" && tags.admin_level === "6") {
+      const tName = (tags["name:en"] || tags.name || "")
+        .replace(/\s+(taluka|tehsil|taluk|block)$/i, "")
+        .trim();
+      const tLat = el.center?.lat ?? el.lat;
+      const tLng = el.center?.lon ?? el.lon;
+      if (tName && typeof tLat === "number" && typeof tLng === "number") {
+        talukas.push({ name: tName, lat: tLat, lng: tLng, bounds: el.bounds });
+      }
+    }
+  }
+
+  const resolveNearestTaluka = (lat: number, lng: number, explicitTag?: string): string => {
+    if (explicitTag && explicitTag.trim()) return explicitTag.trim();
+    if (talukas.length === 0) return cleanName;
+    const candidates = talukas.filter(
+      (t) =>
+        !t.bounds ||
+        (lat >= t.bounds.minlat &&
+          lat <= t.bounds.maxlat &&
+          lng >= t.bounds.minlon &&
+          lng <= t.bounds.maxlon)
+    );
+    const pool = candidates.length > 0 ? candidates : talukas;
+    let best = pool[0];
+    let bestDist = Infinity;
+    for (const t of pool) {
+      const d = (lat - t.lat) ** 2 + (lng - t.lng) ** 2;
+      if (d < bestDist) {
+        bestDist = d;
+        best = t;
+      }
+    }
+    return best.name;
+  };
 
   const seen = new Set<string>();
   const items: AreaSeedItem[] = [];
@@ -250,6 +303,7 @@ out center tags 250;`.trim();
   for (let i = 0; i < elements.length; i++) {
     const el = elements[i];
     const tags = el.tags || {};
+    if (!tags.place) continue;
     const areaName = (tags["name:en"] || tags.name || "").trim();
     const lat = el.lat ?? el.center?.lat;
     const lng = el.lon ?? el.center?.lon;
@@ -261,13 +315,9 @@ out center tags 250;`.trim();
 
     const place = (tags.place || "").toLowerCase();
     const areaType = urbanPlaces.has(place) ? "URBAN" : "RURAL";
-    const taluka = (
-      tags["is_in:taluka"] ||
-      tags["addr:subdistrict"] ||
-      tags["addr:block"] ||
-      tags["addr:city"] ||
-      cleanName
-    ).trim();
+    const explicitTaluka =
+      tags["is_in:taluka"] || tags["addr:subdistrict"] || tags["addr:block"] || "";
+    const taluka = resolveNearestTaluka(lat, lng, explicitTaluka);
     const unitCode = toUnitCode(areaName, items.length);
 
     items.push({
@@ -282,6 +332,7 @@ out center tags 250;`.trim();
       defaultOfficeCode: toUnitCode(taluka, 0).slice(0, 4),
       lat: Number(lat.toFixed(5)),
       lng: Number(lng.toFixed(5)),
+      source: "osm-overpass-v2",
     });
   }
 

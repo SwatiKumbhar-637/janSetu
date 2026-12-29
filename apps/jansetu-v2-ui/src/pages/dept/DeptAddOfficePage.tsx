@@ -67,6 +67,7 @@ export const DeptAddOfficePage: React.FC = () => {
   const [areaType, setAreaType] = useState<DeptAreaType>("BOTH");
   const [taluka, setTaluka] = useState("");
   const [villageFilter, setVillageFilter] = useState("");
+  const [villageDropdownOpen, setVillageDropdownOpen] = useState(false);
   const [villages, setVillages] = useState<string[]>([]);
   const [officeName, setOfficeName] = useState("");
   const [is24x7, setIs24x7] = useState(false);
@@ -139,42 +140,48 @@ export const DeptAddOfficePage: React.FC = () => {
     return () => controller.abort();
   }, [stateCode, districtCode]);
 
-  // Filter area units strictly by Area Type first (URBAN / RURAL / BOTH)
-  const unitsByAreaType = useMemo(() => {
-    if (areaType === "BOTH") return areaUnits;
-    return areaUnits.filter((a) => (a.areaType || "").toUpperCase() === areaType);
-  }, [areaUnits, areaType]);
-
-  // Compute Talukas available for the chosen District + Area Type
+  // 1. All Talukas under the selected District (with area counts)
   const availableTalukas = useMemo(() => {
-    const set = new Set<string>();
-    for (const unit of unitsByAreaType) {
-      if (unit.taluka?.trim()) set.add(unit.taluka.trim());
+    const counts = new Map<string, number>();
+    for (const unit of areaUnits) {
+      const t = unit.taluka?.trim();
+      if (t) counts.set(t, (counts.get(t) || 0) + 1);
     }
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [unitsByAreaType]);
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [areaUnits]);
 
-  // Reset invalid taluka / village selections cleanly when Area Type changes
+  // 2. Areas filtered by selected Taluka (before Area Type split so counts are accurate)
+  const unitsInTaluka = useMemo(() => {
+    if (!taluka) return areaUnits;
+    return areaUnits.filter((unit) => (unit.taluka || "").trim() === taluka);
+  }, [areaUnits, taluka]);
+
+  // 3. Areas filtered by Taluka AND Area Type (Rural vs Urban)
+  const unitsByAreaType = useMemo(() => {
+    if (areaType === "BOTH") return unitsInTaluka;
+    return unitsInTaluka.filter((a) => (a.areaType || "").toUpperCase() === areaType);
+  }, [unitsInTaluka, areaType]);
+
+  // Reset invalid taluka / village selections cleanly when District / Taluka / Area Type changes
   useEffect(() => {
-    if (taluka && !availableTalukas.includes(taluka)) {
+    if (taluka && !availableTalukas.some((t) => t.name === taluka)) {
       setTaluka("");
     }
-    const validNames = new Set(unitsByAreaType.map((u) => u.areaName));
-    setVillages((prev) => prev.filter((v) => validNames.has(v)));
-  }, [areaType, availableTalukas, taluka, unitsByAreaType]);
+  }, [availableTalukas, taluka]);
 
-  // Filtered list of selectable Villages / Wards (STRICTLY from S3 seed — no free text)
+  // 4. Dropdown rows matching optional search filter (strictly Rural or Urban or Both)
   const visibleAreaUnits = useMemo(() => {
     const q = villageFilter.trim().toLowerCase();
     return unitsByAreaType.filter((unit) => {
-      if (taluka && (unit.taluka || "").trim() !== taluka) return false;
       if (q) {
         const hay = `${unit.areaName} ${unit.taluka || ""} ${unit.unitCode || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [unitsByAreaType, taluka, villageFilter]);
+  }, [unitsByAreaType, villageFilter]);
 
   const selectedAreaObjects = useMemo(
     () => areaUnits.filter((u) => villages.includes(u.areaName)),
@@ -244,7 +251,7 @@ export const DeptAddOfficePage: React.FC = () => {
     setSubmitting(true);
     try {
       const effectiveTaluka =
-        taluka || selectedAreaObjects[0]?.taluka || availableTalukas[0] || districtCode;
+        taluka || selectedAreaObjects[0]?.taluka || availableTalukas[0]?.name || districtCode;
 
       const created = await v2ApiClient.dept.createOffice({
         stateCode,
@@ -421,23 +428,50 @@ export const DeptAddOfficePage: React.FC = () => {
               </div>
             </div>
 
-            {/* Row 2: Area Type Filter FIRST + Taluka Filter */}
+            {/* Row 2: Taluka / Block FIRST -> Area Type Filter (Rural / Urban / Both) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block font-label-md text-label-md text-on-surface-variant mb-1.5">
-                  Area Type (Filters Talukas &amp; Villages)
+                  Taluka / Tehsil / Block ({availableTalukas.length})
+                </label>
+                <select
+                  value={taluka}
+                  onChange={(e) => {
+                    setTaluka(e.target.value);
+                    setVillageDropdownOpen(true);
+                  }}
+                  disabled={loadingAreas}
+                  className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container"
+                >
+                  <option value="">
+                    All Talukas in {districtDisplay} ({areaUnits.length})
+                  </option>
+                  {availableTalukas.map((t) => (
+                    <option key={t.name} value={t.name}>
+                      {t.name} ({t.count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-label-md text-label-md text-on-surface-variant mb-1.5">
+                  Area Category (Rural Villages vs Urban Wards/Towns)
                 </label>
                 <div className="grid grid-cols-3 rounded-lg border border-outline-variant overflow-hidden bg-surface-container-low p-0.5">
-                  {(["URBAN", "RURAL", "BOTH"] as DeptAreaType[]).map((type) => {
+                  {(["RURAL", "URBAN", "BOTH"] as DeptAreaType[]).map((type) => {
                     const count =
                       type === "BOTH"
-                        ? areaUnits.length
-                        : areaUnits.filter((u) => (u.areaType || "").toUpperCase() === type).length;
+                        ? unitsInTaluka.length
+                        : unitsInTaluka.filter((u) => (u.areaType || "").toUpperCase() === type).length;
                     return (
                       <button
                         key={type}
                         type="button"
-                        onClick={() => setAreaType(type)}
+                        onClick={() => {
+                          setAreaType(type);
+                          setVillageDropdownOpen(true);
+                        }}
                         className={`py-2 rounded-md font-label-lg text-label-lg transition-colors ${
                           areaType === type
                             ? "bg-primary-container text-on-primary shadow-sm"
@@ -451,35 +485,18 @@ export const DeptAddOfficePage: React.FC = () => {
                   })}
                 </div>
               </div>
-
-              <div>
-                <label className="block font-label-md text-label-md text-on-surface-variant mb-1.5">
-                  Taluka / Municipal Ward Block
-                </label>
-                <select
-                  value={taluka}
-                  onChange={(e) => setTaluka(e.target.value)}
-                  disabled={loadingAreas}
-                  className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container"
-                >
-                  <option value="">
-                    All {areaType === "BOTH" ? "" : areaType.toLowerCase() + " "}Talukas (
-                    {availableTalukas.length})
-                  </option>
-                  {availableTalukas.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
             </div>
 
-            {/* Row 3: Selectable Seeded Villages / Cities (NO free-text typing!) */}
-            <div className="space-y-2.5">
+            {/* Row 3: Structured Dropdown for Villages (Rural) / Cities & Wards (Urban) */}
+            <div className="space-y-2.5 relative">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="font-label-md text-label-md text-on-surface-variant">
-                  Villages / Cities / Wards Covered ({villages.length} selected) *
+                  {areaType === "RURAL"
+                    ? "Rural Villages"
+                    : areaType === "URBAN"
+                      ? "Urban Cities / Towns / Wards"
+                      : "Villages & Urban Areas"}{" "}
+                  Covered ({villages.length} selected) *
                 </label>
                 <div className="flex items-center gap-3">
                   {visibleAreaUnits.length > 0 && (
@@ -488,7 +505,7 @@ export const DeptAddOfficePage: React.FC = () => {
                       onClick={selectAllVisibleVillages}
                       className="font-label-md text-label-md text-primary-container hover:underline"
                     >
-                      Select all visible ({visibleAreaUnits.length})
+                      Select all ({visibleAreaUnits.length})
                     </button>
                   )}
                   {villages.length > 0 && (
@@ -503,70 +520,127 @@ export const DeptAddOfficePage: React.FC = () => {
                 </div>
               </div>
 
-              {areaUnits.length > 6 && (
-                <input
-                  type="search"
-                  value={villageFilter}
-                  onChange={(e) => setVillageFilter(e.target.value)}
-                  placeholder="Filter seeded villages/wards by name..."
-                  className="w-full px-3 py-2 bg-surface-container-low border border-outline-variant rounded-lg font-body-sm text-body-sm text-on-surface focus:outline-none focus:border-primary-container"
-                />
-              )}
-
               {loadingAreas ? (
-                <div className="p-4 rounded-lg border border-outline-variant bg-surface-container-low font-body-sm text-body-sm text-on-surface-variant animate-pulse">
-                  Loading seeded villages &amp; wards for {districtDisplay}...
-                </div>
-              ) : visibleAreaUnits.length === 0 ? (
-                <div className="p-4 rounded-lg border border-outline-variant bg-surface-container-low font-body-sm text-body-sm text-on-surface-variant">
-                  No {areaType === "BOTH" ? "" : areaType.toLowerCase() + " "}villages/wards found in S3 seed data for {districtDisplay}. Try switching Area Type to &ldquo;Both&rdquo;.
+                <div className="px-4 py-3 rounded-lg border border-outline-variant bg-surface-container-low font-body-sm text-body-sm text-on-surface-variant animate-pulse">
+                  Loading Talukas, Urban areas &amp; Rural villages for {districtDisplay}...
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto p-1">
-                  {visibleAreaUnits.map((unit) => {
-                    const checked = villages.includes(unit.areaName);
-                    return (
-                      <label
-                        key={unit.areaId}
-                        className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
-                          checked
-                            ? "bg-primary-fixed/35 border-primary-container"
-                            : "bg-surface-container-lowest border-outline-variant hover:bg-surface-container-low"
-                        }`}
-                      >
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setVillageDropdownOpen((o) => !o)}
+                    className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface flex items-center justify-between hover:border-primary-container focus:outline-none focus:border-primary-container"
+                  >
+                    <span className="truncate text-left">
+                      {villages.length > 0
+                        ? `${villages.length} ${areaType === "RURAL" ? "village" : areaType === "URBAN" ? "urban unit" : "area"}(s) selected (${villages.slice(0, 3).join(", ")}${villages.length > 3 ? ` +${villages.length - 3} more` : ""})`
+                        : `Select ${areaType === "RURAL" ? "Rural Villages" : areaType === "URBAN" ? "Urban Towns / Wards" : "Villages & Urban Areas"} in ${taluka || districtDisplay} (${visibleAreaUnits.length} available)`}
+                    </span>
+                    <span className="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0 ml-2">
+                      {villageDropdownOpen ? "expand_less" : "expand_more"}
+                    </span>
+                  </button>
+
+                  {villageDropdownOpen && (
+                    <div className="mt-1.5 w-full bg-surface-container-lowest border border-outline-variant rounded-xl shadow-lg overflow-hidden z-20">
+                      <div className="p-2.5 border-b border-outline-variant bg-surface-container-low flex items-center gap-2">
+                        <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
+                          search
+                        </span>
                         <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleVillage(unit.areaName)}
-                          className="mt-0.5 w-4 h-4 rounded border-outline-variant text-primary-container"
+                          type="search"
+                          value={villageFilter}
+                          onChange={(e) => setVillageFilter(e.target.value)}
+                          placeholder={`Search ${visibleAreaUnits.length} ${areaType === "RURAL" ? "rural villages" : areaType === "URBAN" ? "urban towns/wards" : "areas"}...`}
+                          className="flex-1 bg-transparent font-body-sm text-body-sm text-on-surface focus:outline-none"
                         />
-                        <div className="min-w-0 flex-1">
-                          <div className="font-label-lg text-label-lg text-on-surface truncate">
-                            {unit.areaName}
-                          </div>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            <span className="font-label-md text-label-md text-on-surface-variant">
-                              {unit.taluka || districtCode}
-                            </span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded font-label-mono text-[10px] ${
-                                unit.areaType === "RURAL"
-                                  ? "bg-tertiary-fixed/60 text-tertiary"
-                                  : "bg-secondary-container text-on-secondary-container"
-                              }`}
-                            >
-                              {unit.areaType}
-                            </span>
-                            {unit.unitCode && (
-                              <span className="font-label-mono text-[10px] text-outline">
-                                {unit.unitCode}
-                              </span>
-                            )}
-                          </div>
+                        <button
+                          type="button"
+                          onClick={() => setVillageDropdownOpen(false)}
+                          className="px-2.5 py-1 rounded bg-primary-container text-on-primary font-label-md text-label-md"
+                        >
+                          Done
+                        </button>
+                      </div>
+
+                      {visibleAreaUnits.length === 0 ? (
+                        <div className="p-4 text-center font-body-sm text-body-sm text-on-surface-variant">
+                          No {areaType === "BOTH" ? "" : areaType.toLowerCase() + " "}areas found in {taluka || districtDisplay}. Try switching to &ldquo;Both&rdquo;.
                         </div>
-                      </label>
-                    );
-                  })}
+                      ) : (
+                        <div className="max-h-64 overflow-y-auto divide-y divide-outline-variant/60">
+                          {visibleAreaUnits.map((unit) => {
+                            const checked = villages.includes(unit.areaName);
+                            return (
+                              <label
+                                key={unit.areaId}
+                                className={`flex items-center justify-between gap-3 px-3.5 py-2.5 cursor-pointer transition-colors ${
+                                  checked
+                                    ? "bg-primary-fixed/30"
+                                    : "hover:bg-surface-container-low"
+                                }`}
+                              >
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleVillage(unit.areaName)}
+                                    className="w-4 h-4 rounded border-outline-variant text-primary-container shrink-0"
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="font-label-lg text-label-lg text-on-surface truncate">
+                                      {unit.areaName}
+                                    </div>
+                                    <div className="font-label-md text-label-md text-on-surface-variant">
+                                      {unit.taluka || districtCode} Taluka
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {unit.unitCode && (
+                                    <span className="font-label-mono text-[10px] text-outline">
+                                      {unit.unitCode}
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`px-2 py-0.5 rounded font-label-mono text-[10px] ${
+                                      unit.areaType === "RURAL"
+                                        ? "bg-tertiary-fixed/60 text-tertiary"
+                                        : "bg-secondary-container text-on-secondary-container"
+                                    }`}
+                                  >
+                                    {unit.areaType}
+                                  </span>
+                                </div>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Selected Villages / Areas Pills */}
+              {villages.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {villages.map((name) => (
+                    <span
+                      key={name}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-fixed/50 border border-primary-container/30 font-label-md text-label-md text-on-surface"
+                    >
+                      <span>{name}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${name}`}
+                        onClick={() => toggleVillage(name)}
+                        className="text-on-surface-variant hover:text-error font-bold leading-none"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
                 </div>
               )}
             </div>

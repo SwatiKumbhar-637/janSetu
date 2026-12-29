@@ -535,7 +535,7 @@ const localSeedRepo = {
       const areasDir = path.join(ROOT, "infra", "seed-data", "areas");
       const p = path.join(areasDir, `${st}_${dist}.json`);
       let items = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : [];
-      const alreadyExpanded = items.length >= 15 || items.some((i) => i.source === "osm-overpass");
+      const alreadyExpanded = items.some((i) => i.source === "osm-overpass-v2");
       if (!alreadyExpanded && dist && process.env.DISABLE_LIVE_GEO !== "true") {
         const districts = await this.getDistricts(st);
         const meta = districts.find((d) => String(d.districtCode).toUpperCase() === dist) || {
@@ -544,7 +544,8 @@ const localSeedRepo = {
         };
         const liveItems = await liveGeoFetcherMod.fetchDistrictAreasFromOverpass(st, meta);
         if (Array.isArray(liveItems) && liveItems.length > 0) {
-          const merged = [...items];
+          const curated = items.filter((i) => !i.source || !String(i.source).startsWith("osm-overpass"));
+          const merged = [...curated];
           const seen = new Set(merged.map((m) => String(m.areaName || "").trim().toLowerCase()));
           for (const li of liveItems) {
             const k = String(li.areaName || "").trim().toLowerCase();

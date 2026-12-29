@@ -137,7 +137,7 @@ export class S3SeedDataReaderRepo implements ISeedDataReaderRepo {
     const key = `${this.keyPrefix}/areas/${st}_${dist}.json`;
     let items = await this.readJsonWithCache<AreaSeedItem[]>(key, []);
 
-    const alreadyExpanded = items.length >= 15 || items.some((i) => i.source === "osm-overpass");
+    const alreadyExpanded = items.some((i) => i.source === "osm-overpass-v2");
     if (this.enableLiveGeoFallback && !alreadyExpanded) {
       const districts = await this.getDistricts(st);
       const distMeta = districts.find((d) => d.districtCode.toUpperCase() === dist) ?? {
@@ -146,7 +146,8 @@ export class S3SeedDataReaderRepo implements ISeedDataReaderRepo {
       };
       const liveItems = await fetchDistrictAreasFromOverpass(st, distMeta);
       if (liveItems.length > 0) {
-        const merged = [...items];
+        const curated = items.filter((i) => !i.source || !i.source.startsWith("osm-overpass"));
+        const merged = [...curated];
         const seenNames = new Set(merged.map((m) => (m.areaName || "").trim().toLowerCase()));
         for (const li of liveItems) {
           const n = (li.areaName || "").trim().toLowerCase();
