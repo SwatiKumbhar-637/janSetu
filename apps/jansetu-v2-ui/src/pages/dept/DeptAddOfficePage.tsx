@@ -309,10 +309,10 @@ export const DeptAddOfficePage: React.FC = () => {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="font-headline-md text-headline-md text-on-surface">
-              Add New Office &amp; Issue Scope
+              Add New Office
             </h1>
-            <p className="font-body-md text-body-md text-on-surface-variant mt-1">
-              Department details are auto-loaded from your session. Filter by District &amp; Area Type, pick villages from seed records, and assign {activeDeptCode} categories.
+            <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+              Select jurisdiction, issue categories, and Office Head.
             </p>
           </div>
           <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-primary-fixed/60 border border-primary-container/30">
@@ -324,7 +324,7 @@ export const DeptAddOfficePage: React.FC = () => {
                 {activeDeptName}
               </div>
               <div className="font-label-md text-label-md text-on-surface-variant">
-                Auto-fetched Dept Scope
+                Active Department
               </div>
             </div>
           </div>
@@ -432,7 +432,7 @@ export const DeptAddOfficePage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block font-label-md text-label-md text-on-surface-variant mb-1.5">
-                  Taluka / Tehsil / Block ({availableTalukas.length})
+                  Taluka ({availableTalukas.length})
                 </label>
                 <select
                   value={taluka}
@@ -444,7 +444,7 @@ export const DeptAddOfficePage: React.FC = () => {
                   className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container"
                 >
                   <option value="">
-                    All Talukas in {districtDisplay} ({areaUnits.length})
+                    All Talukas ({areaUnits.length})
                   </option>
                   {availableTalukas.map((t) => (
                     <option key={t.name} value={t.name}>
@@ -456,7 +456,7 @@ export const DeptAddOfficePage: React.FC = () => {
 
               <div>
                 <label className="block font-label-md text-label-md text-on-surface-variant mb-1.5">
-                  Area Category (Rural Villages vs Urban Wards/Towns)
+                  Area Type
                 </label>
                 <div className="grid grid-cols-3 rounded-lg border border-outline-variant overflow-hidden bg-surface-container-low p-0.5">
                   {(["RURAL", "URBAN", "BOTH"] as DeptAreaType[]).map((type) => {
@@ -522,7 +522,7 @@ export const DeptAddOfficePage: React.FC = () => {
 
               {loadingAreas ? (
                 <div className="px-4 py-3 rounded-lg border border-outline-variant bg-surface-container-low font-body-sm text-body-sm text-on-surface-variant animate-pulse">
-                  Loading Talukas, Urban areas &amp; Rural villages for {districtDisplay}...
+                  Loading areas...
                 </div>
               ) : (
                 <div className="relative">
@@ -533,8 +533,8 @@ export const DeptAddOfficePage: React.FC = () => {
                   >
                     <span className="truncate text-left">
                       {villages.length > 0
-                        ? `${villages.length} ${areaType === "RURAL" ? "village" : areaType === "URBAN" ? "urban unit" : "area"}(s) selected (${villages.slice(0, 3).join(", ")}${villages.length > 3 ? ` +${villages.length - 3} more` : ""})`
-                        : `Select ${areaType === "RURAL" ? "Rural Villages" : areaType === "URBAN" ? "Urban Towns / Wards" : "Villages & Urban Areas"} in ${taluka || districtDisplay} (${visibleAreaUnits.length} available)`}
+                        ? `${villages.length} selected (${villages.slice(0, 3).join(", ")}${villages.length > 3 ? ` +${villages.length - 3}` : ""})`
+                        : `Select ${areaType === "RURAL" ? "Villages" : areaType === "URBAN" ? "Urban Areas" : "Areas"} (${visibleAreaUnits.length})`}
                     </span>
                     <span className="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0 ml-2">
                       {villageDropdownOpen ? "expand_less" : "expand_more"}
@@ -684,7 +684,7 @@ export const DeptAddOfficePage: React.FC = () => {
                 className="w-4 h-4 rounded border-outline-variant text-primary-container"
               />
               <span className="font-body-sm text-body-sm text-on-surface">
-                Mark as <strong>24x7 Emergency / Disaster Response Squad</strong> (receives CRITICAL life-safety issues immediately)
+                24x7 Emergency / Disaster Squad
               </span>
             </label>
           </section>
@@ -692,14 +692,9 @@ export const DeptAddOfficePage: React.FC = () => {
           {/* Card 2: Strictly Department-Filtered Issue Categories */}
           <section className="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant pb-3">
-              <div>
-                <h2 className="font-headline-sm text-headline-sm text-on-surface">
-                  2. {activeDeptName} Issue Categories ({selectedCategories.length} selected)
-                </h2>
-                <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
-                  Filtered automatically from S3 <code className="font-label-mono">issue_map.json</code> for <strong className="text-on-surface">{activeDeptCode}</strong> only.
-                </p>
-              </div>
+              <h2 className="font-headline-sm text-headline-sm text-on-surface">
+                2. {activeDeptName} Issues ({selectedCategories.length})
+              </h2>
               {deptIssues.length > 0 && (
                 <button
                   type="button"
@@ -770,11 +765,8 @@ export const DeptAddOfficePage: React.FC = () => {
           <section className="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 sm:p-6 space-y-4">
             <div className="border-b border-outline-variant pb-3">
               <h2 className="font-headline-sm text-headline-sm text-on-surface">
-                3. Office Head Details &amp; Invite
+                3. Office Head &amp; Invite
               </h2>
-              <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
-                Assign the Executive / Sub-Divisional Engineer responsible for SLA verification.
-              </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
