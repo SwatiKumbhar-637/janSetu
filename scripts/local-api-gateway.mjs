@@ -170,6 +170,98 @@ function saveLocalUsers() {
 loadLocalIssues();
 loadLocalUsers();
 
+function seedDemoLocalOfficeIssuesIfMissing() {
+  const nowIso = new Date().toISOString();
+  const in24h = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+  const demoIssues = [
+    {
+      semanticIssueId: "SAN-MIR-RD-2026-0001",
+      status: "REPORTED",
+      category: "Roads & Bridges Department",
+      departmentCode: "RD",
+      subcategory: "Potholes and road damage",
+      severity: "HIGH",
+      description: "Deep waterlogged pothole near Budhagaon Bus Stand causing two-wheeler skids.",
+      reportedAddress: "Budhagaon Bus Stand, Miraj Taluka, Sangli",
+      areaName: "Budhagaon (CT)",
+      villageOrCity: "Budhagaon (CT)",
+      latitude: 16.8872,
+      longitude: 74.5572,
+      hierarchyType: "RURAL",
+      districtCode: "SAN",
+      districtName: "Sangli",
+      responsibleOffice: "Miraj Block Panchayat Samiti - Roads Cell",
+      officeId: "RD_SAN_MIR",
+      officeName: "Miraj Block Panchayat Samiti - Roads Cell",
+      resolutionSource: "GIS_EXACT",
+      aiConfidenceScore: 0.94,
+      aiEstimatedHours: 48,
+      aiResolutionDeadline: in24h,
+      supportersCount: 14,
+      supportCount: 14,
+      createdAt: nowIso,
+      beforeMedia: {
+        type: "IMAGE",
+        url: "https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=800&q=80",
+        thumbnail: "https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=800&q=80",
+      },
+      beforeImageKey: "https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=800&q=80",
+      timeline: [
+        { status: "REPORTED", actor: "Verified Citizen", timestamp: nowIso, note: "Submitted via live camera GPS lock" },
+      ],
+    },
+    {
+      semanticIssueId: "SAN-MIR-RD-2026-0002",
+      status: "WORK_ASSIGNED",
+      category: "Roads & Bridges Department",
+      departmentCode: "RD",
+      subcategory: "Damaged footpath / curbstone",
+      severity: "MEDIUM",
+      description: "Broken concrete stormslab & footpath pavers near Wanlesswadi Main Road.",
+      reportedAddress: "Wanlesswadi Main Road, Sangli Ward 12",
+      areaName: "Sangli Ward 12 (Wanlesswadi)",
+      villageOrCity: "Sangli Ward 12 (Wanlesswadi)",
+      latitude: 16.8483,
+      longitude: 74.5882,
+      hierarchyType: "URBAN",
+      districtCode: "SAN",
+      districtName: "Sangli",
+      responsibleOffice: "Miraj Block Panchayat Samiti - Roads Cell",
+      officeId: "RD_SAN_MIR",
+      officeName: "Miraj Block Panchayat Samiti - Roads Cell",
+      assignedJeId: "MH-SAN-JE-042",
+      assignedJeName: "Omkar Deshpande",
+      assignedAtEpoch: Math.floor(Date.now() / 1000),
+      resolutionSource: "GIS_EXACT",
+      aiConfidenceScore: 0.91,
+      aiEstimatedHours: 72,
+      aiResolutionDeadline: in24h,
+      supportersCount: 8,
+      supportCount: 8,
+      createdAt: nowIso,
+      beforeMedia: {
+        type: "IMAGE",
+        url: "https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=800&q=80",
+        thumbnail: "https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=800&q=80",
+      },
+      beforeImageKey: "https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=800&q=80",
+      timeline: [
+        { status: "REPORTED", actor: "Verified Citizen", timestamp: nowIso },
+        { status: "WORK_ASSIGNED", actor: "Suresh Chavan", timestamp: nowIso, note: "Assigned to Omkar Deshpande" },
+      ],
+    },
+  ];
+  let changed = false;
+  for (const d of demoIssues) {
+    if (!localIssues.has(d.semanticIssueId)) {
+      localIssues.set(d.semanticIssueId, d);
+      changed = true;
+    }
+  }
+  if (changed) saveLocalIssues();
+}
+seedDemoLocalOfficeIssuesIfMissing();
+
 function haversineMeters(lat1, lon1, lat2, lon2) {
   const R = 6371000;
   const toRad = (d) => (d * Math.PI) / 180;
@@ -2482,13 +2574,15 @@ const server = http.createServer(async (req, res) => {
           }
         }
       }
+      const isJePath = pathname.startsWith("/v1/je/");
       const devOfficeId = String(req.headers?.["x-dev-office-id"] || "").trim() || "RD_SAN_MIR";
       const devEmpId = String(req.headers?.["x-dev-employee-id"] || "").trim() || "MH-SAN-JE-042";
-      if (!claims?.userId) {
+      const expectedRole = isJePath ? "FIELD_JE" : "OFFICE_HEAD";
+      if (!claims?.userId || (claims.role !== expectedRole && !claims.role.includes("CITIZEN"))) {
         const parts = devOfficeId.split("_");
         const deptCode = parts[0] || "RD";
         const districtCode = parts[1] || "SAN";
-        if (pathname.startsWith("/v1/je/")) {
+        if (isJePath) {
           claims = {
             userId: devEmpId,
             employeeId: devEmpId,

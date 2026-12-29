@@ -7,13 +7,17 @@ import { officeApi, OfficeDashboardRes } from "../../services/officeApi";
 export const OfficeDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [liveData, setLiveData] = useState<OfficeDashboardRes | null>(null);
+  const [loadError, setLoadError] = useState<string>("");
 
   const loadDashboard = () => {
     if (!isApiConfigured()) return;
+    setLoadError("");
     officeApi
       .getDashboard()
       .then((res) => setLiveData(res))
-      .catch(() => {});
+      .catch((err) => {
+        setLoadError(err instanceof Error ? err.message : "Failed to load office dashboard.");
+      });
   };
 
   useEffect(() => {
@@ -22,8 +26,12 @@ export const OfficeDashboardPage: React.FC = () => {
 
   const handleAcknowledge = async (id: string) => {
     if (isApiConfigured()) {
-      await officeApi.acknowledgeIssue(id);
-      loadDashboard();
+      try {
+        await officeApi.acknowledgeIssue(id);
+        loadDashboard();
+      } catch (err) {
+        setLoadError(err instanceof Error ? err.message : "Failed to acknowledge issue.");
+      }
     } else {
       navigate(`/office/issues/${id}`);
     }
@@ -51,6 +59,11 @@ export const OfficeDashboardPage: React.FC = () => {
     >
       {/* Main Operational Workspace */}
       <main className="p-gutter-xl flex flex-col gap-gutter-xl">
+        {loadError && (
+          <div className="rounded-lg border border-error bg-error-container/50 px-4 py-3 font-body text-body-sm text-on-error-container">
+            {loadError}
+          </div>
+        )}
         {/* 1. Row of 4 KPI Cards */}
         <section
           aria-label="Key Performance Indicators"
@@ -213,17 +226,24 @@ export const OfficeDashboardPage: React.FC = () => {
                             {item.slaDeadlineAt ? new Date(item.slaDeadlineAt).toLocaleDateString() : "24h"}
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                item.status === "REPORTED"
-                                  ? handleAcknowledge(item.semanticIssueId)
-                                  : navigate(`/office/issues/${item.semanticIssueId}`)
-                              }
-                              className="rounded border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-label text-label-md text-on-surface hover:bg-surface-container-low"
-                            >
-                              {item.status === "REPORTED" ? "Acknowledge" : "Open"}
-                            </button>
+                            <div className="inline-flex items-center gap-2">
+                              {item.status === "REPORTED" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleAcknowledge(item.semanticIssueId)}
+                                  className="rounded border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-label text-label-md text-on-surface hover:bg-surface-container-low"
+                                >
+                                  Acknowledge
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/office/issues/${item.semanticIssueId}`)}
+                                className="rounded bg-primary px-3 py-1.5 font-label text-label-md text-on-primary hover:opacity-95"
+                              >
+                                {item.assignedJeId ? "Open" : "Assign JE"}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))

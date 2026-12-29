@@ -77,7 +77,9 @@ export const OfficeIssueDetailPage: React.FC = () => {
   const [officers, setOfficers] = useState<OfficerOption[]>([]);
   const [selectedJeId, setSelectedJeId] = useState("");
   const [loading, setLoading] = useState(false);
+  const [busyAction, setBusyAction] = useState(false);
   const [actionMsg, setActionMsg] = useState("");
+  const [actionIsError, setActionIsError] = useState(false);
 
   const loadAll = useCallback(() => {
     if (!isApiConfigured()) return;
@@ -91,6 +93,7 @@ export const OfficeIssueDetailPage: React.FC = () => {
         setSelectedJeId(d.issue.assignedJeId || list[0]?.employeeId || "");
       })
       .catch((err) => {
+        setActionIsError(true);
         setActionMsg(err instanceof Error ? err.message : "Failed to load issue.");
       })
       .finally(() => setLoading(false));
@@ -102,16 +105,34 @@ export const OfficeIssueDetailPage: React.FC = () => {
 
   const handleAcknowledge = async () => {
     if (!isApiConfigured()) return;
-    await officeApi.acknowledgeIssue(issueId);
-    setActionMsg("Issue acknowledged.");
-    loadAll();
+    setBusyAction(true);
+    setActionIsError(false);
+    try {
+      await officeApi.acknowledgeIssue(issueId);
+      setActionMsg("Issue acknowledged.");
+      loadAll();
+    } catch (err) {
+      setActionIsError(true);
+      setActionMsg(err instanceof Error ? err.message : "Failed to acknowledge issue.");
+    } finally {
+      setBusyAction(false);
+    }
   };
 
   const handleAssign = async () => {
     if (!isApiConfigured() || !selectedJeId) return;
-    await officeApi.assignIssues([issueId], selectedJeId);
-    setActionMsg(`Assigned ${issueId} to ${selectedJeId}.`);
-    loadAll();
+    setBusyAction(true);
+    setActionIsError(false);
+    try {
+      await officeApi.assignIssues([issueId], selectedJeId);
+      setActionMsg(`Assigned ${issueId} to ${selectedJeId}.`);
+      loadAll();
+    } catch (err) {
+      setActionIsError(true);
+      setActionMsg(err instanceof Error ? err.message : "Failed to assign Field JE.");
+    } finally {
+      setBusyAction(false);
+    }
   };
 
   const handleBlockDep = async () => {
@@ -122,13 +143,22 @@ export const OfficeIssueDetailPage: React.FC = () => {
     const blockingOfficeId = window.prompt("Enter blocking Office ID (e.g. WS_SAN_MIR):", "WS_SAN_MIR");
     if (!blockingOfficeId) return;
     const blockerReason = window.prompt("Enter blocker reason:", "Underground pipe leak preventing repair") || "Blocked by external dept";
-    await officeApi.blockDependency(issueId, {
-      blockingOfficeId,
-      blockingDeptCode: blockingOfficeId.split("_")[0] || "WS",
-      blockerReason,
-    });
-    setActionMsg(`Marked ${issueId} as BLOCKED_DEPENDENCY (waiting on ${blockingOfficeId}).`);
-    loadAll();
+    setBusyAction(true);
+    setActionIsError(false);
+    try {
+      await officeApi.blockDependency(issueId, {
+        blockingOfficeId,
+        blockingDeptCode: blockingOfficeId.split("_")[0] || "WS",
+        blockerReason,
+      });
+      setActionMsg(`Marked ${issueId} as BLOCKED_DEPENDENCY (waiting on ${blockingOfficeId}).`);
+      loadAll();
+    } catch (err) {
+      setActionIsError(true);
+      setActionMsg(err instanceof Error ? err.message : "Failed to mark dependency.");
+    } finally {
+      setBusyAction(false);
+    }
   };
 
   const issue = detail?.issue;
@@ -357,7 +387,13 @@ export const OfficeIssueDetailPage: React.FC = () => {
             </h2>
 
             {actionMsg && (
-              <p className="rounded border border-primary bg-primary-container/30 px-3 py-2 font-body text-body-sm text-on-surface">
+              <p
+                className={`rounded border px-3 py-2 font-body text-body-sm ${
+                  actionIsError
+                    ? "border-error bg-error-container/50 text-on-error-container"
+                    : "border-primary bg-primary-container/30 text-on-surface"
+                }`}
+              >
                 {actionMsg}
               </p>
             )}
@@ -388,24 +424,26 @@ export const OfficeIssueDetailPage: React.FC = () => {
               {issue?.status === "REPORTED" && (
                 <button
                   type="button"
+                  disabled={busyAction}
                   onClick={handleAcknowledge}
-                  className="w-full rounded border border-primary bg-surface-container-lowest px-4 py-2 font-label text-label-lg text-primary hover:bg-primary-container/20"
+                  className="w-full rounded border border-primary bg-surface-container-lowest px-4 py-2 font-label text-label-lg text-primary hover:bg-primary-container/20 disabled:opacity-50"
                 >
                   Acknowledge Issue
                 </button>
               )}
               <button
                 type="button"
-                disabled={!selectedJeId}
+                disabled={busyAction || !selectedJeId}
                 onClick={handleAssign}
                 className="w-full rounded bg-primary px-4 py-2 font-label text-label-lg text-on-primary hover:opacity-95 disabled:opacity-50"
               >
-                Assign / Reassign Field JE
+                {busyAction ? "Updating..." : "Assign / Reassign Field JE"}
               </button>
               <button
                 type="button"
+                disabled={busyAction}
                 onClick={handleBlockDep}
-                className="w-full rounded border border-outline-variant bg-surface-container-lowest px-4 py-2 font-label text-label-lg text-on-surface hover:bg-surface-container-low"
+                className="w-full rounded border border-outline-variant bg-surface-container-lowest px-4 py-2 font-label text-label-lg text-on-surface hover:bg-surface-container-low disabled:opacity-50"
               >
                 Mark BLOCKED_DEPENDENCY
               </button>
