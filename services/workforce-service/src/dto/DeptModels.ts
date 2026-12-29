@@ -32,6 +32,7 @@ export interface AreaSeedItem {
   unitName?: string;
   lat?: number;
   lng?: number;
+  source?: string;
 }
 
 export interface IssueMapSeedItem {

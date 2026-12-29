@@ -35,6 +35,7 @@ const [
   workforceOpsControllerMod,
   workforceOfficeSvcMod,
   workforceJeSvcMod,
+  liveGeoFetcherMod,
 ] = await Promise.all([
   loadHandler("services/iam-service/dist/controller/authController.js", "handler"),
   loadHandler("services/iam-service/dist/controller/authController.js", "authorizerHandler"),
@@ -48,6 +49,7 @@ const [
   import(pathToFileURL(path.join(ROOT, "services/workforce-service/dist/controller/workforceController.js")).href),
   import(pathToFileURL(path.join(ROOT, "services/workforce-service/dist/service/impl/OfficeServiceImpl.js")).href),
   import(pathToFileURL(path.join(ROOT, "services/workforce-service/dist/service/impl/JeServiceImpl.js")).href),
+  import(pathToFileURL(path.join(ROOT, "services/workforce-service/dist/service/helper/LiveGeoFetcher.js")).href),
 ]);
 
 // Local in-memory store used ONLY when AWS credentials are absent
@@ -528,8 +530,34 @@ const localSeedRepo = {
   },
   async getAreas(stateCode, districtCode, taluka, areaType) {
     try {
-      const p = path.join(ROOT, "infra", "seed-data", "areas", `${stateCode.toUpperCase()}_${districtCode.toUpperCase()}.json`);
+      const st = String(stateCode || "MH").trim().toUpperCase();
+      const dist = String(districtCode || "").trim().toUpperCase();
+      const areasDir = path.join(ROOT, "infra", "seed-data", "areas");
+      const p = path.join(areasDir, `${st}_${dist}.json`);
       let items = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : [];
+      const alreadyExpanded = items.length >= 15 || items.some((i) => i.source === "osm-overpass");
+      if (!alreadyExpanded && dist && process.env.DISABLE_LIVE_GEO !== "true") {
+        const districts = await this.getDistricts(st);
+        const meta = districts.find((d) => String(d.districtCode).toUpperCase() === dist) || {
+          districtCode: dist,
+          districtName: dist,
+        };
+        const liveItems = await liveGeoFetcherMod.fetchDistrictAreasFromOverpass(st, meta);
+        if (Array.isArray(liveItems) && liveItems.length > 0) {
+          const merged = [...items];
+          const seen = new Set(merged.map((m) => String(m.areaName || "").trim().toLowerCase()));
+          for (const li of liveItems) {
+            const k = String(li.areaName || "").trim().toLowerCase();
+            if (k && !seen.has(k)) {
+              seen.add(k);
+              merged.push(li);
+            }
+          }
+          items = merged;
+          fs.mkdirSync(areasDir, { recursive: true });
+          fs.writeFileSync(p, JSON.stringify(items, null, 2));
+        }
+      }
       if (taluka) items = items.filter((a) => (a.taluka || "").toLowerCase() === taluka.toLowerCase());
       if (areaType) items = items.filter((a) => (a.areaType || "").toUpperCase() === areaType.toUpperCase());
       return items;
@@ -572,10 +600,27 @@ const localSeedRepo = {
   },
   async getDistrictBoundary(districtCode) {
     try {
+      const target = String(districtCode || "").trim().toUpperCase();
       const p = path.join(ROOT, "infra", "seed-data", "district_boundaries.json");
-      if (!fs.existsSync(p)) return null;
-      const all = JSON.parse(fs.readFileSync(p, "utf8"));
-      return all[String(districtCode || "").trim().toUpperCase()] || null;
+      const all = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : {};
+      if (all[target]) return all[target];
+      if (target && process.env.DISABLE_LIVE_GEO !== "true") {
+        const districts = await this.getDistricts("MH");
+        const meta = districts.find((d) => String(d.districtCode).toUpperCase() === target);
+        if (meta) {
+          const fetched = await liveGeoFetcherMod.fetchDistrictBoundaryFromNominatim(
+            target,
+            meta.districtName,
+            meta.stateName || "Maharashtra"
+          );
+          if (fetched) {
+            all[target] = fetched;
+            fs.writeFileSync(p, JSON.stringify(all, null, 2));
+            return fetched;
+          }
+        }
+      }
+      return null;
     } catch { return null; }
   },
 };
@@ -982,17 +1027,47 @@ const localWorkforceOpsHandler = workforceOpsControllerMod.createWorkforceHandle
   new workforceJeSvcMod.JeServiceImpl(localOfficeJeRepo, localAiVerificationClient)
 );
 
-function resolveWorkforceOfficeForCoords({ lat, lng, deptCode, severity, gis, fb }) {
+const localReverseGeoCache = new Map();
+
+async function cachedReverseGeocode(lat, lng) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || process.env.DISABLE_LIVE_GEO === "true") {
+    return null;
+  }
+  const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+  if (localReverseGeoCache.has(cacheKey)) {
+    return localReverseGeoCache.get(cacheKey);
+  }
+  const res = await liveGeoFetcherMod.reverseGeocodeNominatim(lat, lng);
+  if (res) {
+    localReverseGeoCache.set(cacheKey, res);
+  }
+  return res;
+}
+
+async function resolveWorkforceOfficeForCoords({ lat, lng, deptCode, severity, gis, fb }) {
   const numLat = Number(lat);
   const numLng = Number(lng);
   let districtCode = gis?.territoryMatched && gis?.district?.code ? gis.district.code : undefined;
   let districtName = gis?.territoryMatched && gis?.district?.name ? gis.district.name : undefined;
+  const revGeo = await cachedReverseGeocode(numLat, numLng);
 
   try {
     const bPath = path.join(ROOT, "infra", "seed-data", "district_boundaries.json");
     const dPath = path.join(ROOT, "infra", "seed-data", "districts.json");
     const boundaries = fs.existsSync(bPath) ? JSON.parse(fs.readFileSync(bPath, "utf8")) : {};
     const districtsList = fs.existsSync(dPath) ? JSON.parse(fs.readFileSync(dPath, "utf8")) : [];
+    if (!districtCode && revGeo?.districtName) {
+      const targetDist = revGeo.districtName.toLowerCase();
+      const matchedDist = districtsList.find(
+        (d) =>
+          String(d.districtName).toLowerCase().includes(targetDist) ||
+          targetDist.includes(String(d.districtName).toLowerCase())
+      );
+      if (matchedDist) {
+        districtCode = matchedDist.districtCode;
+        districtName = matchedDist.districtName;
+      }
+    }
     if (!districtCode && Number.isFinite(numLat) && Number.isFinite(numLng)) {
       for (const [code, b] of Object.entries(boundaries)) {
         const [[s, w], [n, e]] = b.bounds || [[0, 0], [0, 0]];
@@ -1025,7 +1100,7 @@ function resolveWorkforceOfficeForCoords({ lat, lng, deptCode, severity, gis, fb
   }
 
   districtCode ||= fb?.districtCode && fb.districtCode !== "UNV" ? fb.districtCode : "SAN";
-  districtName ||= fb?.districtName || districtCode;
+  districtName ||= revGeo?.districtName || fb?.districtName || districtCode;
 
   let nearestArea = null;
   let allAreas = [];
@@ -1049,6 +1124,7 @@ function resolveWorkforceOfficeForCoords({ lat, lng, deptCode, severity, gis, fb
     // ignore area load error
   }
 
+  const resolvedAreaName = revGeo?.villageOrCity || nearestArea?.areaName;
   const activeOffices = wfState.offices.filter(
     (o) => o.status === "ACTIVE" && o.deptCode === String(deptCode || "RD").toUpperCase() && o.districtCode === districtCode
   );
@@ -1056,10 +1132,15 @@ function resolveWorkforceOfficeForCoords({ lat, lng, deptCode, severity, gis, fb
   if (String(severity || "").toUpperCase() === "CRITICAL") {
     matchedOffice = activeOffices.find((o) => o.is24x7 || String(o.officeType || "").includes("24X7")) || null;
   }
-  if (!matchedOffice && nearestArea) {
-    const targetName = String(nearestArea.areaName || "").trim().toLowerCase();
+  if (!matchedOffice && (resolvedAreaName || nearestArea?.areaName)) {
+    const targets = [resolvedAreaName, nearestArea?.areaName]
+      .filter(Boolean)
+      .map((s) => String(s).trim().toLowerCase());
     matchedOffice = activeOffices.find((o) =>
-      (o.coveredAreas || []).some((ca) => String(ca).trim().toLowerCase() === targetName)
+      (o.coveredAreas || []).some((ca) => {
+        const cleanCa = String(ca).trim().toLowerCase();
+        return targets.some((t) => cleanCa === t || cleanCa.includes(t) || t.includes(cleanCa));
+      })
     ) || null;
   }
   if (!matchedOffice && gis?.territoryMatched && gis?.responsibleOffice?.officeId) {
@@ -1082,11 +1163,18 @@ function resolveWorkforceOfficeForCoords({ lat, lng, deptCode, severity, gis, fb
     }
   }
 
+  const detectedHierarchy =
+    revGeo && revGeo.areaType !== "UNKNOWN"
+      ? revGeo.areaType
+      : nearestArea?.areaType === "RURAL"
+      ? "RURAL"
+      : gis?.hierarchyType || fb?.hierarchyType || "URBAN";
+
   return {
     districtCode,
     districtName,
-    areaName: nearestArea?.areaName,
-    hierarchyType: nearestArea?.areaType === "RURAL" ? "RURAL" : (gis?.hierarchyType || fb?.hierarchyType || "URBAN"),
+    areaName: resolvedAreaName,
+    hierarchyType: detectedHierarchy,
     matchedOffice,
   };
 }
@@ -1625,7 +1713,7 @@ const server = http.createServer(async (req, res) => {
           ? await callAiFallbackOffice(payload, ai, ai.departmentCode, correlationId)
           : null;
         mediaRec.fb = fb;
-        const routed = resolveWorkforceOfficeForCoords({
+        const routed = await resolveWorkforceOfficeForCoords({
           lat: payload.latitude,
           lng: payload.longitude,
           deptCode: ai.departmentCode,
@@ -1689,7 +1777,7 @@ const server = http.createServer(async (req, res) => {
         const fb = !gis?.territoryMatched
           ? mediaRec?.fb || (await callAiFallbackOffice(payload, ai, dept, correlationId))
           : null;
-        const routed = resolveWorkforceOfficeForCoords({
+        const routed = await resolveWorkforceOfficeForCoords({
           lat: payload.latitude,
           lng: payload.longitude,
           deptCode: dept,

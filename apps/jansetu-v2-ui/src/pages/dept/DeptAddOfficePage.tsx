@@ -428,20 +428,27 @@ export const DeptAddOfficePage: React.FC = () => {
                   Area Type (Filters Talukas &amp; Villages)
                 </label>
                 <div className="grid grid-cols-3 rounded-lg border border-outline-variant overflow-hidden bg-surface-container-low p-0.5">
-                  {(["URBAN", "RURAL", "BOTH"] as DeptAreaType[]).map((type) => (
-                    <button
-                      key={type}
-                      type="button"
-                      onClick={() => setAreaType(type)}
-                      className={`py-2 rounded-md font-label-lg text-label-lg transition-colors ${
-                        areaType === type
-                          ? "bg-primary-container text-on-primary shadow-sm"
-                          : "text-on-surface-variant hover:text-on-surface"
-                      }`}
-                    >
-                      {type === "URBAN" ? "Urban" : type === "RURAL" ? "Rural" : "Both"}
-                    </button>
-                  ))}
+                  {(["URBAN", "RURAL", "BOTH"] as DeptAreaType[]).map((type) => {
+                    const count =
+                      type === "BOTH"
+                        ? areaUnits.length
+                        : areaUnits.filter((u) => (u.areaType || "").toUpperCase() === type).length;
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => setAreaType(type)}
+                        className={`py-2 rounded-md font-label-lg text-label-lg transition-colors ${
+                          areaType === type
+                            ? "bg-primary-container text-on-primary shadow-sm"
+                            : "text-on-surface-variant hover:text-on-surface"
+                        }`}
+                      >
+                        {type === "URBAN" ? "Urban" : type === "RURAL" ? "Rural" : "Both"}{" "}
+                        <span className="opacity-75 text-[11px]">({count})</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

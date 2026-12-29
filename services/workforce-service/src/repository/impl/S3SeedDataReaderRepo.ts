@@ -1,4 +1,4 @@
-import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { DEFAULT_SEED_CACHE_TTL_MS } from "../../config/deptConstants";
 import {
   AreaSeedItem,
@@ -7,6 +7,10 @@ import {
   HighwaySeedItem,
   IssueMapSeedItem,
 } from "../../dto/DeptModels";
+import {
+  fetchDistrictAreasFromOverpass,
+  fetchDistrictBoundaryFromNominatim,
+} from "../../service/helper/LiveGeoFetcher";
 import { ISeedDataReaderRepo } from "../interfaces/ISeedDataReaderRepo";
 
 interface CacheEntry<T> {
@@ -20,6 +24,7 @@ export interface S3SeedDataReaderOptions {
   ttlMs?: number;
   s3Client?: Pick<S3Client, "send">;
   nowFn?: () => number;
+  enableLiveGeoFallback?: boolean;
 }
 
 export class S3SeedDataReaderRepo implements ISeedDataReaderRepo {
@@ -28,6 +33,7 @@ export class S3SeedDataReaderRepo implements ISeedDataReaderRepo {
   private readonly ttlMs: number;
   private readonly s3Client: Pick<S3Client, "send">;
   private readonly nowFn: () => number;
+  private readonly enableLiveGeoFallback: boolean;
   private readonly cache = new Map<string, CacheEntry<unknown>>();
 
   constructor(options: S3SeedDataReaderOptions = {}) {
@@ -40,6 +46,25 @@ export class S3SeedDataReaderRepo implements ISeedDataReaderRepo {
     this.ttlMs = options.ttlMs ?? DEFAULT_SEED_CACHE_TTL_MS;
     this.s3Client = options.s3Client ?? new S3Client({});
     this.nowFn = options.nowFn ?? (() => Date.now());
+    this.enableLiveGeoFallback =
+      options.enableLiveGeoFallback ??
+      (!options.s3Client && process.env.DISABLE_LIVE_GEO !== "true");
+  }
+
+  private async writeJsonCache(key: string, value: unknown): Promise<void> {
+    this.cache.set(key, { value, expiresAtMs: this.nowFn() + this.ttlMs });
+    try {
+      await this.s3Client.send(
+        new PutObjectCommand({
+          Bucket: this.bucketName,
+          Key: key,
+          Body: JSON.stringify(value, null, 2),
+          ContentType: "application/json",
+        })
+      );
+    } catch {
+      // Non-fatal if bucket is read-only or not yet created in dev
+    }
   }
 
   private async readJsonWithCache<T>(key: string, defaultOnNotFound?: T): Promise<T> {
@@ -112,6 +137,29 @@ export class S3SeedDataReaderRepo implements ISeedDataReaderRepo {
     const key = `${this.keyPrefix}/areas/${st}_${dist}.json`;
     let items = await this.readJsonWithCache<AreaSeedItem[]>(key, []);
 
+    const alreadyExpanded = items.length >= 15 || items.some((i) => i.source === "osm-overpass");
+    if (this.enableLiveGeoFallback && !alreadyExpanded) {
+      const districts = await this.getDistricts(st);
+      const distMeta = districts.find((d) => d.districtCode.toUpperCase() === dist) ?? {
+        districtCode: dist,
+        districtName: dist,
+      };
+      const liveItems = await fetchDistrictAreasFromOverpass(st, distMeta);
+      if (liveItems.length > 0) {
+        const merged = [...items];
+        const seenNames = new Set(merged.map((m) => (m.areaName || "").trim().toLowerCase()));
+        for (const li of liveItems) {
+          const n = (li.areaName || "").trim().toLowerCase();
+          if (n && !seenNames.has(n)) {
+            seenNames.add(n);
+            merged.push(li);
+          }
+        }
+        items = merged;
+        await this.writeJsonCache(key, items);
+      }
+    }
+
     if (taluka) {
       const t = taluka.trim().toLowerCase();
       items = items.filter((a) => (a.taluka ?? "").toLowerCase() === t);
@@ -142,6 +190,25 @@ export class S3SeedDataReaderRepo implements ISeedDataReaderRepo {
     const key = `${this.keyPrefix}/district_boundaries.json`;
     const all = await this.readJsonWithCache<Record<string, DistrictBoundarySeedItem>>(key, {});
     const target = districtCode.trim().toUpperCase();
-    return all[target] ?? null;
+    if (all[target]) {
+      return all[target];
+    }
+    if (this.enableLiveGeoFallback) {
+      const districts = await this.getDistricts("MH");
+      const meta = districts.find((d) => d.districtCode.toUpperCase() === target);
+      if (meta) {
+        const fetched = await fetchDistrictBoundaryFromNominatim(
+          target,
+          meta.districtName,
+          meta.stateName || "Maharashtra"
+        );
+        if (fetched) {
+          all[target] = fetched;
+          await this.writeJsonCache(key, all);
+          return fetched;
+        }
+      }
+    }
+    return null;
   }
 }
