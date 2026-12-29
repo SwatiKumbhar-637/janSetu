@@ -82,8 +82,8 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
     title: string;
     desc: string;
   }>({
-    title: "MG Road & SV Road Corridor",
-    desc: "42 active reports • Roads & Drainage",
+    title: "Loading live clusters...",
+    desc: "Fetching hotspot telemetry",
   });
   const [isTracked, setIsTracked] = useState(false);
 
@@ -94,15 +94,16 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
       .then((res) => {
         if (!active) return;
         setData(res);
+        const topPoint = res.heatmapPoints[0];
         setActiveCluster(
-          districtCode === "SAT"
+          topPoint
             ? {
-                title: "Barad GP & Phaltan ST Road",
-                desc: "18 active reports • Rural Culverts & Water",
+                title: topPoint.label,
+                desc: `${res.heatmapPoints.length} active hotspots • ${res.districtName}`,
               }
             : {
-                title: "MG Road & SV Road Corridor",
-                desc: "42 active reports • Roads & Drainage",
+                title: res.districtName,
+                desc: "No active hotspot clusters in this district",
               }
         );
       })
@@ -188,7 +189,8 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
               location_city
             </span>
             <span>
-              {districtCode === "MUM" ? "Mumbai (BMC)" : "Satara Rural (ZP)"}
+              {data?.districtName ||
+                (districtCode === "MUM" ? "Mumbai (BMC)" : "Satara Rural (ZP)")}
             </span>
             <span className="material-symbols-outlined text-[16px] opacity-80">
               expand_more
@@ -206,9 +208,9 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
               my_location
             </span>
             <span>
-              {districtCode === "MUM"
-                ? "Andheri West (Ward K-West)"
-                : "Phaltan Block (Barad GP)"}
+              {data
+                ? `${data.kpis.activeUnresolved} Active • ${data.heatmapPoints.length} Hotspots`
+                : "Loading district telemetry..."}
             </span>
             <span className="material-symbols-outlined text-[16px] text-on-surface-variant">
               expand_more
@@ -341,42 +343,34 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
                     />
                   </MapContainer>
 
-                  {/* Interactive Stitch Cluster Overlays */}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setActiveCluster({
-                        title:
-                          districtCode === "SAT"
-                            ? "Barad Village Link Road"
-                            : "MG Road & SV Road Corridor",
-                        desc: "42 active reports • Roads & Drainage",
-                      })
-                    }
-                    className="absolute top-1/3 left-1/4 -translate-x-1/2 -translate-y-1/2 z-20 flex items-center justify-center w-10 h-10 rounded-full bg-error/25 animate-pulse"
-                  >
-                    <span className="w-6 h-6 rounded-full bg-error text-on-error text-[11px] font-bold flex items-center justify-center shadow-md">
-                      42
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setActiveCluster({
-                        title:
-                          districtCode === "SAT"
-                            ? "Phaltan Block Market"
-                            : "WEH Gundavali & Kurla LBS",
-                        desc: "28 active reports • Highways & Water",
-                      })
-                    }
-                    className="absolute top-1/2 left-2/3 -translate-x-1/2 -translate-y-1/2 z-20 flex items-center justify-center w-9 h-9 rounded-full bg-tertiary-fixed-dim/45"
-                  >
-                    <span className="w-6 h-6 rounded-full bg-on-tertiary-fixed-variant text-on-tertiary text-[11px] font-bold flex items-center justify-center shadow-md">
-                      28
-                    </span>
-                  </button>
+                  {/* Dynamic Hotspot Quick-Select Chips from Live Backend Data */}
+                  {data.heatmapPoints.slice(0, 2).map((pt, idx) => (
+                    <button
+                      key={`${pt.label}-${idx}`}
+                      type="button"
+                      onClick={() =>
+                        setActiveCluster({
+                          title: pt.label,
+                          desc: `Severity intensity ${Math.round(pt.intensity * 100)}% • ${data.districtName}`,
+                        })
+                      }
+                      className={`absolute ${
+                        idx === 0
+                          ? "top-1/3 left-1/4 w-10 h-10 bg-error/25 animate-pulse"
+                          : "top-1/2 left-2/3 w-9 h-9 bg-tertiary-fixed-dim/45"
+                      } -translate-x-1/2 -translate-y-1/2 z-20 flex items-center justify-center rounded-full`}
+                    >
+                      <span
+                        className={`w-6 h-6 rounded-full ${
+                          idx === 0
+                            ? "bg-error text-on-error"
+                            : "bg-on-tertiary-fixed-variant text-on-tertiary"
+                        } text-[11px] font-bold flex items-center justify-center shadow-md`}
+                      >
+                        #{idx + 1}
+                      </span>
+                    </button>
+                  ))}
 
                   {/* Floating Cluster Info Pill */}
                   <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 bg-surface-container-lowest/95 backdrop-blur-md rounded-lg px-3 py-2 shadow-md flex items-center justify-between gap-2">
@@ -512,51 +506,63 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
                     </span>
                   </div>
 
-                  <div className="bg-surface-container-lowest rounded-xl p-4 shadow-sm flex flex-col gap-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-error-container text-on-error-container flex items-center justify-center shrink-0">
-                          <span className="material-symbols-outlined text-[20px]">
-                            warning
+                  {data.recentEscalations[0] ? (
+                    <div className="bg-surface-container-lowest rounded-xl p-4 shadow-sm flex flex-col gap-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-error-container text-on-error-container flex items-center justify-center shrink-0">
+                            <span className="material-symbols-outlined text-[20px]">
+                              warning
+                            </span>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-heading text-sm font-semibold text-on-surface truncate">
+                              {data.recentEscalations[0].location}
+                            </div>
+                            <div className="text-xs text-on-surface-variant">
+                              {data.recentEscalations[0].departmentName} • Pending{" "}
+                              {data.recentEscalations[0].hoursPending}h (AI SLA{" "}
+                              {data.recentEscalations[0].aiHours}h)
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsTracked((v) => !v)}
+                          className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                            isTracked
+                              ? "bg-secondary text-on-secondary"
+                              : "bg-surface-container-low text-primary"
+                          }`}
+                        >
+                          <span className="material-symbols-outlined text-[16px]">
+                            {isTracked ? "check" : "notifications_active"}
+                          </span>
+                          <span>{isTracked ? "Tracking" : "Track"}</span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between bg-surface-container-low rounded-lg px-3 py-2 gap-2">
+                        <div className="flex items-center gap-2 text-xs text-on-surface-variant min-w-0">
+                          <span className="material-symbols-outlined text-[16px] text-secondary shrink-0">
+                            trending_up
+                          </span>
+                          <span className="truncate">
+                            Tagged:{" "}
+                            {data.recentEscalations[0].handlesTagged.join(", ") ||
+                              "@JanSetuOfficial"}
                           </span>
                         </div>
-                        <div className="min-w-0">
-                          <div className="font-heading text-sm font-semibold text-on-surface">
-                            MG Road &amp; SV Road Junction
-                          </div>
-                          <div className="text-xs text-on-surface-variant">
-                            DLP Recurrence Flagged • Reopened after rain
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setIsTracked((v) => !v)}
-                        className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                          isTracked
-                            ? "bg-secondary text-on-secondary"
-                            : "bg-surface-container-low text-primary"
-                        }`}
-                      >
-                        <span className="material-symbols-outlined text-[16px]">
-                          {isTracked ? "check" : "notifications_active"}
+                        <span className="text-[11px] font-mono font-semibold text-secondary shrink-0">
+                          {data.recentEscalations[0].semanticIssueId}
                         </span>
-                        <span>{isTracked ? "Tracking" : "Track"}</span>
-                      </button>
-                    </div>
-
-                    <div className="flex items-center justify-between bg-surface-container-low rounded-lg px-3 py-2">
-                      <div className="flex items-center gap-2 text-xs text-on-surface-variant">
-                        <span className="material-symbols-outlined text-[16px] text-secondary">
-                          trending_up
-                        </span>
-                        <span>Escalated to BMC Chief Engineer</span>
                       </div>
-                      <span className="text-[11px] font-semibold text-secondary">
-                        Ward K-West
-                      </span>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="bg-surface-container-lowest rounded-xl p-4 shadow-sm text-xs text-on-surface-variant">
+                      No active Tier-4 / recurring SLA escalations in {data.districtName}.
+                    </div>
+                  )}
                 </div>
 
                 {/* Elected Representative Scorecard (FR-5.4) */}

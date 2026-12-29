@@ -52,7 +52,7 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
   onDataChanged,
   onApiError,
 }) => {
-  const { semanticId = "MUM-KW-RD-2026-0042" } = useParams<{
+  const { semanticId = "" } = useParams<{
     semanticId: string;
   }>();
   const navigate = useNavigate();

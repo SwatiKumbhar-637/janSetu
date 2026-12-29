@@ -134,9 +134,7 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
   const [pinLng, setPinLng] = useState(initialLng);
   const [satView, setSatView] = useState(gpsAccuracy > 50);
   const [gisHint, setGisHint] = useState<GisJurisdictionResponse | null>(null);
-  const [reportedAddress, setReportedAddress] = useState(
-    "Near Navrang Cinema, MG Road, Andheri West, Mumbai"
-  );
+  const [reportedAddress, setReportedAddress] = useState("");
   const [showGhostOverlay, setShowGhostOverlay] = useState(true);
   const [alignmentHint, setAlignmentHint] = useState<LiveFrameHintResult | null>(null);
 
