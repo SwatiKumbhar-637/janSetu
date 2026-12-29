@@ -45,6 +45,13 @@ export interface IssueMapSeedItem {
   keywords?: string[];
 }
 
+export interface DistrictBoundarySeedItem {
+  districtCode: string;
+  name?: string;
+  bounds: [[number, number], [number, number]];
+  polygon: Array<[number, number]>;
+}
+
 export interface HighwaySeedItem {
   highwayCode: string;
   highwayName: string;
@@ -292,6 +299,8 @@ export interface TerritoryMapRes {
   districtCode: string;
   districtName?: string;
   districtCenter?: { lat: number; lng: number };
+  districtBounds?: [[number, number], [number, number]];
+  districtBoundary?: Array<[number, number]>;
   offices: Array<{
     officeId: string;
     officeCode: string;

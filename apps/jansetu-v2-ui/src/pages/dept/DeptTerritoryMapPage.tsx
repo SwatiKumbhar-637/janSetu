@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CircleMarker, MapContainer, TileLayer, Tooltip, useMap } from "react-leaflet";
+import { CircleMarker, MapContainer, Polygon, TileLayer, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { DeptStitchLayout } from "./DeptStitchLayout";
 import {
@@ -38,11 +38,51 @@ function getSlaTone(slaPct: number) {
   return "text-error";
 }
 
-function MapViewportController({ center }: { center: [number, number] }) {
+const WORLD_OUTER_RING: Array<[number, number]> = [
+  [-85, -180],
+  [-85, 180],
+  [85, 180],
+  [85, -180],
+];
+
+function padBounds(
+  bounds: [[number, number], [number, number]],
+  padRatio = 0.08
+): [[number, number], [number, number]] {
+  const [[south, west], [north, east]] = bounds;
+  const latPad = Math.max(0.02, (north - south) * padRatio);
+  const lngPad = Math.max(0.02, (east - west) * padRatio);
+  return [
+    [south - latPad, west - lngPad],
+    [north + latPad, east + lngPad],
+  ];
+}
+
+function DistrictViewportLock({
+  districtBounds,
+  selectedCenter,
+  recenterVersion,
+}: {
+  districtBounds: [[number, number], [number, number]];
+  selectedCenter: [number, number] | null;
+  recenterVersion: number;
+}) {
   const map = useMap();
+
   useEffect(() => {
-    map.setView(center, map.getZoom(), { animate: true });
-  }, [center[0], center[1], map]);
+    const maxB = padBounds(districtBounds, 0.08);
+    map.setMaxBounds(maxB);
+    map.fitBounds(districtBounds, { padding: [24, 24], animate: false });
+    const fitZoom = map.getZoom();
+    map.setMinZoom(Math.max(8, fitZoom));
+    map.setMaxZoom(17);
+  }, [districtBounds, recenterVersion, map]);
+
+  useEffect(() => {
+    if (!selectedCenter) return;
+    map.flyTo(selectedCenter, Math.max(map.getZoom(), 12), { duration: 0.45 });
+  }, [selectedCenter, map]);
+
   return null;
 }
 
@@ -89,22 +129,32 @@ export const DeptTerritoryMapPage: React.FC = () => {
 
   const selectedOffice = offices.find((o) => o.officeId === selectedId) || offices[0] || null;
 
-  const districtCenter: [number, number] = useMemo(() => {
-    if (selectedOffice && (selectedOffice.lat || selectedOffice.lng)) {
-      return [selectedOffice.lat, selectedOffice.lng];
+  const districtBoundary = data?.districtBoundary || null;
+
+  const districtBounds: [[number, number], [number, number]] = useMemo(() => {
+    if (data?.districtBounds) {
+      return data.districtBounds;
     }
-    if (data?.districtCenter) {
-      return [data.districtCenter.lat, data.districtCenter.lng];
-    }
-    return [16.8524, 74.5815]; // Real coordinates fallback only while loading
-  }, [selectedOffice, data?.districtCenter, recenterVersion]);
+    const c = data?.districtCenter || { lat: 16.8524, lng: 74.5815 };
+    return [
+      [c.lat - 0.15, c.lng - 0.15],
+      [c.lat + 0.15, c.lng + 0.15],
+    ];
+  }, [data?.districtBounds, data?.districtCenter]);
 
   const mapCenter: [number, number] = useMemo(() => {
     if (data?.districtCenter) {
       return [data.districtCenter.lat, data.districtCenter.lng];
     }
-    return districtCenter;
-  }, [data?.districtCenter, districtCenter]);
+    return [16.8524, 74.5815];
+  }, [data?.districtCenter]);
+
+  const selectedCenter: [number, number] | null = useMemo(() => {
+    if (!selectedId || !selectedOffice || (!selectedOffice.lat && !selectedOffice.lng)) {
+      return null;
+    }
+    return [selectedOffice.lat, selectedOffice.lng];
+  }, [selectedId, selectedOffice]);
 
   const districtLabel =
     data?.districtName ||
@@ -198,16 +248,49 @@ export const DeptTerritoryMapPage: React.FC = () => {
             </div>
           ) : (
             <MapContainer
+              bounds={districtBounds}
+              maxBounds={padBounds(districtBounds, 0.08)}
+              maxBoundsViscosity={1.0}
               center={mapCenter}
               zoom={11}
               scrollWheelZoom
-              className="w-full h-full min-h-[380px] sm:min-h-[480px] lg:min-h-full z-0"
+              className="w-full h-full min-h-[380px] sm:min-h-[480px] lg:min-h-full z-0 bg-slate-100"
             >
               <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
               />
-              <MapViewportController center={districtCenter} />
+              <DistrictViewportLock
+                districtBounds={districtBounds}
+                selectedCenter={selectedCenter}
+                recenterVersion={recenterVersion}
+              />
+
+              {/* Mask neighboring districts outside the exact active district boundary */}
+              {districtBoundary && districtBoundary.length >= 3 && (
+                <>
+                  <Polygon
+                    positions={[WORLD_OUTER_RING, districtBoundary]}
+                    pathOptions={{
+                      color: "transparent",
+                      stroke: false,
+                      fillColor: "#f1f5f9",
+                      fillOpacity: 0.92,
+                      interactive: false,
+                    }}
+                  />
+                  <Polygon
+                    positions={districtBoundary}
+                    pathOptions={{
+                      color: "#1e40af",
+                      weight: 2.5,
+                      dashArray: "6 4",
+                      fillOpacity: 0,
+                      interactive: false,
+                    }}
+                  />
+                </>
+              )}
 
               {/* Seeded Village / Ward Pins */}
               {areas

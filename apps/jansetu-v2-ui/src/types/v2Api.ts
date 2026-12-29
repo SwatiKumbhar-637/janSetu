@@ -280,6 +280,8 @@ export interface DeptTerritoryOfficePin {
 
 export interface DeptTerritoryMapData {
   districtCenter?: { lat: number; lng: number };
+  districtBounds?: [[number, number], [number, number]];
+  districtBoundary?: Array<[number, number]>;
   districtName?: string;
   offices: DeptTerritoryOfficePin[];
   areas?: DeptAreaUnitItem[];

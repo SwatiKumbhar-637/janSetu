@@ -382,6 +382,14 @@ const localSeedRepo = {
       return [];
     } catch { return []; }
   },
+  async getDistrictBoundary(districtCode) {
+    try {
+      const p = path.join(ROOT, "infra", "seed-data", "district_boundaries.json");
+      if (!fs.existsSync(p)) return null;
+      const all = JSON.parse(fs.readFileSync(p, "utf8"));
+      return all[String(districtCode || "").trim().toUpperCase()] || null;
+    } catch { return null; }
+  },
 };
 
 const localAdminRepo = {

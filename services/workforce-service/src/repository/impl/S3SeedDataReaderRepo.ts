@@ -2,6 +2,7 @@ import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { DEFAULT_SEED_CACHE_TTL_MS } from "../../config/deptConstants";
 import {
   AreaSeedItem,
+  DistrictBoundarySeedItem,
   DistrictSeedItem,
   HighwaySeedItem,
   IssueMapSeedItem,
@@ -135,5 +136,12 @@ export class S3SeedDataReaderRepo implements ISeedDataReaderRepo {
   async getHighways(): Promise<HighwaySeedItem[]> {
     const key = `${this.keyPrefix}/highways.json`;
     return this.readJsonWithCache<HighwaySeedItem[]>(key, []);
+  }
+
+  async getDistrictBoundary(districtCode: string): Promise<DistrictBoundarySeedItem | null> {
+    const key = `${this.keyPrefix}/district_boundaries.json`;
+    const all = await this.readJsonWithCache<Record<string, DistrictBoundarySeedItem>>(key, {});
+    const target = districtCode.trim().toUpperCase();
+    return all[target] ?? null;
   }
 }

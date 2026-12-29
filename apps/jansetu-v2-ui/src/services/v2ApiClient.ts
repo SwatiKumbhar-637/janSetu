@@ -981,6 +981,12 @@ export const v2ApiClient = {
           rawCenter && typeof rawCenter.lat === "number" && typeof rawCenter.lng === "number"
             ? { lat: rawCenter.lat, lng: rawCenter.lng }
             : undefined,
+        districtBounds: Array.isArray(raw.districtBounds)
+          ? (raw.districtBounds as [[number, number], [number, number]])
+          : undefined,
+        districtBoundary: Array.isArray(raw.districtBoundary)
+          ? (raw.districtBoundary as Array<[number, number]>)
+          : undefined,
         districtName: raw.districtName ? String(raw.districtName) : undefined,
         offices: filtered,
         areas: rawAreas.map((a) => ({

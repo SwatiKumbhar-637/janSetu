@@ -632,12 +632,15 @@ export class DeptServiceImpl implements IDeptService {
 
   async getTerritoryMap(claims: UserClaimsDto, query?: DeptScopeQuery): Promise<TerritoryMapRes> {
     const scope = this.assertAuthorized(claims, "READ", query);
-    const [offices, areas, highways, districts, deptIssues] = await Promise.all([
+    const [offices, areas, highways, districts, deptIssues, boundary] = await Promise.all([
       this.adminRepo.listOffices(scope.deptCode, scope.districtCode),
       this.seedRepo.getAreas(scope.stateCode, scope.districtCode),
       this.seedRepo.getHighways(),
       this.seedRepo.getDistricts(scope.stateCode),
       this.adminRepo.listDeptIssues(scope.deptCode, scope.districtCode),
+      this.seedRepo.getDistrictBoundary
+        ? this.seedRepo.getDistrictBoundary(scope.districtCode)
+        : Promise.resolve(null),
     ]);
 
     const districtMeta = districts.find(
@@ -653,6 +656,8 @@ export class DeptServiceImpl implements IDeptService {
       districtCode: scope.districtCode,
       districtName: districtMeta?.districtName ?? scope.districtCode,
       districtCenter: { lat: centerLat, lng: centerLng },
+      districtBounds: boundary?.bounds,
+      districtBoundary: boundary?.polygon,
       offices: offices.map((o, idx) => {
         const coveredSet = new Set((o.coveredAreas ?? []).map((a) => a.trim().toLowerCase()));
         const matchedAreas = areas.filter(

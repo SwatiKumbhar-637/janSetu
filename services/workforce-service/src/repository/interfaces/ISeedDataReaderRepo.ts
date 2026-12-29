@@ -1,5 +1,6 @@
 import {
   AreaSeedItem,
+  DistrictBoundarySeedItem,
   DistrictSeedItem,
   HighwaySeedItem,
   IssueMapSeedItem,
@@ -7,6 +8,7 @@ import {
 
 export interface ISeedDataReaderRepo {
   getDistricts(stateCode?: string): Promise<DistrictSeedItem[]>;
+  getDistrictBoundary?(districtCode: string): Promise<DistrictBoundarySeedItem | null>;
   getAreas(
     stateCode: string,
     districtCode: string,
