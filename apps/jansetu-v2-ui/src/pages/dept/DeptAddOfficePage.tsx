@@ -73,6 +73,8 @@ export const DeptAddOfficePage: React.FC = () => {
   const [is24x7, setIs24x7] = useState(false);
 
   // Card 2: Department-Specific Issue Categories (Strictly scoped to activeDeptCode)
+  const [issueDropdownOpen, setIssueDropdownOpen] = useState(false);
+  const [issueFilter, setIssueFilter] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
 
   // Card 3: Office Head Details
@@ -111,7 +113,7 @@ export const DeptAddOfficePage: React.FC = () => {
       .getIssueCategories(activeDeptCode, controller.signal)
       .then((items) => {
         setDeptIssues(items);
-        setSelectedCategories(items.map((item) => item.issueCode));
+        setSelectedCategories([]);
       })
       .catch(() => {
         setDeptIssues([]);
@@ -689,74 +691,155 @@ export const DeptAddOfficePage: React.FC = () => {
             </label>
           </section>
 
-          {/* Card 2: Strictly Department-Filtered Issue Categories */}
+          {/* Card 2: Strictly Department-Filtered Issue Categories Dropdown */}
           <section className="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant pb-3">
               <h2 className="font-headline-sm text-headline-sm text-on-surface">
-                2. {activeDeptName} Issues ({selectedCategories.length})
+                2. {activeDeptName} Issues ({selectedCategories.length} selected) *
               </h2>
               {deptIssues.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedCategories(
-                      selectedCategories.length === deptIssues.length
-                        ? []
-                        : deptIssues.map((i) => i.issueCode)
-                    )
-                  }
-                  className="font-label-lg text-label-lg text-primary-container hover:underline"
-                >
-                  {selectedCategories.length === deptIssues.length ? "Unselect all" : "Select all"}
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedCategories(
+                        selectedCategories.length === deptIssues.length
+                          ? []
+                          : deptIssues.map((i) => i.issueCode)
+                      )
+                    }
+                    className="font-label-md text-label-md text-primary-container hover:underline"
+                  >
+                    {selectedCategories.length === deptIssues.length
+                      ? "Clear all"
+                      : `Select all (${deptIssues.length})`}
+                  </button>
+                </div>
               )}
             </div>
 
             {loadingCategories ? (
-              <div className="p-4 rounded-lg bg-surface-container-low font-body-sm text-body-sm text-on-surface-variant animate-pulse">
-                Loading {activeDeptCode} issue categories...
+              <div className="px-4 py-3 rounded-lg bg-surface-container-low font-body-sm text-body-sm text-on-surface-variant animate-pulse">
+                Loading {activeDeptCode} issues...
               </div>
             ) : deptIssues.length === 0 ? (
-              <div className="p-4 rounded-lg bg-surface-container-low font-body-sm text-body-sm text-on-surface-variant">
-                No sub-categories returned for {activeDeptCode}.
+              <div className="px-4 py-3 rounded-lg bg-surface-container-low font-body-sm text-body-sm text-on-surface-variant">
+                No issues found for {activeDeptCode}.
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {deptIssues.map((item) => {
-                  const active = selectedCategories.includes(item.issueCode);
-                  return (
-                    <label
-                      key={item.issueCode}
-                      className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
-                        active
-                          ? "bg-primary-fixed/40 border-primary-container"
-                          : "bg-surface-container-lowest border-outline-variant hover:bg-surface-container-low"
-                      }`}
-                    >
+              <div className="space-y-2.5 relative">
+                <button
+                  type="button"
+                  onClick={() => setIssueDropdownOpen((o) => !o)}
+                  className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface flex items-center justify-between hover:border-primary-container focus:outline-none focus:border-primary-container"
+                >
+                  <span className="truncate text-left">
+                    {selectedCategories.length > 0
+                      ? `${selectedCategories.length} issue(s) selected (${deptIssues
+                          .filter((i) => selectedCategories.includes(i.issueCode))
+                          .slice(0, 2)
+                          .map((i) => i.issueName)
+                          .join(", ")}${selectedCategories.length > 2 ? ` +${selectedCategories.length - 2}` : ""})`
+                      : `Choose ${activeDeptCode} issues (${deptIssues.length} available)`}
+                  </span>
+                  <span className="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0 ml-2">
+                    {issueDropdownOpen ? "expand_less" : "expand_more"}
+                  </span>
+                </button>
+
+                {issueDropdownOpen && (
+                  <div className="mt-1.5 w-full bg-surface-container-lowest border border-outline-variant rounded-xl shadow-lg overflow-hidden z-20">
+                    <div className="p-2.5 border-b border-outline-variant bg-surface-container-low flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
+                        search
+                      </span>
                       <input
-                        type="checkbox"
-                        checked={active}
-                        onChange={() => toggleCategory(item.issueCode)}
-                        className="mt-0.5 w-4 h-4 rounded border-outline-variant text-primary-container"
+                        type="search"
+                        value={issueFilter}
+                        onChange={(e) => setIssueFilter(e.target.value)}
+                        placeholder={`Filter ${activeDeptCode} issues...`}
+                        className="flex-1 bg-transparent font-body-sm text-body-sm text-on-surface focus:outline-none"
                       />
-                      <div className="min-w-0 flex-1">
-                        <div className="font-label-lg text-label-lg text-on-surface">
-                          {item.issueName}
-                        </div>
-                        <div className="flex items-center gap-2 mt-1">
-                          <span className="font-label-mono text-[11px] text-primary-container">
-                            {item.issueCode}
-                          </span>
+                      <button
+                        type="button"
+                        onClick={() => setIssueDropdownOpen(false)}
+                        className="px-2.5 py-1 rounded bg-primary-container text-on-primary font-label-md text-label-md"
+                      >
+                        Done
+                      </button>
+                    </div>
+
+                    <div className="max-h-60 overflow-y-auto divide-y divide-outline-variant/60">
+                      {deptIssues
+                        .filter((item) => {
+                          const q = issueFilter.trim().toLowerCase();
+                          if (!q) return true;
+                          return `${item.issueName} ${item.issueCode}`.toLowerCase().includes(q);
+                        })
+                        .map((item) => {
+                          const active = selectedCategories.includes(item.issueCode);
+                          return (
+                            <label
+                              key={item.issueCode}
+                              className={`flex items-center justify-between gap-3 px-3.5 py-2.5 cursor-pointer transition-colors ${
+                                active ? "bg-primary-fixed/30" : "hover:bg-surface-container-low"
+                              }`}
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={active}
+                                  onChange={() => toggleCategory(item.issueCode)}
+                                  className="w-4 h-4 rounded border-outline-variant text-primary-container shrink-0"
+                                />
+                                <div className="min-w-0">
+                                  <div className="font-label-lg text-label-lg text-on-surface truncate">
+                                    {item.issueName}
+                                  </div>
+                                  <div className="font-label-mono text-[11px] text-primary-container">
+                                    {item.issueCode}
+                                  </div>
+                                </div>
+                              </div>
+                              {item.defaultSlaHours && (
+                                <span className="px-2 py-0.5 rounded bg-surface-container-high font-label-mono text-[11px] text-on-surface-variant shrink-0">
+                                  {item.defaultSlaHours}h SLA
+                                </span>
+                              )}
+                            </label>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+
+                {selectedCategories.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {deptIssues
+                      .filter((i) => selectedCategories.includes(i.issueCode))
+                      .map((item) => (
+                        <span
+                          key={item.issueCode}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary-fixed/50 border border-primary-container/30 font-label-md text-label-md text-on-surface"
+                        >
+                          <span>{item.issueName}</span>
                           {item.defaultSlaHours && (
-                            <span className="px-1.5 py-0.5 rounded bg-surface-container-high font-label-mono text-[11px] text-on-surface-variant">
-                              {item.defaultSlaHours}h SLA
+                            <span className="text-[11px] text-on-surface-variant">
+                              ({item.defaultSlaHours}h)
                             </span>
                           )}
-                        </div>
-                      </div>
-                    </label>
-                  );
-                })}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${item.issueName}`}
+                            onClick={() => toggleCategory(item.issueCode)}
+                            className="text-on-surface-variant hover:text-error font-bold leading-none"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                  </div>
+                )}
               </div>
             )}
           </section>
