@@ -916,7 +916,7 @@ Resources:
               source:
                 - "jansetu.issue-core"
                 - "jansetu.issues"
-                - "jansetu-voting"
+                - "jansetu.voting"
                 - "jansetu.workforce"
 
   HealthCheckLogGroup:
