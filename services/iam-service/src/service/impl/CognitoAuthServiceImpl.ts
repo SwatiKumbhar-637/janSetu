@@ -230,7 +230,91 @@ export class CognitoAuthServiceImpl implements IAuthService {
     }
 
     await this.userRepo.deleteOtpSession(sessionToken);
+    return this.issueCitizenCognitoTokens(phoneNumber, locale);
+  }
 
+  private firebaseCertsCache: { certs: Record<string, string>; expiresAt: number } | null = null;
+
+  private async getFirebaseCerts(): Promise<Record<string, string>> {
+    const now = Date.now();
+    if (this.firebaseCertsCache && this.firebaseCertsCache.expiresAt > now) {
+      return this.firebaseCertsCache.certs;
+    }
+    const resp = await fetch(
+      "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com"
+    );
+    if (!resp.ok) {
+      throw new AuthException(ErrorCodeEnum.INTERNAL_ERROR, "Failed to fetch Firebase public keys.", 500);
+    }
+    const certs = (await resp.json()) as Record<string, string>;
+    const cc = resp.headers.get("cache-control") || "";
+    const maxAgeMatch = cc.match(/max-age=(\d+)/);
+    const ttlMs = maxAgeMatch ? Number(maxAgeMatch[1]) * 1000 : 3600 * 1000;
+    this.firebaseCertsCache = { certs, expiresAt: now + ttlMs };
+    return certs;
+  }
+
+  async verifyCitizenFirebaseToken(firebaseIdToken: string, locale = "en"): Promise<AuthTokenDto> {
+    const token = (firebaseIdToken || "").trim();
+    const parts = token.split(".");
+    if (parts.length !== 3) {
+      throw new AuthException(ErrorCodeEnum.UNAUTHORIZED, "Invalid Firebase ID token format.", 401);
+    }
+    const [headerB64, payloadB64, sigB64] = parts;
+    let header: { kid?: string; alg?: string };
+    let payload: {
+      aud?: string;
+      iss?: string;
+      exp?: number;
+      sub?: string;
+      phone_number?: string;
+    };
+    try {
+      header = JSON.parse(Buffer.from(headerB64, "base64url").toString("utf8"));
+      payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+    } catch {
+      throw new AuthException(ErrorCodeEnum.UNAUTHORIZED, "Malformed Firebase ID token.", 401);
+    }
+
+    const projectId = process.env.FIREBASE_PROJECT_ID || "authentication-19993";
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (
+      header.alg !== "RS256" ||
+      !header.kid ||
+      payload.aud !== projectId ||
+      payload.iss !== `https://securetoken.google.com/${projectId}` ||
+      !payload.exp ||
+      payload.exp <= nowSec
+    ) {
+      throw new AuthException(ErrorCodeEnum.UNAUTHORIZED, "Expired or invalid Firebase token claims.", 401);
+    }
+
+    const certs = await this.getFirebaseCerts();
+    const cert = certs[header.kid];
+    if (!cert) {
+      throw new AuthException(ErrorCodeEnum.UNAUTHORIZED, "Unknown Firebase signing key.", 401);
+    }
+
+    const verifier = crypto.createVerify("RSA-SHA256");
+    verifier.update(`${headerB64}.${payloadB64}`);
+    const sigValid = verifier.verify(cert, Buffer.from(sigB64, "base64url"));
+    if (!sigValid) {
+      throw new AuthException(ErrorCodeEnum.UNAUTHORIZED, "Invalid Firebase token signature.", 401);
+    }
+
+    const phoneNumber = (payload.phone_number || "").trim();
+    if (!/^\+91[6-9]\d{9}$/.test(phoneNumber)) {
+      throw new AuthException(
+        ErrorCodeEnum.VALIDATION_ERROR,
+        "Only verified Indian (+91) mobile numbers are allowed.",
+        400
+      );
+    }
+
+    return this.issueCitizenCognitoTokens(phoneNumber, locale);
+  }
+
+  private async issueCitizenCognitoTokens(phoneNumber: string, locale: string): Promise<AuthTokenDto> {
     const internalPwd = this.deriveCitizenSecret(phoneNumber);
     let subUuid: string;
 

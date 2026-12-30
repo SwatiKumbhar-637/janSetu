@@ -349,6 +349,9 @@ Resources:
         VerifyOtp:
           Type: HttpApi
           Properties: { ApiId: !Ref JanSetuHttpApi, Path: /v1/auth/otp/verify, Method: POST }
+        OtpFirebase:
+          Type: HttpApi
+          Properties: { ApiId: !Ref JanSetuHttpApi, Path: /v1/auth/otp/firebase, Method: POST }
         OfficerLogin:
           Type: HttpApi
           Properties: { ApiId: !Ref JanSetuHttpApi, Path: /v1/auth/officer/login, Method: POST }

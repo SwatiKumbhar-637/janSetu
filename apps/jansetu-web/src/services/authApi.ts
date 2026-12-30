@@ -40,6 +40,17 @@ export async function verifyCitizenOtp(
   return res.data.data;
 }
 
+export async function verifyFirebaseCitizenToken(
+  firebaseIdToken: string,
+  locale: Locale
+): Promise<AuthTokenResponse> {
+  const res = await apiClient.post<ApiResponseEnvelope<AuthTokenResponse>>(
+    "/v1/auth/otp/firebase",
+    { firebaseIdToken, locale }
+  );
+  return res.data.data;
+}
+
 export async function loginOfficer(
   email: string,
   password: string,

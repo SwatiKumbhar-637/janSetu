@@ -41,6 +41,13 @@ export const handler = async (
       return lambdaJsonResponse(okEnvelope(data, "Authentication successful.", path, correlationId, 200));
     }
 
+    if (path.endsWith("/otp/firebase")) {
+      const req = body as { firebaseIdToken?: string; locale?: string };
+      const data = await authService.verifyCitizenFirebaseToken(req.firebaseIdToken || "", req.locale || "en");
+      logStructured({ correlationId, service: "iam-service", route: path, status: 200, latencyMs: Date.now() - startedAt });
+      return lambdaJsonResponse(okEnvelope(data, "Firebase authentication successful.", path, correlationId, 200));
+    }
+
     if (path.endsWith("/dept/send-otp")) {
       const req = body as DeptOtpSendReq;
       const data = await authService.sendDeptOtp(req.email, req.portal);

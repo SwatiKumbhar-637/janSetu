@@ -34,6 +34,7 @@ export interface OfficerSummaryDto {
 export interface IAuthService {
   sendCitizenOtp(phoneNumber: string, locale: string): Promise<OtpSessionDto>;
   verifyCitizenOtp(sessionToken: string, otpCode: string): Promise<AuthTokenDto>;
+  verifyCitizenFirebaseToken(firebaseIdToken: string, locale: string): Promise<AuthTokenDto>;
   sendDeptOtp(email: string, portal?: "DEPT" | "ADMIN"): Promise<DeptOtpSendDto>;
   verifyDeptOtp(email: string, otp: string, sessionToken: string): Promise<DeptAuthDto>;
   loginJe(
