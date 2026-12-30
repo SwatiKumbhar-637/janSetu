@@ -137,6 +137,38 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
     setTimeout(() => setCopiedShare(false), 1800);
   };
 
+  const statusStr = String(issue?.status || "");
+  const timeline = issue?.timeline ?? [];
+  const findTimeline = (...statuses: string[]) =>
+    [...timeline].reverse().find((t) => statuses.includes(t.status));
+  const ackEntry = findTimeline("ACKNOWLEDGED");
+  const assignedEntry = findTimeline("WORK_ASSIGNED", "WORK_IN_PROGRESS", "BLOCKED_DEPENDENCY", "ESTIMATE_PENDING", "BUDGET_APPROVED");
+  const resolvedEntry = findTimeline("CLOSED_AI_VERIFIED", "PENDING_CITIZEN_VOTE", "CLOSED");
+
+  const isPostReport = Boolean(issue && statusStr !== "REPORTED");
+  const isWorkActiveOrDone = Boolean(
+    issue &&
+      [
+        "WORK_ASSIGNED",
+        "WORK_IN_PROGRESS",
+        "BLOCKED_DEPENDENCY",
+        "ESTIMATE_PENDING",
+        "BUDGET_APPROVED",
+        "REOPENED",
+        "CLOSED_AI_VERIFIED",
+        "PENDING_CITIZEN_VOTE",
+        "CLOSED",
+      ].includes(statusStr)
+  );
+  const isProofSubmitted = Boolean(
+    issue &&
+      (issue.afterMedia ||
+        statusStr === "CLOSED_AI_VERIFIED" ||
+        statusStr === "PENDING_CITIZEN_VOTE" ||
+        statusStr === "CLOSED")
+  );
+  const isClosed = Boolean(issue && (statusStr === "CLOSED" || statusStr === "CLOSED_AI_VERIFIED"));
+
   const lifecycleSteps = issue
     ? [
         {
@@ -155,43 +187,78 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
           done: true,
         },
         {
-          label: issue.viewedAt ? "Viewed by Heads" : "Acknowledged (Pending)",
-          detail: issue.viewedAt
-            ? "24h unviewed escalation timer cleared"
+          label:
+            ackEntry || issue.viewedAt || isPostReport
+              ? "Acknowledged by Office"
+              : "Acknowledged (Pending)",
+          detail: ackEntry
+            ? `${ackEntry.note || "Acknowledged"} · ${new Date(ackEntry.timestamp).toLocaleString()}`
+            : issue.viewedAt || isPostReport
+            ? "Office Head reviewed & queued for action"
             : "Awaiting Department / Office Head sign-off",
-          done: Boolean(issue.viewedAt),
-          active: !issue.viewedAt && issue.status === "REPORTED",
+          done: Boolean(ackEntry || issue.viewedAt || isPostReport),
+          active: !ackEntry && !issue.viewedAt && statusStr === "REPORTED",
         },
         {
-          label: "Work Assigned / In Progress",
-          detail: issue.delegatedToName
+          label:
+            statusStr === "BLOCKED_DEPENDENCY"
+              ? "Blocked on Inter-Dept Dependency"
+              : statusStr === "ESTIMATE_PENDING"
+              ? "Estimate / Tender Pending"
+              : statusStr === "BUDGET_APPROVED"
+              ? "Budget Approved · Work Ready"
+              : statusStr === "REOPENED"
+              ? "Reopened by Citizen"
+              : "Work Assigned / In Progress",
+          detail: assignedEntry
+            ? `${assignedEntry.note || assignedEntry.status} · ${new Date(assignedEntry.timestamp).toLocaleString()}`
+            : issue.delegatedToName
             ? `Delegated to ${issue.delegatedToName}`
             : "Pending JE assignment",
           done:
-            issue.status === "WORK_IN_PROGRESS" ||
-            issue.status === "PENDING_CITIZEN_VOTE" ||
-            issue.status === "CLOSED",
-          active: issue.status === "WORK_ASSIGNED" || issue.status === "WORK_IN_PROGRESS",
+            statusStr === "WORK_IN_PROGRESS" ||
+            statusStr === "BUDGET_APPROVED" ||
+            statusStr === "CLOSED_AI_VERIFIED" ||
+            statusStr === "PENDING_CITIZEN_VOTE" ||
+            statusStr === "CLOSED",
+          active:
+            statusStr === "WORK_ASSIGNED" ||
+            statusStr === "WORK_IN_PROGRESS" ||
+            statusStr === "BLOCKED_DEPENDENCY" ||
+            statusStr === "ESTIMATE_PENDING" ||
+            statusStr === "REOPENED",
         },
         {
           label: "Resolution Submitted",
-          detail: issue.afterMedia
+          detail: resolvedEntry
+            ? `${resolvedEntry.note || "After-repair proof verified"} · ${new Date(resolvedEntry.timestamp).toLocaleString()}`
+            : issue.afterMedia
             ? `Geofenced ${issue.afterMedia.geofenceDistanceMeters ?? 1.2}m proof uploaded`
             : "Awaiting ≤30m geofenced After media",
-          done: Boolean(issue.afterMedia),
+          done: isProofSubmitted,
+          active: isWorkActiveOrDone && !isProofSubmitted,
         },
         {
-          label: "Citizen Verification (>30% Vote)",
+          label:
+            statusStr === "CLOSED_AI_VERIFIED"
+              ? "AI Verified · 48h Citizen Dispute Window"
+              : "Citizen Verification (>50% Vote)",
           detail: issue.voting
             ? `${issue.voting.currentApprovalRate}% approval (${issue.voting.votesYes} Yes / ${issue.voting.votesNo} No)`
+            : statusStr === "CLOSED_AI_VERIFIED"
+            ? "Approve or Dispute with live photo within 48h"
             : "48h Democratic ballot opens after repair",
-          done: issue.status === "CLOSED",
-          active: issue.status === "PENDING_CITIZEN_VOTE",
+          done: statusStr === "CLOSED",
+          active:
+            statusStr === "PENDING_CITIZEN_VOTE" ||
+            statusStr === "CLOSED_AI_VERIFIED",
         },
         {
           label: "Resolved & Closed",
-          detail: "Removed permanently from active map",
-          done: issue.status === "CLOSED",
+          detail: isClosed
+            ? "Verified & closed"
+            : "Removed permanently from active map",
+          done: isClosed,
         },
       ]
     : [];
