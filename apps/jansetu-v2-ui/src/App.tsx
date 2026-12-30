@@ -46,7 +46,8 @@ import {
 } from "./pages/je/JEMobilePages";
 
 export default function App() {
-  const baseUrl = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.BASE_URL || "/";
+  const rawBase = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.BASE_URL || "/";
+  const baseUrl = rawBase === "/" ? "/" : rawBase.replace(/\/+$/, "");
   return (
     <BrowserRouter basename={baseUrl}>
       <Routes>
