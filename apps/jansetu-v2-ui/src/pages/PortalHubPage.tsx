@@ -110,7 +110,7 @@ export const PortalHubPage: React.FC = () => {
 
   // Field JE quick login state
   const [jeEmployeeId, setJeEmployeeId] = useState("MH-SAN-JE-042");
-  const [jePin, setJePin] = useState("4829");
+  const [jePin, setJePin] = useState("1234");
 
   useEffect(() => {
     if (countdownSec <= 0) return;
@@ -244,18 +244,33 @@ export const PortalHubPage: React.FC = () => {
     }
   };
 
-  const handleJeSubmit = (e: React.FormEvent) => {
+  const handleJeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
     if (!jeEmployeeId.trim()) {
       setErrorMsg("Enter your Employee ID.");
       return;
     }
     if (!jePin.trim()) {
-      setErrorMsg("Enter your 4-digit PIN.");
+      setErrorMsg("Enter your 4-digit PIN (Demo PIN: 1234).");
       return;
     }
-    localStorage.setItem("jansetu_dev_employee_id", jeEmployeeId.trim());
-    navigate("/je/home");
+    setVerifying(true);
+    try {
+      const res = await v2ApiClient.auth.loginJe(jeEmployeeId.trim(), jePin.trim());
+      if (!res?.accessToken || !res?.user) {
+        throw new V2ApiError("Invalid JE login response.", 500, "INVALID_RESPONSE");
+      }
+      saveAuthSession(res.accessToken, res.user, true);
+      localStorage.setItem("jansetu_dev_employee_id", jeEmployeeId.trim());
+      navigate("/je/home", { replace: true });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof V2ApiError ? err.message : "Invalid JE Employee ID or PIN."
+      );
+    } finally {
+      setVerifying(false);
+    }
   };
 
   return (

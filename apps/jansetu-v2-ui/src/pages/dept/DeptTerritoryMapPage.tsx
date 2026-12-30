@@ -348,6 +348,31 @@ export const DeptTerritoryMapPage: React.FC = () => {
                   </CircleMarker>
                 );
               })}
+
+              {/* Latest Department Issues Pins */}
+              {(data?.issues || [])
+                .filter((iss) => typeof iss.lat === "number" && typeof iss.lng === "number" && (iss.lat !== 0 || iss.lng !== 0))
+                .map((iss) => (
+                  <CircleMarker
+                    key={iss.semanticIssueId}
+                    center={[iss.lat, iss.lng]}
+                    radius={7}
+                    pathOptions={{
+                      color: "#ffffff",
+                      weight: 2,
+                      fillColor: iss.status === "CLOSED" || iss.status === "CLOSED_AI_VERIFIED" ? "#10b981" : "#e11d48",
+                      fillOpacity: 0.95,
+                    }}
+                  >
+                    <Tooltip direction="top" offset={[0, -6]}>
+                      <div className="text-xs">
+                        <strong>{iss.semanticIssueId}</strong> ({iss.status})
+                        <br />
+                        {iss.subcategory || "Civic Issue"} • {iss.reportedAddress || iss.officeId}
+                      </div>
+                    </Tooltip>
+                  </CircleMarker>
+                ))}
             </MapContainer>
           )}
 

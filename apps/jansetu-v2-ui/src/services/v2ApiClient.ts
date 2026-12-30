@@ -439,6 +439,27 @@ export const v2ApiClient = {
         },
       };
     },
+
+    loginJe: async (identifier: string, pinOrOtp: string) => {
+      const res = await request<VerifyOtpResponse>("/v1/auth/je/login", {
+        method: "POST",
+        body: {
+          identifier: identifier.trim(),
+          pinOrOtp: pinOrOtp.trim(),
+          authType: "PIN",
+          trackingEnabled: true,
+        },
+        skipAuthRedirect: true,
+      });
+      const user = res.user;
+      return {
+        ...res,
+        user: {
+          ...user,
+          fullName: user?.fullName || user?.name || identifier.trim(),
+        },
+      };
+    },
   },
 
   dept: {
@@ -1023,6 +1044,18 @@ export const v2ApiClient = {
         districtLabel: raw.districtCode
           ? getDistrictDisplayName(String(raw.districtCode))
           : undefined,
+        issues: Array.isArray(raw.issues)
+          ? (raw.issues as Array<Record<string, unknown>>).map((iss) => ({
+              semanticIssueId: String(iss.semanticIssueId || ""),
+              officeId: String(iss.officeId || ""),
+              subcategory: iss.subcategory ? String(iss.subcategory) : undefined,
+              status: String(iss.status || "REPORTED"),
+              severity: iss.severity ? String(iss.severity) : undefined,
+              reportedAddress: iss.reportedAddress ? String(iss.reportedAddress) : undefined,
+              lat: Number(iss.lat),
+              lng: Number(iss.lng),
+            }))
+          : [],
       };
     },
 

@@ -748,6 +748,18 @@ export class DeptServiceImpl implements IDeptService {
       highways: Array.isArray(highways)
         ? highways.filter((h) => Array.isArray(h?.districtCodes) && h.districtCodes.includes(scope.districtCode))
         : [],
+      issues: deptIssues
+        .filter((iss) => typeof iss.latitude === "number" && typeof iss.longitude === "number")
+        .map((iss) => ({
+          semanticIssueId: iss.semanticIssueId,
+          officeId: iss.officeId || "",
+          subcategory: iss.subcategory,
+          status: iss.status,
+          severity: iss.severity,
+          reportedAddress: iss.reportedAddress,
+          lat: iss.latitude as number,
+          lng: iss.longitude as number,
+        })),
     };
   }
 

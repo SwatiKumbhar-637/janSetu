@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { CircleMarker, MapContainer, TileLayer, Tooltip } from "react-leaflet";
+import { CircleMarker, MapContainer, TileLayer, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { isApiConfigured } from "../../services/v2ApiClient";
+import { isApiConfigured, saveAuthSession, v2ApiClient, V2ApiError } from "../../services/v2ApiClient";
 import { jeApi } from "../../services/jeApi";
 
 const BEFORE_POTHOLE_IMG =
@@ -20,16 +20,26 @@ const FILL_ICON: React.CSSProperties = {
 export const JELoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [employeeId, setEmployeeId] = useState("MH-SAN-JE-042");
-  const [pin, setPin] = useState("4829");
+  const [pin, setPin] = useState("1234");
   const [showPin, setShowPin] = useState(false);
   const [gpsEnabled, setGpsEnabled] = useState(true);
+  const [loginError, setLoginError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (employeeId.trim()) {
-      localStorage.setItem("jansetu_dev_employee_id", employeeId.trim());
+    setLoginError(null);
+    try {
+      if (isApiConfigured()) {
+        const res = await v2ApiClient.auth.loginJe(employeeId.trim(), pin.trim());
+        saveAuthSession(res.accessToken, res.user, true);
+      }
+      if (employeeId.trim()) {
+        localStorage.setItem("jansetu_dev_employee_id", employeeId.trim());
+      }
+      navigate("/je/home");
+    } catch (err) {
+      setLoginError(err instanceof V2ApiError ? err.message : "Invalid Employee ID or PIN (Demo PIN: 1234).");
     }
-    navigate("/je/home");
   };
 
   return (
@@ -1627,6 +1637,18 @@ export const JEHistoryProfilePage: React.FC = () => {
 /**
  * 17. JanSetu Field JE — Assigned Issues Real-Time Map (/je/map)
  */
+function JEBoundsFitter({ points }: { points: Array<[number, number]> }) {
+  const map = useMap();
+  useEffect(() => {
+    if (points.length === 1) {
+      map.setView(points[0], 15);
+    } else if (points.length > 1) {
+      map.fitBounds(points, { padding: [40, 40], maxZoom: 16 });
+    }
+  }, [map, points]);
+  return null;
+}
+
 export const JEMapPage: React.FC = () => {
   const navigate = useNavigate();
   const [tasks, setTasks] = useState<Array<{
@@ -1635,8 +1657,10 @@ export const JEMapPage: React.FC = () => {
     category: string;
     villageOrCity?: string;
     status: string;
-    beforeLat: number;
-    beforeLng: number;
+    beforeLat?: number;
+    beforeLng?: number;
+    latitude?: number;
+    longitude?: number;
   }>>([]);
 
   useEffect(() => {
@@ -1644,8 +1668,23 @@ export const JEMapPage: React.FC = () => {
     jeApi.listTasks().then((res) => setTasks((res.tasks || []) as typeof tasks)).catch(() => {});
   }, []);
 
-  const center: [number, number] = tasks[0]
-    ? [tasks[0].beforeLat, tasks[0].beforeLng]
+  const mappedTasks = tasks
+    .map((t) => ({
+      ...t,
+      lat: typeof t.beforeLat === "number" ? t.beforeLat : t.latitude,
+      lng: typeof t.beforeLng === "number" ? t.beforeLng : t.longitude,
+    }))
+    .filter(
+      (t): t is typeof t & { lat: number; lng: number } =>
+        typeof t.lat === "number" &&
+        typeof t.lng === "number" &&
+        Number.isFinite(t.lat) &&
+        Number.isFinite(t.lng) &&
+        (t.lat !== 0 || t.lng !== 0)
+    );
+
+  const center: [number, number] = mappedTasks[0]
+    ? [mappedTasks[0].lat, mappedTasks[0].lng]
     : [16.8742, 74.6191];
 
   return (
@@ -1653,7 +1692,7 @@ export const JEMapPage: React.FC = () => {
       <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#F5F7FA] sm:shadow-sm flex flex-col pb-20">
         <header className="bg-white border-b border-[#E2E8F0] px-4 py-3">
           <h1 className="text-[16px] font-semibold text-[#0F172A]">Assigned Tasks Map</h1>
-          <p className="text-[12px] text-[#475569]">{tasks.length} active pins assigned to you</p>
+          <p className="text-[12px] text-[#475569]">{mappedTasks.length} active pins assigned to you</p>
         </header>
 
         <main className="flex-1 relative min-h-[540px]">
@@ -1662,10 +1701,11 @@ export const JEMapPage: React.FC = () => {
               attribution="&copy; OpenStreetMap contributors"
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
-            {tasks.map((t) => (
+            <JEBoundsFitter points={mappedTasks.map((t) => [t.lat, t.lng])} />
+            {mappedTasks.map((t) => (
               <CircleMarker
                 key={t.semanticIssueId}
-                center={[t.beforeLat, t.beforeLng]}
+                center={[t.lat, t.lng]}
                 radius={10}
                 pathOptions={{ color: "#FFFFFF", weight: 2.5, fillColor: "#2563EB", fillOpacity: 1 }}
                 eventHandlers={{

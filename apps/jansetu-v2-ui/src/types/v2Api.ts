@@ -278,6 +278,17 @@ export interface DeptTerritoryOfficePin {
   mapY?: number;
 }
 
+export interface DeptTerritoryIssuePin {
+  semanticIssueId: string;
+  officeId: string;
+  subcategory?: string;
+  status: string;
+  severity?: string;
+  reportedAddress?: string;
+  lat: number;
+  lng: number;
+}
+
 export interface DeptTerritoryMapData {
   districtCenter?: { lat: number; lng: number };
   districtBounds?: [[number, number], [number, number]];
@@ -285,6 +296,7 @@ export interface DeptTerritoryMapData {
   districtName?: string;
   offices: DeptTerritoryOfficePin[];
   areas?: DeptAreaUnitItem[];
+  issues?: DeptTerritoryIssuePin[];
   coverage: {
     assignedVillages: number;
     totalVillages: number;

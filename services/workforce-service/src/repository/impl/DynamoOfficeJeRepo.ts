@@ -111,7 +111,9 @@ export class DynamoOfficeJeRepo implements IOfficeJeRepository {
       })
     );
     const issueItems = (resp.Items || []).filter(
-      (it) => it.SK === "OFFICE_INDEX" || String(it.PK || "").startsWith("ISSUE#")
+      (it) =>
+        String(it.PK || "").startsWith("ISSUE#") &&
+        (it.SK === "OFFICE_INDEX" || it.SK === "METADATA")
     );
     const resolved = await Promise.all(
       issueItems.map(async (it) => {

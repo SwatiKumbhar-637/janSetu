@@ -139,6 +139,8 @@ export interface IssueSummaryEntity {
   status: V3IssueStatus;
   reportedAddress?: string;
   areaName?: string;
+  latitude?: number;
+  longitude?: number;
   geohash5?: string;
   reportedAt?: string;
   updatedAt?: string;
@@ -319,6 +321,16 @@ export interface TerritoryMapRes {
   }>;
   areas: AreaSeedItem[];
   highways: HighwaySeedItem[];
+  issues?: Array<{
+    semanticIssueId: string;
+    officeId: string;
+    subcategory?: string;
+    status: string;
+    severity?: string;
+    reportedAddress?: string;
+    lat: number;
+    lng: number;
+  }>;
 }
 
 export interface DeptReportsRes {
