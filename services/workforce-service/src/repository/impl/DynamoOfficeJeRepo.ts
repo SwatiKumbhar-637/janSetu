@@ -104,14 +104,26 @@ export class DynamoOfficeJeRepo implements IOfficeJeRepository {
       new QueryCommand({
         TableName: this.tableName,
         IndexName: "GSI-1",
-        KeyConditionExpression: "GSI1_PK = :pk AND begins_with(GSI1_SK, :prefix)",
+        KeyConditionExpression: "GSI1_PK = :pk",
         ExpressionAttributeValues: {
           ":pk": DynamoKeys.officeGsi1Pk(officeId),
-          ":prefix": "STATUS#",
         },
       })
     );
-    return (resp.Items || []).map((it) => this.mapIssue(it));
+    const issueItems = (resp.Items || []).filter(
+      (it) => it.SK === "OFFICE_INDEX" || String(it.PK || "").startsWith("ISSUE#")
+    );
+    const resolved = await Promise.all(
+      issueItems.map(async (it) => {
+        const mapped = this.mapIssue(it);
+        if (!it.reportedAddress && mapped.semanticIssueId) {
+          const full = await this.getIssueById(mapped.semanticIssueId);
+          if (full) return full;
+        }
+        return mapped;
+      })
+    );
+    return resolved;
   }
 
   async getIssueById(semanticIssueId: string): Promise<IssueRecord | null> {
