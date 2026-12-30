@@ -294,7 +294,7 @@ export function AdminDepartmentsPage() {
               </button>
             ) : (
               <Link
-                to={`/admin/departments/${encodeURIComponent(row.deptCode)}`}
+                to={`/admin/departments/${encodeURIComponent(row.deptCode)}?districtCode=${encodeURIComponent(row.districtCode || "")}`}
                 className="inline-block bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-md text-label-md px-3 py-1.5 rounded-lg transition-colors"
               >
                 Inspect

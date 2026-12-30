@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import {
   V2ApiError,
   downloadCsvFile,
@@ -21,7 +21,9 @@ const AREA_BADGE: Record<AdminDepartmentAreaType, string> = {
 
 export function AdminDepartmentDetailPage() {
   const { deptId } = useParams<{ deptId: string }>();
+  const [searchParams] = useSearchParams();
   const activeCode = (deptId || "").toUpperCase();
+  const activeDistrict = (searchParams.get("districtCode") || "").toUpperCase();
 
   const [search, setSearch] = useState("");
   const [data, setData] = useState<AdminDepartmentDetailData | null>(null);
@@ -49,7 +51,7 @@ export function AdminDepartmentDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await v2ApiClient.admin.getDepartmentByCode(activeCode, signal);
+      const res = await v2ApiClient.admin.getDepartmentByCode(activeCode, signal, activeDistrict || undefined);
       setData(res);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
@@ -61,7 +63,7 @@ export function AdminDepartmentDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeCode]);
+  }, [activeCode, activeDistrict]);
 
   useEffect(() => {
     const controller = new AbortController();

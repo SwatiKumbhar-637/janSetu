@@ -18,6 +18,21 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+apiClient.interceptors.response.use(
+  (response) => response,
+  (err) => {
+    if (axios.isAxiosError(err) && (err.response?.status === 401 || err.response?.status === 403)) {
+      const msg = (err.response?.data as { message?: string } | undefined)?.message;
+      if (msg === "Unauthorized" || msg === "Forbidden") {
+        localStorage.removeItem("jansetu_access_token");
+        localStorage.removeItem("jansetu_auth_user");
+        window.dispatchEvent(new Event("jansetu-auth-expired"));
+      }
+    }
+    return Promise.reject(err);
+  }
+);
+
 export interface ExtractedApiError {
   message: string;
   code?: string;

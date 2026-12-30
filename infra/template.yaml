@@ -938,19 +938,75 @@ Resources:
         - LambdaInvokePolicy:
             FunctionName: !Ref GisServiceFunction
       Events:
-        OfficeProxy:
+        OfficeGet:
           Type: HttpApi
           Properties:
             ApiId: !Ref JanSetuHttpApi
             Path: /v1/office/{proxy+}
-            Method: ANY
+            Method: GET
             Auth: { Authorizer: JwtAuthorizer }
-        JeProxy:
+        OfficePost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/office/{proxy+}
+            Method: POST
+            Auth: { Authorizer: JwtAuthorizer }
+        OfficePut:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/office/{proxy+}
+            Method: PUT
+            Auth: { Authorizer: JwtAuthorizer }
+        OfficePatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/office/{proxy+}
+            Method: PATCH
+            Auth: { Authorizer: JwtAuthorizer }
+        OfficeDelete:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/office/{proxy+}
+            Method: DELETE
+            Auth: { Authorizer: JwtAuthorizer }
+        JeGet:
           Type: HttpApi
           Properties:
             ApiId: !Ref JanSetuHttpApi
             Path: /v1/je/{proxy+}
-            Method: ANY
+            Method: GET
+            Auth: { Authorizer: JwtAuthorizer }
+        JePost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/je/{proxy+}
+            Method: POST
+            Auth: { Authorizer: JwtAuthorizer }
+        JePut:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/je/{proxy+}
+            Method: PUT
+            Auth: { Authorizer: JwtAuthorizer }
+        JePatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/je/{proxy+}
+            Method: PATCH
+            Auth: { Authorizer: JwtAuthorizer }
+        JeDelete:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref JanSetuHttpApi
+            Path: /v1/je/{proxy+}
+            Method: DELETE
             Auth: { Authorizer: JwtAuthorizer }
 
   NotificationConsumerFunction:
