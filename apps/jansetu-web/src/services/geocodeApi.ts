@@ -25,6 +25,7 @@ export async function reverseGeocodeLocation(
     });
     if (!res.ok) return null;
     const json = (await res.json()) as {
+      name?: string;
       display_name?: string;
       address?: Record<string, string>;
     };
@@ -33,9 +34,14 @@ export async function reverseGeocodeLocation(
       addr.road ||
       addr.neighbourhood ||
       addr.suburb ||
+      addr.quarter ||
+      addr.residential ||
       addr.village ||
+      addr.hamlet ||
       addr.town ||
       addr.city_district ||
+      addr.city ||
+      json.name ||
       "Local Area";
     const taluka =
       addr.county ||

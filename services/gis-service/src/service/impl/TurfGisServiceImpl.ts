@@ -174,9 +174,19 @@ export class TurfGisServiceImpl implements IGisService {
           deptCode,
           district.districtCode
         );
-        const matchedOffice = activeOffices.find((off) =>
-          matchVillageInOffice(off, tokens, areaMatch?.unitName)
-        );
+        const matchedOffice =
+          activeOffices.find((off) =>
+            matchVillageInOffice(off, tokens, areaMatch?.unitName)
+          ) ||
+          activeOffices.find((off) => {
+            const normName = normalizePlaceText(off.officeName || "");
+            return tokens.some((t) => {
+              const nt = normalizePlaceText(t);
+              return nt.length >= 4 && normName.includes(nt);
+            });
+          }) ||
+          activeOffices.find((off) => off.officeCode === "HQ") ||
+          (activeOffices.length === 1 ? activeOffices[0] : undefined);
 
         if (matchedOffice) {
           const hierarchyType: HierarchyType =

@@ -105,23 +105,29 @@ export class DynamoAnalyticsRepoImpl implements IAnalyticsRepo {
       exprValues[":deptCode"] = categoryFilter;
     }
 
-    const scanResp = await this.docClient.send(
-      new ScanCommand({
-        TableName: this.tableName,
-        FilterExpression: filterParts.join(" AND "),
-        ExpressionAttributeValues: exprValues,
-        ExpressionAttributeNames: { "#st": "status" },
-        ProjectionExpression: PUBLIC_PROJECTION,
-        Limit: 500,
-      })
-    );
-
     const deduped = new Map<string, IssuePinEntity>();
-    for (const item of (scanResp.Items || []) as IssuePinEntity[]) {
-      if (item.semanticIssueId) {
-        deduped.set(item.semanticIssueId, item);
+    let lastKey: Record<string, unknown> | undefined;
+    let pages = 0;
+    do {
+      const scanResp = await this.docClient.send(
+        new ScanCommand({
+          TableName: this.tableName,
+          FilterExpression: filterParts.join(" AND "),
+          ExpressionAttributeValues: exprValues,
+          ExpressionAttributeNames: { "#st": "status" },
+          ProjectionExpression: PUBLIC_PROJECTION,
+          ExclusiveStartKey: lastKey,
+        })
+      );
+      for (const item of (scanResp.Items || []) as IssuePinEntity[]) {
+        if (item.semanticIssueId) {
+          deduped.set(item.semanticIssueId, item);
+        }
       }
-    }
+      lastKey = scanResp.LastEvaluatedKey as Record<string, unknown> | undefined;
+      pages += 1;
+    } while (lastKey && pages < 10);
+
     return Array.from(deduped.values());
   }
 
