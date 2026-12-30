@@ -395,14 +395,14 @@ export class DynamoDeptAdminRepo implements IDeptAdminRepo {
       new QueryCommand({
         TableName: this.tableName,
         IndexName: GSI1_NAME,
-        KeyConditionExpression: "GSI1_PK = :pk AND begins_with(GSI1_SK, :skPrefix)",
+        KeyConditionExpression: "GSI1_PK = :pk",
         ExpressionAttributeValues: {
           ":pk": gsi1Pk,
-          ":skPrefix": "ISSUE#",
         },
       })
     );
-    return (result.Items ?? []) as IssueSummaryEntity[];
+    return ((result.Items ?? []) as Array<Record<string, unknown>>)
+      .filter((it) => String(it.PK || "").startsWith("ISSUE#") && it.SK === "METADATA") as unknown as IssueSummaryEntity[];
   }
 
   async listPendingSlaIssues(

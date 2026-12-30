@@ -344,7 +344,7 @@ export const DeptOfficeDetailPage: React.FC = () => {
                 <div className="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden">
                   <div className="px-5 sm:px-6 py-4 border-b border-outline-variant flex items-center justify-between">
                     <h2 className="font-headline-sm text-headline-sm text-on-surface">
-                      Recent Escalated Issues
+                      Office Issues ({data?.stats.activeIssues ?? data?.recentIssues?.length ?? 0})
                     </h2>
                     <span className="font-label-md text-label-md text-on-surface-variant">
                       Office-level queue
@@ -352,7 +352,7 @@ export const DeptOfficeDetailPage: React.FC = () => {
                   </div>
                   {(data?.recentIssues || []).length === 0 ? (
                     <div className="p-8 text-center font-body-sm text-body-sm text-on-surface-variant">
-                      No escalated issues for this office.
+                      No issues reported for this office yet.
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
