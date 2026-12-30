@@ -88,6 +88,16 @@ export default function App() {
   } | null>(null);
 
   useEffect(() => {
+    const onExpired = () => {
+      setCaptureOpen(false);
+      setAuthReason("Session expired. Please sign in with your +91 mobile number.");
+      setAuthOpen(true);
+    };
+    window.addEventListener("jansetu-auth-expired", onExpired);
+    return () => window.removeEventListener("jansetu-auth-expired", onExpired);
+  }, []);
+
+  useEffect(() => {
     localStorage.setItem("jansetu_locale", locale);
   }, [locale]);
 

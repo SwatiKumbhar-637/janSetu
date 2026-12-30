@@ -25,7 +25,8 @@ apiClient.interceptors.response.use(
       const msg = (err.response?.data as { message?: string } | undefined)?.message;
       if (msg === "Unauthorized" || msg === "Forbidden") {
         localStorage.removeItem("jansetu_access_token");
-        localStorage.removeItem("jansetu_auth_user");
+        localStorage.removeItem("jansetu_user_session");
+        window.dispatchEvent(new Event("jansetu-auth-changed"));
         window.dispatchEvent(new Event("jansetu-auth-expired"));
       }
     }
