@@ -102,6 +102,16 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
     loadIssue();
   }, [loadIssue]);
 
+  useEffect(() => {
+    if (!semanticId) return;
+    const timer = window.setInterval(() => {
+      fetchIssueDetails(semanticId)
+        .then((data) => setIssue(data))
+        .catch(() => undefined);
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [semanticId]);
+
   const handleSupport = async () => {
     if (!issue) return;
     if (!user) {
