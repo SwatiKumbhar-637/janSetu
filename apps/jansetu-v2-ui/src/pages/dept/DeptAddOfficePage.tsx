@@ -52,7 +52,6 @@ export const DeptAddOfficePage: React.FC = () => {
   const user = useMemo(() => getStoredUser(), []);
   const activeDeptCode = (user?.deptCode || "RD").trim().toUpperCase();
   const activeDeptName = getDeptDisplayName(activeDeptCode);
-  const initialDistrict = (user?.districtCode || "SAN").trim().toUpperCase();
 
   // Stepper & reference data
   const [districts, setDistricts] = useState<DeptDistrictItem[]>([]);
@@ -61,9 +60,9 @@ export const DeptAddOfficePage: React.FC = () => {
   const [loadingAreas, setLoadingAreas] = useState(false);
   const [loadingCategories, setLoadingCategories] = useState(false);
 
-  // Card 1: Department / Office Scope
-  const [stateCode, setStateCode] = useState(user?.stateCode || "MH");
-  const [districtCode, setDistrictCode] = useState(initialDistrict);
+  // Card 1: Department / Office Scope (blank initially — populated only after user selects State -> District)
+  const [stateCode, setStateCode] = useState("");
+  const [districtCode, setDistrictCode] = useState("");
   const [areaType, setAreaType] = useState<DeptAreaType>("BOTH");
   const [taluka, setTaluka] = useState("");
   const [villageFilter, setVillageFilter] = useState("");
@@ -89,25 +88,9 @@ export const DeptAddOfficePage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Load Districts + Department-Specific Issue Categories on mount
+  // Load Department-Specific Issue Categories once on mount
   useEffect(() => {
     const controller = new AbortController();
-
-    v2ApiClient.dept
-      .getDistricts(stateCode, controller.signal)
-      .then((res) => {
-        setDistricts(res.districts);
-        if (
-          res.districts.length > 0 &&
-          !res.districts.some((d) => d.districtCode === districtCode)
-        ) {
-          setDistrictCode(res.districts[0].districtCode);
-        }
-      })
-      .catch(() => {
-        // Fallback single entry only if network hiccups; user can retry
-      });
-
     setLoadingCategories(true);
     v2ApiClient.dept
       .getIssueCategories(activeDeptCode, controller.signal)
@@ -121,19 +104,46 @@ export const DeptAddOfficePage: React.FC = () => {
       .finally(() => setLoadingCategories(false));
 
     return () => controller.abort();
-  }, [stateCode, activeDeptCode]);
+  }, [activeDeptCode]);
 
-  // Load Area Units from S3 seed whenever State or District changes
+  // Load Districts only after State is explicitly chosen (keep District blank initially)
   useEffect(() => {
-    if (!districtCode) return;
+    setDistrictCode("");
+    setAreaUnits([]);
+    setTaluka("");
+    setVillages([]);
+    setVillageDropdownOpen(false);
+    if (!stateCode) {
+      setDistricts([]);
+      return;
+    }
+    const controller = new AbortController();
+    v2ApiClient.dept
+      .getDistricts(stateCode, controller.signal)
+      .then((res) => {
+        setDistricts(res.districts || []);
+      })
+      .catch(() => {
+        setDistricts([]);
+      });
+    return () => controller.abort();
+  }, [stateCode]);
+
+  // Load Area Units only after District is explicitly chosen
+  useEffect(() => {
+    setTaluka("");
+    setVillages([]);
+    setVillageDropdownOpen(false);
+    if (!stateCode || !districtCode) {
+      setAreaUnits([]);
+      return;
+    }
     const controller = new AbortController();
     setLoadingAreas(true);
     v2ApiClient.dept
       .getAreas(stateCode, districtCode, controller.signal)
       .then((res) => {
         setAreaUnits(res.areas || []);
-        setTaluka("");
-        setVillages([]);
       })
       .catch(() => {
         setAreaUnits([]);
@@ -296,7 +306,10 @@ export const DeptAddOfficePage: React.FC = () => {
     }
   };
 
-  const districtDisplay = getDistrictDisplayName(districtCode);
+  const districtDisplay = districtCode ? getDistrictDisplayName(districtCode) : "";
+  const officeCodePreview = districtCode
+    ? `${activeDeptCode}_${districtCode}_${autoOfficeCode}`
+    : `${activeDeptCode}_PENDING`;
 
   return (
     <DeptStitchLayout
@@ -304,7 +317,11 @@ export const DeptAddOfficePage: React.FC = () => {
       breadcrumbParent="Offices & Heads"
       breadcrumbParentTo="/dept/offices"
       breadcrumbCurrent="Add New Office"
-      districtPill={`${stateCode === "MH" ? "Maharashtra" : stateCode} • ${districtDisplay}`}
+      districtPill={
+        stateCode && districtCode
+          ? `${stateCode === "MH" ? "Maharashtra" : stateCode} • ${districtDisplay}`
+          : activeDeptName
+      }
     >
       <div className="max-w-4xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
         {/* Header + Auto-Fetched Department Badge */}
@@ -378,14 +395,14 @@ export const DeptAddOfficePage: React.FC = () => {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Card 1: Geographic Scope (District -> Area Type -> Taluka -> Seeded Villages) */}
+          {/* Card 1: Geographic Scope (State -> District -> Taluka -> Area Type -> Seeded Villages) */}
           <section className="bg-surface-container-lowest border border-outline-variant rounded-xl p-5 sm:p-6 space-y-5">
             <div className="flex items-center justify-between gap-2 border-b border-outline-variant pb-3">
               <h2 className="font-headline-sm text-headline-sm text-on-surface">
                 1. Department / Office Scope
               </h2>
               <span className="font-label-mono text-label-mono text-primary-container bg-primary-fixed/50 px-2.5 py-1 rounded-md">
-                {activeDeptCode}_{districtCode}_{autoOfficeCode}
+                {officeCodePreview}
               </span>
             </div>
 
@@ -393,13 +410,14 @@ export const DeptAddOfficePage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block font-label-md text-label-md text-on-surface-variant mb-1.5">
-                  State
+                  State *
                 </label>
                 <select
                   value={stateCode}
                   onChange={(e) => setStateCode(e.target.value)}
                   className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container"
                 >
+                  <option value="">Select State</option>
                   {ALLOWED_STATES.map((st) => (
                     <option key={st.code} value={st.code}>
                       {st.name} ({st.code})
@@ -414,18 +432,18 @@ export const DeptAddOfficePage: React.FC = () => {
                 </label>
                 <select
                   value={districtCode}
+                  disabled={!stateCode}
                   onChange={(e) => setDistrictCode(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container"
+                  className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container disabled:opacity-60"
                 >
-                  {districts.length === 0 ? (
-                    <option value={districtCode}>{districtDisplay}</option>
-                  ) : (
-                    districts.map((d) => (
-                      <option key={d.districtCode} value={d.districtCode}>
-                        {d.districtName} ({d.districtCode})
-                      </option>
-                    ))
-                  )}
+                  <option value="">
+                    {stateCode ? `Select District (${districts.length})` : "Select State first"}
+                  </option>
+                  {districts.map((d) => (
+                    <option key={d.districtCode} value={d.districtCode}>
+                      {d.districtName} ({d.districtCode})
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -434,19 +452,23 @@ export const DeptAddOfficePage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block font-label-md text-label-md text-on-surface-variant mb-1.5">
-                  Taluka ({availableTalukas.length})
+                  Taluka {districtCode ? `(${availableTalukas.length})` : ""}
                 </label>
                 <select
                   value={taluka}
                   onChange={(e) => {
                     setTaluka(e.target.value);
-                    setVillageDropdownOpen(true);
+                    if (districtCode) setVillageDropdownOpen(true);
                   }}
-                  disabled={loadingAreas}
-                  className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container"
+                  disabled={!districtCode || loadingAreas}
+                  className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container disabled:opacity-60"
                 >
                   <option value="">
-                    All Talukas ({areaUnits.length})
+                    {!districtCode
+                      ? "Select District first"
+                      : loadingAreas
+                        ? "Loading talukas..."
+                        : `All Talukas (${areaUnits.length})`}
                   </option>
                   {availableTalukas.map((t) => (
                     <option key={t.name} value={t.name}>
@@ -470,18 +492,21 @@ export const DeptAddOfficePage: React.FC = () => {
                       <button
                         key={type}
                         type="button"
+                        disabled={!districtCode || loadingAreas}
                         onClick={() => {
                           setAreaType(type);
                           setVillageDropdownOpen(true);
                         }}
-                        className={`py-2 rounded-md font-label-lg text-label-lg transition-colors ${
+                        className={`py-2 rounded-md font-label-lg text-label-lg transition-colors disabled:opacity-60 ${
                           areaType === type
                             ? "bg-primary-container text-on-primary shadow-sm"
                             : "text-on-surface-variant hover:text-on-surface"
                         }`}
                       >
-                        {type === "URBAN" ? "Urban" : type === "RURAL" ? "Rural" : "Both"}{" "}
-                        <span className="opacity-75 text-[11px]">({count})</span>
+                        {type === "URBAN" ? "Urban" : type === "RURAL" ? "Rural" : "Both"}
+                        {districtCode && (
+                          <span className="opacity-75 text-[11px]"> ({count})</span>
+                        )}
                       </button>
                     );
                   })}
@@ -501,7 +526,7 @@ export const DeptAddOfficePage: React.FC = () => {
                   Covered ({villages.length} selected) *
                 </label>
                 <div className="flex items-center gap-3">
-                  {visibleAreaUnits.length > 0 && (
+                  {districtCode && visibleAreaUnits.length > 0 && (
                     <button
                       type="button"
                       onClick={selectAllVisibleVillages}
@@ -530,13 +555,16 @@ export const DeptAddOfficePage: React.FC = () => {
                 <div className="relative">
                   <button
                     type="button"
+                    disabled={!districtCode}
                     onClick={() => setVillageDropdownOpen((o) => !o)}
-                    className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface flex items-center justify-between hover:border-primary-container focus:outline-none focus:border-primary-container"
+                    className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface flex items-center justify-between hover:border-primary-container focus:outline-none focus:border-primary-container disabled:opacity-60"
                   >
                     <span className="truncate text-left">
-                      {villages.length > 0
-                        ? `${villages.length} selected (${villages.slice(0, 3).join(", ")}${villages.length > 3 ? ` +${villages.length - 3}` : ""})`
-                        : `Select ${areaType === "RURAL" ? "Villages" : areaType === "URBAN" ? "Urban Areas" : "Areas"} (${visibleAreaUnits.length})`}
+                      {!districtCode
+                        ? "Select District first"
+                        : villages.length > 0
+                          ? `${villages.length} selected (${villages.slice(0, 3).join(", ")}${villages.length > 3 ? ` +${villages.length - 3}` : ""})`
+                          : `Select ${areaType === "RURAL" ? "Villages" : areaType === "URBAN" ? "Urban Areas" : "Areas"} (${visibleAreaUnits.length})`}
                     </span>
                     <span className="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0 ml-2">
                       {villageDropdownOpen ? "expand_less" : "expand_more"}
@@ -658,7 +686,11 @@ export const DeptAddOfficePage: React.FC = () => {
                   required
                   value={officeName}
                   onChange={(e) => setOfficeName(e.target.value)}
-                  placeholder={`e.g. ${taluka || districtDisplay.replace(" District", "")} ${activeDeptCode} Sub-Division Office`}
+                  placeholder={
+                    districtCode
+                      ? `e.g. ${taluka || districtDisplay.replace(" District", "")} ${activeDeptCode} Sub-Division Office`
+                      : `e.g. ${activeDeptCode} Sub-Division Office`
+                  }
                   className="w-full px-3.5 py-2.5 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container"
                 />
               </div>
@@ -669,7 +701,7 @@ export const DeptAddOfficePage: React.FC = () => {
                 </label>
                 <div className="w-full px-3.5 py-2.5 bg-surface-container-low border border-outline-variant rounded-lg font-label-mono text-label-mono text-primary-container font-semibold flex items-center justify-between">
                   <span className="truncate">
-                    {activeDeptCode}_{districtCode}_{autoOfficeCode}
+                    {officeCodePreview}
                   </span>
                   <span className="text-[10px] uppercase tracking-wider text-on-surface-variant ml-2 shrink-0">
                     Auto

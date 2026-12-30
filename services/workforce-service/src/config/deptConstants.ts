@@ -1,4 +1,20 @@
-export const CANONICAL_DEPT_CODES = ["RD", "WS", "DS", "EL", "SW", "EN"] as const;
+export const CANONICAL_DEPT_CODES = [
+  "RD",
+  "WS",
+  "DS",
+  "EL",
+  "SW",
+  "EN",
+  "HL",
+  "ED",
+  "GT",
+  "PT",
+  "AN",
+  "FR",
+  "PC",
+  "IR",
+  "RT",
+] as const;
 
 export type CanonicalDeptCode = (typeof CANONICAL_DEPT_CODES)[number];
 
@@ -9,6 +25,15 @@ export const DEPARTMENT_NAMES: Record<CanonicalDeptCode, string> = {
   EL: "Streetlight & Electrical",
   SW: "Solid Waste",
   EN: "Encroachment & Public Spaces",
+  HL: "Public Health & Sanitation",
+  ED: "School Infrastructure",
+  GT: "Gardens & Trees",
+  PT: "Public Transport Infrastructure",
+  AN: "Animal Control",
+  FR: "Fire Safety",
+  PC: "Pollution Control",
+  IR: "Irrigation",
+  RT: "Rural Infrastructure",
 };
 
 export const V3_ISSUE_STATUSES = [

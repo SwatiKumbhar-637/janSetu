@@ -226,7 +226,7 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
       }`}
     >
       {/* Desktop Fixed 240px Sidebar */}
-      <aside className="hidden lg:flex w-[240px] shrink-0 bg-surface-container-low border-r border-outline-variant/60 flex-col justify-between sticky top-0 h-screen overflow-y-auto select-none">
+      <aside className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 z-30 w-[240px] shrink-0 bg-surface-container-low border-r border-outline-variant/60 flex-col justify-between h-screen overflow-y-auto select-none">
         {renderSidebarContent()}
       </aside>
 
@@ -237,7 +237,7 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
             className="fixed inset-0 bg-inverse-surface/40 backdrop-blur-[1px]"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative w-[240px] max-w-[82vw] bg-surface-container-low border-r border-outline-variant/60 flex flex-col justify-between h-full z-10 shadow-xl select-none">
+          <aside className="relative w-[240px] max-w-[82vw] bg-surface-container-low border-r border-outline-variant/60 flex flex-col justify-between h-full z-10 shadow-xl select-none overflow-y-auto">
             {renderSidebarContent(() => setMobileOpen(false))}
           </aside>
         </div>
@@ -245,7 +245,7 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
 
       {/* Main Content Area */}
       <div
-        className={`flex-1 flex flex-col min-w-0 bg-surface ${
+        className={`flex-1 flex flex-col min-w-0 bg-surface lg:pl-[240px] ${
           fullHeight ? "lg:h-full lg:overflow-hidden" : ""
         }`}
       >

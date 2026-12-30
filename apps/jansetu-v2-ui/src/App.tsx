@@ -46,8 +46,9 @@ import {
 } from "./pages/je/JEMobilePages";
 
 export default function App() {
+  const baseUrl = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.BASE_URL || "/";
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={baseUrl}>
       <Routes>
         <Route path="/" element={<PortalHubPage />} />
 

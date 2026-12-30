@@ -293,6 +293,15 @@ const DEPT_DISPLAY_NAMES: Record<string, string> = {
   EL: "Streetlight & Electrical Department",
   SW: "Solid Waste Management Department",
   EN: "Encroachment & Public Spaces",
+  HL: "Public Health & Sanitation Department",
+  ED: "School Infrastructure Department",
+  GT: "Gardens & Trees Department",
+  PT: "Public Transport Infrastructure Department",
+  AN: "Animal Control Department",
+  FR: "Fire Safety Department",
+  PC: "Pollution Control Department",
+  IR: "Irrigation Department",
+  RT: "Rural Infrastructure Department",
 };
 
 const DISTRICT_DISPLAY_NAMES: Record<string, string> = {

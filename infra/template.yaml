@@ -664,7 +664,6 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub "jansetu-workforce-${StageName}"
-<<<<<<< HEAD
       Runtime: nodejs20.x
       CodeUri: ../services/workforce-service
       Handler: dist/controller/deptController.handler

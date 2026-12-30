@@ -50,11 +50,6 @@ export function AdminAddDepartmentPage() {
       const res = await v2ApiClient.dept.getDistricts(undefined, signal);
       const list = res.districts ?? [];
       setDistricts(list);
-      if (list.length > 0) {
-        const firstState = list[0].stateCode;
-        setStateCode((prev) => prev || firstState);
-        setDistrictCode((prev) => prev || list[0].districtCode);
-      }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
       setDistrictsError(
@@ -104,8 +99,7 @@ export function AdminAddDepartmentPage() {
 
   const handleStateChange = (nextState: string) => {
     setStateCode(nextState);
-    const matching = districts.filter((d) => d.stateCode === nextState);
-    setDistrictCode(matching[0]?.districtCode || "");
+    setDistrictCode("");
   };
 
   const addCategory = () => {
@@ -288,42 +282,45 @@ export function AdminAddDepartmentPage() {
                   onChange={(e) => handleStateChange(e.target.value)}
                   className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed disabled:opacity-60"
                 >
-                  {loadingDistricts ? (
-                    <option value="">Loading states...</option>
-                  ) : states.length === 0 ? (
-                    <option value="">No states available</option>
-                  ) : (
-                    states.map((s) => (
-                      <option key={s.code} value={s.code}>
-                        {s.name} ({s.code})
-                      </option>
-                    ))
-                  )}
+                  <option value="">
+                    {loadingDistricts
+                      ? "Loading states..."
+                      : states.length === 0
+                        ? "No states available"
+                        : "Select State"}
+                  </option>
+                  {states.map((s) => (
+                    <option key={s.code} value={s.code}>
+                      {s.name} ({s.code})
+                    </option>
+                  ))}
                 </select>
               </div>
 
               {/* District / Scope */}
               <div>
                 <label className="block font-label-lg text-label-lg text-on-surface mb-1.5">
-                  District ({filteredDistricts.length})
+                  District {stateCode ? `(${filteredDistricts.length})` : ""}
                 </label>
                 <select
                   value={districtCode}
-                  disabled={loadingDistricts || filteredDistricts.length === 0}
+                  disabled={loadingDistricts || !stateCode || filteredDistricts.length === 0}
                   onChange={(e) => setDistrictCode(e.target.value)}
                   className="w-full px-3 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed disabled:opacity-60"
                 >
-                  {loadingDistricts ? (
-                    <option value="">Loading districts...</option>
-                  ) : filteredDistricts.length === 0 ? (
-                    <option value="">No districts available</option>
-                  ) : (
+                  <option value="">
+                    {loadingDistricts
+                      ? "Loading districts..."
+                      : !stateCode
+                        ? "Select State first"
+                        : `Select District (${filteredDistricts.length})`}
+                  </option>
+                  {stateCode &&
                     filteredDistricts.map((d) => (
                       <option key={`${d.stateCode}-${d.districtCode}`} value={d.districtCode}>
                         {d.districtName} ({d.districtCode})
                       </option>
-                    ))
-                  )}
+                    ))}
                 </select>
               </div>
 

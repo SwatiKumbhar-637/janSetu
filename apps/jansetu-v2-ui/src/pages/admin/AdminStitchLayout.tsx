@@ -255,7 +255,7 @@ export function AdminStitchLayout({
   return (
     <div className="min-h-screen w-full max-w-full bg-background text-on-surface flex overflow-x-clip">
       {/* Desktop Fixed 240px Left Sidebar */}
-      <aside className="hidden lg:flex w-60 shrink-0 bg-surface-container-low border-r border-outline-variant flex-col justify-between sticky top-0 h-screen overflow-y-auto">
+      <aside className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 z-30 w-60 shrink-0 bg-surface-container-low border-r border-outline-variant flex-col justify-between h-screen overflow-y-auto">
         {renderSidebarContent()}
       </aside>
 
@@ -266,14 +266,14 @@ export function AdminStitchLayout({
             className="fixed inset-0 bg-inverse-surface/40 backdrop-blur-[1px]"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 w-64 max-w-[82vw] h-full bg-surface-container-low border-r border-outline-variant flex flex-col justify-between shadow-xl">
+          <aside className="relative z-10 w-64 max-w-[82vw] h-full bg-surface-container-low border-r border-outline-variant flex flex-col justify-between shadow-xl overflow-y-auto">
             {renderSidebarContent(() => setMobileMenuOpen(false))}
           </aside>
         </div>
       )}
 
       {/* Main Content Shell */}
-      <div className="flex-1 flex flex-col min-w-0 max-w-full">
+      <div className="flex-1 flex flex-col min-w-0 max-w-full lg:pl-60">
         {/* White Top Bar */}
         <header className="bg-surface-container-lowest border-b border-outline-variant px-4 sm:px-6 py-3 flex items-center justify-between gap-3 sticky top-0 z-20 min-w-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
