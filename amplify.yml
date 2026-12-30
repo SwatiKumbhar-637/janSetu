@@ -6,9 +6,13 @@ applications:
         preBuild:
           commands:
             - npm ci
+            - (cd ../jansetu-v2-ui && npm ci)
         build:
           commands:
             - npm run build
+            - (cd ../jansetu-v2-ui && VITE_BASE_PATH=/ops/ npm run build)
+            - mkdir -p dist/ops
+            - cp -r ../jansetu-v2-ui/dist/* dist/ops/
       artifacts:
         baseDirectory: dist
         files:
@@ -16,3 +20,4 @@ applications:
       cache:
         paths:
           - node_modules/**/*
+          - ../jansetu-v2-ui/node_modules/**/*
