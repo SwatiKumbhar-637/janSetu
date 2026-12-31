@@ -336,3 +336,50 @@ class AiGatewayServiceImpl(IAiGatewayService):
             detectedLabel=vision.detectedLabel,
             providerUsed=provider,  # type: ignore[arg-type]
         )
+
+    def verify_spam_proof(
+        self,
+        s3_bucket: str,
+        before_image_key: str | None,
+        proof_image_key: str | None,
+        before_inline_base64: str | None,
+        proof_inline_base64: str | None,
+        issue_category: str,
+        reason_code: str,
+        remarks: str,
+    ) -> dict:
+        before_jpeg = self._resolve_jpeg(
+            s3_bucket, before_image_key, before_inline_base64, "beforeImage"
+        )
+        proof_jpeg = self._resolve_jpeg(
+            s3_bucket, proof_image_key, proof_inline_base64, "proofImage"
+        )
+        vision, provider = self.router.compare_reopen_evidence(
+            before_jpeg=before_jpeg,
+            reopen_jpeg=proof_jpeg,
+            issue_category=issue_category,
+        )
+        same_location = vision.sceneMatchScore >= 55
+        defect_present = vision.defectStillVisibleScore >= 45
+        is_spam_confirmed = (same_location and not defect_present) or (
+            reason_code in ("WRONG_LOCATION", "FAKE_OR_MANIPULATED_PHOTO") and not same_location
+        )
+        if is_spam_confirmed:
+            verdict = (
+                f"AI confirmed spam ({reason_code}): location match {vision.sceneMatchScore}%, "
+                f"defect visibility {vision.defectStillVisibleScore}%. {vision.reasoning or remarks}"
+            ).strip()
+        else:
+            verdict = (
+                f"AI review inconclusive/defect visible ({vision.defectStillVisibleScore}% visible, "
+                f"{vision.sceneMatchScore}% location match). Flagged for Office Head review."
+            )
+        return {
+            "sameLocation": same_location,
+            "sceneMatchScore": vision.sceneMatchScore,
+            "defectStillVisibleScore": vision.defectStillVisibleScore,
+            "defectStillPresent": defect_present,
+            "isSpamConfirmed": is_spam_confirmed,
+            "aiReasoning": verdict,
+            "providerUsed": provider,
+        }

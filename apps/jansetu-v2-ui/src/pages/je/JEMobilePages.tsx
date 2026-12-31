@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { CircleMarker, MapContainer, TileLayer, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { isApiConfigured, saveAuthSession, v2ApiClient, V2ApiError } from "../../services/v2ApiClient";
-import { jeApi } from "../../services/jeApi";
+import { jeApi, type JeSpamAiComparison } from "../../services/jeApi";
 
 const BEFORE_POTHOLE_IMG =
   "https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=600&q=80";
@@ -573,6 +573,8 @@ export const JETaskDetailPage: React.FC = () => {
   const [taskData, setTaskData] = useState<{
     semanticIssueId: string;
     title?: string;
+    description?: string;
+    reportedAddress?: string;
     category: string;
     villageOrCity?: string;
     status: string;
@@ -580,14 +582,35 @@ export const JETaskDetailPage: React.FC = () => {
     beforeLng: number;
     timeline?: Array<{ status: string; actor: string; timestamp: string; note?: string }>;
   } | null>(null);
+  const [beforePhotoUrl, setBeforePhotoUrl] = useState<string>("");
 
   const loadTask = () => {
     if (!isApiConfigured()) return;
     jeApi
       .getTaskDetail(activeIssueId)
       .then((res) => {
-        const t = (res as { task?: typeof taskData }).task;
-        if (t) setTaskData(t);
+        const typed = res as { task?: typeof taskData; beforePhotoUrl?: string };
+        const t = typed.task;
+        if (t) {
+          setTaskData(t);
+          localStorage.setItem(
+            "jansetu_je_task_meta",
+            JSON.stringify({
+              semanticIssueId: t.semanticIssueId,
+              category: t.category,
+              title: t.title || t.category,
+              beforeLat: t.beforeLat,
+              beforeLng: t.beforeLng,
+              reportedAddress: t.reportedAddress || t.villageOrCity || "",
+            })
+          );
+        }
+        if (typed.beforePhotoUrl) {
+          setBeforePhotoUrl(typed.beforePhotoUrl);
+          localStorage.setItem("jansetu_je_before_photo", typed.beforePhotoUrl);
+        } else {
+          localStorage.removeItem("jansetu_je_before_photo");
+        }
       })
       .catch(() => {});
   };
@@ -674,9 +697,9 @@ export const JETaskDetailPage: React.FC = () => {
           >
             <div className="relative">
               <img
-                src={BEFORE_POTHOLE_IMG}
-                alt="Deep pothole reported near Budhagaon Bus Stand"
-                className="w-full h-48 object-cover"
+                src={beforePhotoUrl || BEFORE_POTHOLE_IMG}
+                alt={taskData?.title || taskData?.category || "Citizen Before Photo"}
+                className="w-full h-48 object-cover bg-slate-100"
               />
               <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded bg-[#0F172A]/90 px-2.5 py-1 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-white">
                 <span>Before Photo • Citizen</span>
@@ -687,11 +710,10 @@ export const JETaskDetailPage: React.FC = () => {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h2 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">
-                    Main Bus Stand Approach Road
+                    {taskData?.title || taskData?.category || "Assigned Civic Issue"}
                   </h2>
                   <p className="text-[12px] leading-[16px] font-normal text-[#475569] mt-0.5">
-                    Water-filled pothole (~45 cm wide) causing two-wheeler skids
-                    near Ward 4 junction.
+                    {taskData?.description || taskData?.reportedAddress || "Inspect site and capture after-repair proof within 30m."}
                   </p>
                 </div>
               </div>
@@ -704,7 +726,9 @@ export const JETaskDetailPage: React.FC = () => {
                   >
                     location_on
                   </span>
-                  <span>16.8624° N, 74.6012° E</span>
+                  <span>
+                    {taskData?.beforeLat ? `${taskData.beforeLat.toFixed(4)}° N, ${taskData.beforeLng.toFixed(4)}° E` : "Location pending"}
+                  </span>
                 </span>
                 <span className="inline-flex items-center gap-1 rounded bg-[#DBEAFE] px-2 py-1 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#1E40AF] tabular-nums">
                   <span
@@ -713,9 +737,17 @@ export const JETaskDetailPage: React.FC = () => {
                   >
                     near_me
                   </span>
-                  <span>1.2 km from you</span>
+                  <span>≤30m geofence</span>
                 </span>
               </div>
+
+              <Link
+                to="/je/spam"
+                className="mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] hover:bg-[#FEE2E2] px-3 py-2 text-[12px] font-semibold text-[#B91C1C] transition-colors"
+              >
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">flag</span>
+                <span>Report Spam / Fake Issue</span>
+              </Link>
             </div>
           </section>
 
@@ -1046,16 +1078,75 @@ export const JETaskDetailPage: React.FC = () => {
 /**
  * 14. JanSetu Field JE — Live Front-Camera Capture (`je_14_camera.html`)
  */
+function evaluateCanvasQuality(canvas: HTMLCanvasElement): { ok: boolean; reason?: string } {
+  const w = 160;
+  const h = 120;
+  const tmp = document.createElement("canvas");
+  tmp.width = w;
+  tmp.height = h;
+  const ctx = tmp.getContext("2d");
+  if (!ctx) return { ok: true };
+  ctx.drawImage(canvas, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h).data;
+  let sumLum = 0;
+  const gray = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const r = data[i * 4];
+    const g = data[i * 4 + 1];
+    const b = data[i * 4 + 2];
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    gray[i] = lum;
+    sumLum += lum;
+  }
+  const meanLum = sumLum / (w * h);
+  if (meanLum < 22) {
+    return { ok: false, reason: "Photo is too dark. Move to better lighting and retake." };
+  }
+  let lapSum = 0;
+  let lapSq = 0;
+  let count = 0;
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      const lap = 4 * gray[idx] - gray[idx - 1] - gray[idx + 1] - gray[idx - w] - gray[idx + w];
+      lapSum += lap;
+      lapSq += lap * lap;
+      count++;
+    }
+  }
+  const meanLap = lapSum / count;
+  const variance = lapSq / count - meanLap * meanLap;
+  if (variance < 16) {
+    return { ok: false, reason: "Photo is too blurry or obstructed. Hold steady and retake." };
+  }
+  return { ok: true };
+}
+
 export const JECameraCapturePage: React.FC = () => {
   const navigate = useNavigate();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "RD-SAN-0142";
+  const beforePhotoRef = localStorage.getItem("jansetu_je_before_photo") || "";
+  const taskMeta = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("jansetu_je_task_meta") || "{}") as {
+        category?: string;
+        beforeLat?: number;
+        beforeLng?: number;
+      };
+    } catch {
+      return {};
+    }
+  })();
 
   const [cameraError, setCameraError] = useState("");
+  const [captureReject, setCaptureReject] = useState("");
+  const [validatingCapture, setValidatingCapture] = useState(false);
+  const [showGhost, setShowGhost] = useState(Boolean(beforePhotoRef));
   const [gps, setGps] = useState<{ lat: number; lng: number; acc: number }>({
-    lat: 16.8743,
-    lng: 74.6192,
+    lat: taskMeta.beforeLat || 16.8743,
+    lng: taskMeta.beforeLng || 74.6192,
     acc: 8,
   });
   const [aiGuide, setAiGuide] = useState<{ score: number; text: string }>({
@@ -1067,7 +1158,10 @@ export const JECameraCapturePage: React.FC = () => {
     let stream: MediaStream | null = null;
     if (navigator.mediaDevices?.getUserMedia) {
       navigator.mediaDevices
-        .getUserMedia({ video: { facingMode: "user" }, audio: false })
+        .getUserMedia({ video: { facingMode: { exact: "environment" } }, audio: false })
+        .catch(() =>
+          navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
+        )
         .then((s) => {
           stream = s;
           if (videoRef.current) {
@@ -1075,7 +1169,7 @@ export const JECameraCapturePage: React.FC = () => {
           }
         })
         .catch(() => {
-          setCameraError("Front camera permission denied or unavailable on this device.");
+          setCameraError("Rear camera permission denied or unavailable on this device.");
         });
     } else {
       setCameraError("Live camera API not supported in this browser.");
@@ -1114,7 +1208,7 @@ export const JECameraCapturePage: React.FC = () => {
       jeApi
         .getLiveFrameHint({
           liveFrameBase64: b64,
-          issueCategory: "POTHOLE",
+          issueCategory: taskMeta.category || "POTHOLE",
           mode: "RESOLUTION",
         })
         .then((hint) => {
@@ -1123,21 +1217,52 @@ export const JECameraCapturePage: React.FC = () => {
         .catch(() => {});
     }, 3000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [taskMeta.category]);
 
-  const handleCapture = () => {
+  const handleCapture = async () => {
+    setCaptureReject("");
     const video = videoRef.current;
     const canvas = canvasRef.current;
-    if (video && canvas && video.readyState >= 2) {
-      canvas.width = video.videoWidth || 640;
-      canvas.height = video.videoHeight || 480;
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
-        localStorage.setItem("jansetu_je_captured_after", dataUrl);
+    if (!video || !canvas || video.readyState < 2) {
+      setCaptureReject("Camera stream not ready yet.");
+      return;
+    }
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const quality = evaluateCanvasQuality(canvas);
+    if (!quality.ok) {
+      setCaptureReject(quality.reason || "Photo discarded due to poor quality.");
+      return;
+    }
+
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+    if (isApiConfigured()) {
+      setValidatingCapture(true);
+      try {
+        const b64 = dataUrl.split(",")[1] || "";
+        const hint = await jeApi.getLiveFrameHint({
+          liveFrameBase64: b64,
+          issueCategory: taskMeta.category || "POTHOLE",
+          mode: "RESOLUTION",
+        });
+        if (hint.alignmentScore < 40) {
+          setCaptureReject(
+            `Photo discarded (${hint.alignmentScore}% match): ${hint.guidanceText || "Scene does not match expected repair site."}`
+          );
+          return;
+        }
+      } catch {
+        // Proceed if hint endpoint is temporarily unavailable
+      } finally {
+        setValidatingCapture(false);
       }
     }
+
+    localStorage.setItem("jansetu_je_captured_after", dataUrl);
     localStorage.setItem("jansetu_je_captured_gps", JSON.stringify(gps));
     navigate("/je/ai-check");
   };
@@ -1160,12 +1285,16 @@ export const JECameraCapturePage: React.FC = () => {
               {activeIssueId} • After Proof
             </h1>
             <p className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#E2E8F0]">
-              Front Camera Only (Gallery Disabled)
+              Rear Camera Only (Gallery Disabled)
             </p>
           </div>
-          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#16A34A]/30 text-[#86EFAC]">
-            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">videocam</span>
-          </span>
+          <button
+            type="button"
+            onClick={() => setShowGhost((v) => !v)}
+            className="inline-flex h-9 px-2.5 items-center justify-center rounded-full bg-[#1E293B] text-[11px] font-semibold text-white border border-white/20"
+          >
+            {showGhost ? "Ghost ON" : "Ghost OFF"}
+          </button>
         </header>
 
         {/* Viewfinder Area */}
@@ -1185,6 +1314,20 @@ export const JECameraCapturePage: React.FC = () => {
                 muted
                 className="absolute inset-0 w-full h-full object-cover"
               />
+            )}
+
+            {showGhost && beforePhotoRef && (
+              <img
+                src={beforePhotoRef}
+                alt="Ghost Before Overlay"
+                className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
+              />
+            )}
+
+            {captureReject && (
+              <div className="relative z-20 mx-3 mt-2 rounded-lg bg-[#991B1B]/95 border border-[#FCA5A5] px-3 py-2 text-[12px] font-semibold text-white">
+                {captureReject}
+              </div>
             )}
 
             {/* Top Telemetry Overlay */}
@@ -1214,7 +1357,7 @@ export const JECameraCapturePage: React.FC = () => {
             <div className="relative z-10 p-3 flex items-end justify-between gap-3">
               <div className="rounded-lg border border-white/40 bg-[#0F172A]/90 p-1.5 flex items-center gap-2">
                 <img
-                  src={BEFORE_POTHOLE_IMG}
+                  src={beforePhotoRef || BEFORE_POTHOLE_IMG}
                   alt="Citizen Before Photo reference"
                   className="h-12 w-12 rounded object-cover"
                 />
@@ -1235,9 +1378,10 @@ export const JECameraCapturePage: React.FC = () => {
         <footer className="px-4 py-4 flex items-center justify-center gap-6 border-t border-[#475569]">
           <button
             type="button"
+            disabled={validatingCapture}
             onClick={handleCapture}
             aria-label="Capture Live After Photo"
-            className="h-16 w-16 rounded-full border-4 border-white bg-[#2563EB] flex items-center justify-center text-white hover:opacity-95"
+            className="h-16 w-16 rounded-full border-4 border-white bg-[#2563EB] disabled:opacity-50 flex items-center justify-center text-white hover:opacity-95"
           >
             <span className="material-symbols-outlined text-[28px]" aria-hidden="true">photo_camera</span>
           </button>
@@ -1351,8 +1495,8 @@ export const JEAiCheckPage: React.FC = () => {
           >
             <div className="rounded-lg border border-[#E2E8F0] bg-white overflow-hidden flex flex-col">
               <img
-                src={BEFORE_POTHOLE_IMG}
-                alt="Before repair pothole"
+                src={localStorage.getItem("jansetu_je_before_photo") || BEFORE_POTHOLE_IMG}
+                alt="Before repair citizen photo"
                 className="w-full h-32 object-cover"
               />
               <div className="p-2 flex items-center justify-between">
@@ -1820,6 +1964,274 @@ export const JEHistoryPage: React.FC = () => {
             <span className="text-[12px] font-semibold">Profile</span>
           </Link>
         </nav>
+      </div>
+    </div>
+  );
+};
+
+
+const SPAM_REASONS = [
+  { code: "NO_DEFECT_FOUND", label: "No Defect Found at Site" },
+  { code: "FAKE_OR_MANIPULATED_PHOTO", label: "Fake / Manipulated Photo" },
+  { code: "PRIVATE_PROPERTY", label: "Private Property (Non-Civic)" },
+  { code: "WRONG_LOCATION", label: "Wrong / Mismatched Location" },
+];
+
+function haversineDistM(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (v: number) => (v * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+export const JEReportSpamPage: React.FC = () => {
+  const navigate = useNavigate();
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "RD-SAN-0142";
+  const beforePhotoUrl = localStorage.getItem("jansetu_je_before_photo") || "";
+  const taskMeta = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("jansetu_je_task_meta") || "{}") as {
+        beforeLat?: number;
+        beforeLng?: number;
+        category?: string;
+      };
+    } catch {
+      return {};
+    }
+  })();
+
+  const [reasonCode, setReasonCode] = useState("NO_DEFECT_FOUND");
+  const [remarks, setRemarks] = useState("");
+  const [proofDataUrl, setProofDataUrl] = useState("");
+  const [cameraError, setCameraError] = useState("");
+  const [gps, setGps] = useState<{ lat: number; lng: number; acc: number }>({
+    lat: taskMeta.beforeLat || 16.8743,
+    lng: taskMeta.beforeLng || 74.6192,
+    acc: 8,
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [aiResult, setAiResult] = useState<{
+    status: string;
+    distanceMeters?: number;
+    aiComparison?: JeSpamAiComparison;
+  } | null>(null);
+
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    if (!proofDataUrl && navigator.mediaDevices?.getUserMedia) {
+      navigator.mediaDevices
+        .getUserMedia({ video: { facingMode: { exact: "environment" } }, audio: false })
+        .catch(() =>
+          navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
+        )
+        .then((s) => {
+          stream = s;
+          if (videoRef.current) videoRef.current.srcObject = s;
+        })
+        .catch(() => setCameraError("Rear camera unavailable or permission denied."));
+    }
+    const watchId = navigator.geolocation?.watchPosition(
+      (pos) => {
+        setGps({
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6)),
+          acc: Math.round(pos.coords.accuracy),
+        });
+      },
+      () => {},
+      { enableHighAccuracy: true }
+    );
+    return () => {
+      stream?.getTracks().forEach((t) => t.stop());
+      if (watchId !== undefined) navigator.geolocation?.clearWatch(watchId);
+    };
+  }, [proofDataUrl]);
+
+  const distanceMeters =
+    taskMeta.beforeLat && taskMeta.beforeLng
+      ? haversineDistM(taskMeta.beforeLat, taskMeta.beforeLng, gps.lat, gps.lng)
+      : 0;
+  const withinGeofence = distanceMeters <= 30;
+
+  const handleCaptureProof = () => {
+    setErrorMsg("");
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas || video.readyState < 2) {
+      setErrorMsg("Camera not ready yet.");
+      return;
+    }
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const quality = evaluateCanvasQuality(canvas);
+    if (!quality.ok) {
+      setErrorMsg(quality.reason || "Photo too blurry or dark. Retake.");
+      return;
+    }
+    setProofDataUrl(canvas.toDataURL("image/jpeg", 0.85));
+  };
+
+  const handleSubmitSpam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg("");
+    if (!proofDataUrl) {
+      setErrorMsg("Capture a live site proof photo first.");
+      return;
+    }
+    if (!remarks.trim()) {
+      setErrorMsg("Write a short explanation of why this report is spam/fake.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const b64 = proofDataUrl.split(",")[1] || "";
+      const res = await jeApi.redFlag(activeIssueId, {
+        reasonCode,
+        proofInlineBase64: b64,
+        lat: gps.lat,
+        lng: gps.lng,
+        remarks: remarks.trim(),
+      });
+      setAiResult({
+        status: res.status || "RED_FLAGGED",
+        distanceMeters: res.distanceMeters ?? distanceMeters,
+        aiComparison: res.aiComparison,
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to submit spam report.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
+      <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#F5F7FA] sm:shadow-sm flex flex-col pb-10">
+        <canvas ref={canvasRef} className="hidden" />
+        <header className="bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center gap-3 sticky top-0 z-10">
+          <Link
+            to="/je/task"
+            aria-label="Back to Task"
+            className="inline-flex h-9 w-9 items-center justify-center rounded border border-[#E2E8F0] bg-white"
+          >
+            <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+          </Link>
+          <div className="min-w-0">
+            <h1 className="text-[14px] font-semibold text-[#0F172A]">Report Spam / Fake Issue</h1>
+            <p className="text-[12px] font-mono text-[#475569]">{activeIssueId}</p>
+          </div>
+        </header>
+
+        <main className="p-4 flex flex-col gap-4">
+          {/* GPS Geofence Pill */}
+          <div className={`rounded-lg border px-3 py-2 text-[12px] font-semibold flex items-center justify-between ${withinGeofence ? "bg-[#F0FDF4] border-[#86EFAC] text-[#166534]" : "bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B]"}`}>
+            <span>Site GPS Distance: {distanceMeters}m</span>
+            <span>{withinGeofence ? "≤30m Verified" : ">30m Move Closer"}</span>
+          </div>
+
+          {/* Side-by-side Before vs Live Proof */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-lg border border-[#E2E8F0] bg-white overflow-hidden">
+              <img
+                src={beforePhotoUrl || BEFORE_POTHOLE_IMG}
+                alt="Citizen Before"
+                className="w-full h-28 object-cover"
+              />
+              <div className="p-1.5 text-[11px] font-semibold text-[#475569] text-center">Citizen Before</div>
+            </div>
+            <div className="rounded-lg border border-[#E2E8F0] bg-black overflow-hidden relative flex flex-col justify-between">
+              {proofDataUrl ? (
+                <img src={proofDataUrl} alt="JE Site Proof" className="w-full h-28 object-cover" />
+              ) : cameraError ? (
+                <div className="h-28 flex items-center justify-center p-2 text-[11px] text-amber-300 text-center">{cameraError}</div>
+              ) : (
+                <video ref={videoRef} autoPlay playsInline muted className="w-full h-28 object-cover" />
+              )}
+              <div className="bg-white p-1.5 flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-[#475569]">JE Proof</span>
+                {proofDataUrl ? (
+                  <button type="button" onClick={() => setProofDataUrl("")} className="text-[11px] font-semibold text-[#2563EB]">Retake</button>
+                ) : (
+                  <button type="button" onClick={handleCaptureProof} className="text-[11px] font-semibold text-[#2563EB]">Capture</button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {errorMsg && (
+            <div className="rounded-lg bg-[#FEF2F2] border border-[#FCA5A5] px-3 py-2 text-[12px] font-medium text-[#991B1B]">
+              {errorMsg}
+            </div>
+          )}
+
+          {aiResult ? (
+            <section className="rounded-lg border border-[#FCA5A5] bg-white p-4 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[14px] font-semibold text-[#0F172A]">AI Verification Result</span>
+                <span className="rounded-full bg-[#FEE2E2] px-2.5 py-0.5 text-[11px] font-bold text-[#991B1B]">
+                  {aiResult.status}
+                </span>
+              </div>
+              {aiResult.aiComparison && (
+                <div className="text-[12px] text-[#334155] space-y-1.5 bg-[#F8FAFC] p-3 rounded border border-[#E2E8F0]">
+                  <div>Same Location: <strong>{aiResult.aiComparison.sameLocation ? "Yes" : "No"}</strong> ({aiResult.aiComparison.sceneMatchScore ?? 0}% match)</div>
+                  <div>Defect Still Visible: <strong>{aiResult.aiComparison.defectStillPresent ? "Yes" : "No"}</strong> ({aiResult.aiComparison.defectStillVisibleScore ?? 0}%)</div>
+                  <div>Spam Confirmed: <strong>{aiResult.aiComparison.isSpamConfirmed ? "Yes" : "Needs Office Head Review"}</strong></div>
+                  <p className="text-[#475569] pt-1">{aiResult.aiComparison.aiReasoning}</p>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => navigate("/je/home")}
+                className="w-full rounded-lg bg-[#0F172A] py-2.5 text-[13px] font-semibold text-white"
+              >
+                Back to Assigned Tasks
+              </button>
+            </section>
+          ) : (
+            <form onSubmit={handleSubmitSpam} className="rounded-lg border border-[#E2E8F0] bg-white p-4 flex flex-col gap-3">
+              <div>
+                <label className="block text-[12px] font-semibold text-[#0F172A] mb-1">Spam / Red-Flag Reason</label>
+                <select
+                  value={reasonCode}
+                  onChange={(e) => setReasonCode(e.target.value)}
+                  className="w-full rounded border border-[#CBD5E1] px-3 py-2 text-[13px] bg-white"
+                >
+                  {SPAM_REASONS.map((r) => (
+                    <option key={r.code} value={r.code}>{r.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[12px] font-semibold text-[#0F172A] mb-1">Site Explanation</label>
+                <textarea
+                  rows={3}
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                  placeholder="Explain why this issue is fake/spam (e.g. visited spot, no pothole/leak exists)..."
+                  className="w-full rounded border border-[#CBD5E1] px-3 py-2 text-[13px]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={submitting || !withinGeofence}
+                className="w-full rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-50 py-2.5 text-[13px] font-semibold text-white"
+              >
+                {submitting ? "Analyzing with AI..." : "Submit for AI Analysis & Flag Spam"}
+              </button>
+            </form>
+          )}
+        </main>
       </div>
     </div>
   );

@@ -159,6 +159,7 @@ export interface JeRedFlagReq {
   reasonCode: string;
   proofMediaTrackingId?: string;
   proofImageKey?: string;
+  proofInlineBase64?: string;
   lat: number;
   lng: number;
   remarks: string;

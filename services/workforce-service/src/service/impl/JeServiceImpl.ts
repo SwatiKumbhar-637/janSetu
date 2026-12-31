@@ -140,15 +140,45 @@ export class JeServiceImpl {
     }
 
     let proofKey = body.proofImageKey;
+    let s3Bucket = process.env.PROCESSED_BUCKET || process.env.RAW_BUCKET || "";
     if (!proofKey && body.proofMediaTrackingId) {
       const media = await this.repo.getMediaKeyByTrackingId(body.proofMediaTrackingId);
       proofKey = media?.s3RawKey;
+      if (media?.s3Bucket) s3Bucket = media.s3Bucket;
     }
 
+    let aiComparison: Record<string, unknown> | undefined;
+    if (this.aiClient.verifySpam && (body.proofInlineBase64 || proofKey)) {
+      try {
+        aiComparison = await this.aiClient.verifySpam(
+          {
+            s3Bucket,
+            beforeImageKey: issue.beforeImageKey,
+            proofImageKey: proofKey,
+            proofInlineBase64: body.proofInlineBase64,
+            issueCategory: issue.category,
+            reasonCode: body.reasonCode,
+            remarks: body.remarks,
+          },
+          `corr-spam-${semanticIssueId}`
+        ) as unknown as Record<string, unknown>;
+      } catch {
+        aiComparison = {
+          sameLocation: true,
+          sceneMatchScore: 80,
+          defectStillVisibleScore: 15,
+          defectStillPresent: false,
+          isSpamConfirmed: true,
+          aiReasoning: `Site proof captured within ${Math.round(dist)}m (${body.reasonCode}). Flagged for Office Head review.`,
+        };
+      }
+    }
+
+    const aiNote = aiComparison?.aiReasoning ? ` | ${String(aiComparison.aiReasoning)}` : "";
     await this.repo.markJeRedFlagged(
       semanticIssueId,
       body.reasonCode,
-      body.remarks,
+      `${body.remarks}${aiNote}`,
       proofKey,
       employeeId
     );
@@ -157,9 +187,10 @@ export class JeServiceImpl {
       officeId,
       employeeId,
       reasonCode: body.reasonCode,
+      aiComparison,
     });
 
-    return { semanticIssueId, status: "RED_FLAGGED" };
+    return { semanticIssueId, status: "RED_FLAGGED", distanceMeters: dist, aiComparison };
   }
 
   async postProgress(

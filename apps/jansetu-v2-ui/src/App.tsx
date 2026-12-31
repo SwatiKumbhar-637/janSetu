@@ -40,6 +40,7 @@ import {
   JETaskDetailPage,
   JECameraCapturePage,
   JEAiCheckPage,
+  JEReportSpamPage,
   JEHistoryProfilePage,
   JEMapPage,
   JEHistoryPage,
@@ -93,6 +94,7 @@ export default function App() {
         <Route path="/je/task" element={<JETaskDetailPage />} />
         <Route path="/je/camera" element={<JECameraCapturePage />} />
         <Route path="/je/ai-check" element={<JEAiCheckPage />} />
+        <Route path="/je/spam" element={<JEReportSpamPage />} />
         <Route path="/je/profile" element={<JEHistoryProfilePage />} />
 
         <Route path="*" element={<Navigate to="/" replace />} />

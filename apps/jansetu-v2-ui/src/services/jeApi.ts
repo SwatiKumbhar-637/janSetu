@@ -28,6 +28,15 @@ export interface JeSubmitProofRes {
   nextStatus: string;
 }
 
+export interface JeSpamAiComparison {
+  sameLocation?: boolean;
+  sceneMatchScore?: number;
+  defectStillVisibleScore?: number;
+  defectStillPresent?: boolean;
+  isSpamConfirmed?: boolean;
+  aiReasoning?: string;
+}
+
 export const jeApi = {
   listTasks: (filter?: string) =>
     v2Request<{ stats: { assigned: number; dueToday: number; aiClosed: number }; tasks: unknown[] }>(
@@ -48,9 +57,21 @@ export const jeApi = {
 
   redFlag: (
     semanticIssueId: string,
-    body: { reasonCode: string; proofMediaTrackingId?: string; lat: number; lng: number; remarks: string }
+    body: {
+      reasonCode: string;
+      proofMediaTrackingId?: string;
+      proofInlineBase64?: string;
+      lat: number;
+      lng: number;
+      remarks: string;
+    }
   ) =>
-    v2Request<{ semanticIssueId: string; status: string }>(
+    v2Request<{
+      semanticIssueId: string;
+      status: string;
+      distanceMeters?: number;
+      aiComparison?: JeSpamAiComparison;
+    }>(
       `/v1/je/tasks/${encodeURIComponent(semanticIssueId)}/red-flag`,
       { method: "POST", body: JSON.stringify(body) }
     ),

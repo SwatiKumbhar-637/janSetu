@@ -1,12 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
-import {
-  RecaptchaVerifier,
-  signInWithPhoneNumber,
-  type ConfirmationResult,
-} from "firebase/auth";
+import React, { useEffect, useState } from "react";
 import { extractApiError } from "../../config/apiClient";
-import { firebaseAuth } from "../../config/firebase";
-import { verifyFirebaseCitizenToken } from "../../services/authApi";
+import {
+  sendCitizenOtp,
+  verifyCitizenOtp,
+} from "../../services/authApi";
 import type { AuthTokenResponse, AuthUser, Locale } from "../../types/api";
 
 interface AuthModalProps {
@@ -34,20 +31,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onAuthenticated,
 }) => {
   const [phoneDigits, setPhoneDigits] = useState("");
-  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [otpDigits, setOtpDigits] = useState(["", "", "", "", "", ""]);
   const [resendTimer, setResendTimer] = useState(0);
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
+  const [demoHint, setDemoHint] = useState<string | null>(null);
 
   useEffect(() => {
     setErrorMsg(null);
-    if (!open && recaptchaRef.current) {
-      recaptchaRef.current.clear();
-      recaptchaRef.current = null;
-    }
   }, [open]);
 
   useEffect(() => {
@@ -67,27 +60,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setLoading(true);
     try {
       const normalized = `+91${phoneDigits.replace(/\D/g, "").slice(-10)}`;
-      if (recaptchaRef.current) {
-        recaptchaRef.current.clear();
-        recaptchaRef.current = null;
+      const res = await sendCitizenOtp(normalized, locale);
+      setSessionToken(res.sessionToken);
+      setResendTimer(res.resendAvailableInSeconds || 30);
+      if (res.demoOtpHint) {
+        setDemoHint(`Demo OTP: ${res.demoOtpHint}`);
+        setOtpDigits(res.demoOtpHint.split(""));
       }
-      const verifier = new RecaptchaVerifier(firebaseAuth, "firebase-recaptcha-container", {
-        size: "invisible",
-      });
-      recaptchaRef.current = verifier;
-      const result = await signInWithPhoneNumber(firebaseAuth, normalized, verifier);
-      setConfirmationResult(result);
-      setOtpDigits(["", "", "", "", "", ""]);
-      setResendTimer(30);
     } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (code === "auth/unauthorized-domain") {
-        setErrorMsg("Domain not authorized in Firebase Console → Authentication → Settings → Authorized domains.");
-      } else if (code === "auth/too-many-requests") {
-        setErrorMsg("Too many SMS requests. Please wait a few minutes and try again.");
-      } else {
-        setErrorMsg((err as Error)?.message || "Failed to send SMS OTP.");
-      }
+      setErrorMsg(extractApiError(err).message);
     } finally {
       setLoading(false);
     }
@@ -95,27 +76,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!confirmationResult) return;
+    if (!sessionToken) return;
     setErrorMsg(null);
     setLoading(true);
     try {
       const code = otpDigits.join("");
-      const cred = await confirmationResult.confirm(code);
-      const firebaseIdToken = await cred.user.getIdToken();
-      const res = await verifyFirebaseCitizenToken(firebaseIdToken, locale);
+      const res = await verifyCitizenOtp(sessionToken, code);
       const clean = phoneDigits.replace(/\D/g, "").slice(-10);
       onAuthenticated(res, `+91•••${clean.slice(-4)}`);
-      setConfirmationResult(null);
       onClose();
     } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (code === "auth/invalid-verification-code") {
-        setErrorMsg("Incorrect 6-digit SMS OTP. Please check and try again.");
-      } else if (code === "auth/code-expired") {
-        setErrorMsg("OTP expired. Please request a new SMS OTP.");
-      } else {
-        setErrorMsg(extractApiError(err).message);
-      }
+      setErrorMsg(extractApiError(err).message);
     } finally {
       setLoading(false);
     }
@@ -211,8 +182,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           )}
 
           <div className="space-y-4">
-              <div id="firebase-recaptcha-container" />
-              {!confirmationResult ? (
+              {!sessionToken ? (
                 <form onSubmit={handleSendOtp} className="space-y-3">
                   <div>
                     <label className="block text-xs font-semibold text-on-surface mb-1.5">
@@ -253,12 +223,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={() => setConfirmationResult(null)}
+                      onClick={() => setSessionToken(null)}
                       className="text-secondary font-semibold hover:underline"
                     >
                       Change
                     </button>
                   </div>
+
+                  {demoHint && (
+                    <div className="text-xs font-mono text-on-secondary-container bg-secondary-container/50 px-3 py-1.5 rounded-lg">
+                      {demoHint}
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-6 gap-2">
                     {otpDigits.map((digit, i) => (

@@ -1,5 +1,6 @@
 import time
 from fastapi import APIRouter, Request
+from pydantic import BaseModel
 from app.pojo.req.ai_analyze_req import (
     AiAnalyzeReq,
     AiCivicCheckReq,
@@ -296,6 +297,59 @@ def compare_duplicate(req: AiCompareDuplicateReq, request: Request):
             else ErrorCodeEnum.INTERNAL_ERROR.value
         )
         return fastapi_error_response(code, "Duplicate comparison failed.", err_msg, path, correlation_id, status)
+
+
+class AiVerifySpamReq(BaseModel):
+    s3Bucket: str = ""
+    beforeImageKey: str | None = None
+    proofImageKey: str | None = None
+    beforeInlineBase64: str | None = None
+    proofInlineBase64: str | None = None
+    issueCategory: str = "POTHOLE"
+    reasonCode: str = "NO_DEFECT_FOUND"
+    remarks: str = ""
+
+
+@router.post("/verify-spam")
+def verify_spam(req: AiVerifySpamReq, request: Request):
+    started = int(time.time() * 1000)
+    correlation_id = get_correlation_id(dict(request.headers))
+    path = str(request.url.path)
+    try:
+        result = get_ai_service().verify_spam_proof(
+            s3_bucket=req.s3Bucket,
+            before_image_key=req.beforeImageKey,
+            proof_image_key=req.proofImageKey,
+            before_inline_base64=req.beforeInlineBase64,
+            proof_inline_base64=req.proofInlineBase64,
+            issue_category=req.issueCategory,
+            reason_code=req.reasonCode,
+            remarks=req.remarks,
+        )
+        log_structured(
+            correlation_id=correlation_id,
+            service="ai-gateway-service",
+            route=path,
+            status=200,
+            latency_ms=int(time.time() * 1000) - started,
+            extra={"isSpamConfirmed": result.get("isSpamConfirmed")},
+        )
+        return ok_envelope(
+            result,
+            "AI spam verification completed.",
+            path,
+            correlation_id,
+            200,
+        )
+    except Exception as exc:
+        err_msg = str(exc)
+        status = 503 if ErrorCodeEnum.AI_PROVIDER_UNAVAILABLE.value in err_msg else 500
+        code = (
+            ErrorCodeEnum.AI_PROVIDER_UNAVAILABLE.value
+            if status == 503
+            else ErrorCodeEnum.INTERNAL_ERROR.value
+        )
+        return fastapi_error_response(code, "Spam verification failed.", err_msg, path, correlation_id, status)
 
 
 @router.post("/civic-check")
