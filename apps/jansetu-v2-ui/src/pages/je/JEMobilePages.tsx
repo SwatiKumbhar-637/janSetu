@@ -580,12 +580,22 @@ export const JETaskDetailPage: React.FC = () => {
     status: string;
     beforeLat: number;
     beforeLng: number;
+    beforeImageKey?: string;
     timeline?: Array<{ status: string; actor: string; timestamp: string; note?: string }>;
   } | null>(null);
-  const [beforePhotoUrl, setBeforePhotoUrl] = useState<string>("");
+  const [taskLoading, setTaskLoading] = useState<boolean>(true);
+  const [beforePhotoUrl, setBeforePhotoUrl] = useState<string>(() =>
+    localStorage.getItem("jansetu_je_before_photo_issue") === activeIssueId
+      ? localStorage.getItem("jansetu_je_before_photo") || ""
+      : ""
+  );
 
   const loadTask = () => {
-    if (!isApiConfigured()) return;
+    if (!isApiConfigured()) {
+      setTaskLoading(false);
+      return;
+    }
+    setTaskLoading(true);
     jeApi
       .getTaskDetail(activeIssueId)
       .then((res) => {
@@ -601,6 +611,7 @@ export const JETaskDetailPage: React.FC = () => {
               title: t.title || t.category,
               beforeLat: t.beforeLat,
               beforeLng: t.beforeLng,
+              beforeImageKey: t.beforeImageKey,
               reportedAddress: t.reportedAddress || t.villageOrCity || "",
             })
           );
@@ -608,11 +619,15 @@ export const JETaskDetailPage: React.FC = () => {
         if (typed.beforePhotoUrl) {
           setBeforePhotoUrl(typed.beforePhotoUrl);
           localStorage.setItem("jansetu_je_before_photo", typed.beforePhotoUrl);
+          localStorage.setItem("jansetu_je_before_photo_issue", activeIssueId);
         } else {
+          setBeforePhotoUrl("");
           localStorage.removeItem("jansetu_je_before_photo");
+          localStorage.removeItem("jansetu_je_before_photo_issue");
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setTaskLoading(false));
   };
 
   useEffect(() => {
@@ -696,11 +711,17 @@ export const JETaskDetailPage: React.FC = () => {
             className="rounded-lg border border-[#E2E8F0] bg-white overflow-hidden flex flex-col"
           >
             <div className="relative">
-              <img
-                src={beforePhotoUrl || BEFORE_POTHOLE_IMG}
-                alt={taskData?.title || taskData?.category || "Citizen Before Photo"}
-                className="w-full h-48 object-cover bg-slate-100"
-              />
+              {beforePhotoUrl ? (
+                <img
+                  src={beforePhotoUrl}
+                  alt={taskData?.title || taskData?.category || "Citizen Before Photo"}
+                  className="w-full h-48 object-cover bg-slate-100"
+                />
+              ) : (
+                <div className={`w-full h-48 flex items-center justify-center bg-slate-100 text-[12px] font-medium text-[#64748B] ${taskLoading ? "animate-pulse" : ""}`}>
+                  {taskLoading ? "Loading citizen before photo..." : "No citizen before photo available"}
+                </div>
+              )}
               <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded bg-[#0F172A]/90 px-2.5 py-1 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-white">
                 <span>Before Photo • Citizen</span>
               </span>
@@ -1134,6 +1155,7 @@ export const JECameraCapturePage: React.FC = () => {
         category?: string;
         beforeLat?: number;
         beforeLng?: number;
+        beforeImageKey?: string;
       };
     } catch {
       return {};
@@ -1195,6 +1217,7 @@ export const JECameraCapturePage: React.FC = () => {
 
   // Periodic AI angle-alignment guidance referencing the Before photo
   useEffect(() => {
+    if (!taskMeta.beforeImageKey) return;
     const timer = window.setInterval(() => {
       const video = videoRef.current;
       const canvas = canvasRef.current;
@@ -1208,6 +1231,7 @@ export const JECameraCapturePage: React.FC = () => {
       jeApi
         .getLiveFrameHint({
           liveFrameBase64: b64,
+          beforeImageKey: taskMeta.beforeImageKey,
           issueCategory: taskMeta.category || "POTHOLE",
           mode: "RESOLUTION",
         })
@@ -1217,7 +1241,7 @@ export const JECameraCapturePage: React.FC = () => {
         .catch(() => {});
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [taskMeta.category]);
+  }, [taskMeta.category, taskMeta.beforeImageKey]);
 
   const handleCapture = async () => {
     setCaptureReject("");
@@ -1251,16 +1275,19 @@ export const JECameraCapturePage: React.FC = () => {
           );
           return;
         }
-        const hint = await jeApi.getLiveFrameHint({
-          liveFrameBase64: b64,
-          issueCategory: taskMeta.category || "POTHOLE",
-          mode: "RESOLUTION",
-        });
-        if (hint.alignmentScore < 40) {
-          setCaptureReject(
-            `Photo discarded (${hint.alignmentScore}% match): ${hint.guidanceText || "Scene does not match expected repair site."}`
-          );
-          return;
+        if (taskMeta.beforeImageKey) {
+          const hint = await jeApi.getLiveFrameHint({
+            liveFrameBase64: b64,
+            beforeImageKey: taskMeta.beforeImageKey,
+            issueCategory: taskMeta.category || "POTHOLE",
+            mode: "RESOLUTION",
+          });
+          if (hint.alignmentScore < 40) {
+            setCaptureReject(
+              `Photo discarded (${hint.alignmentScore}% match): ${hint.guidanceText || "Scene does not match expected repair site."}`
+            );
+            return;
+          }
         }
       } catch (err) {
         setCaptureReject(err instanceof Error ? err.message : "AI check failed. Retake photo.");
@@ -1370,11 +1397,17 @@ export const JECameraCapturePage: React.FC = () => {
             {/* Bottom Reference Overlay */}
             <div className="relative z-10 p-3 flex items-end justify-between gap-3">
               <div className="rounded-lg border border-white/40 bg-[#0F172A]/90 p-1.5 flex items-center gap-2">
-                <img
-                  src={beforePhotoRef || BEFORE_POTHOLE_IMG}
-                  alt="Citizen Before Photo reference"
-                  className="h-12 w-12 rounded object-cover"
-                />
+                {beforePhotoRef ? (
+                  <img
+                    src={beforePhotoRef}
+                    alt="Citizen Before Photo reference"
+                    className="h-12 w-12 rounded object-cover"
+                  />
+                ) : (
+                  <div className="h-12 w-12 rounded bg-slate-800 flex items-center justify-center text-[10px] text-slate-400">
+                    No Ref
+                  </div>
+                )}
                 <div className="pr-2 flex flex-col">
                   <span className="text-[12px] font-semibold text-white">Before Ref.</span>
                   <span className="text-[11px] text-[#E2E8F0]">Match angle</span>
@@ -1564,11 +1597,17 @@ export const JEAiCheckPage: React.FC = () => {
             className="grid grid-cols-2 gap-2"
           >
             <div className="rounded-lg border border-[#E2E8F0] bg-white overflow-hidden flex flex-col">
-              <img
-                src={localStorage.getItem("jansetu_je_before_photo") || BEFORE_POTHOLE_IMG}
-                alt="Before repair citizen photo"
-                className="w-full h-32 object-cover"
-              />
+              {localStorage.getItem("jansetu_je_before_photo") ? (
+                <img
+                  src={localStorage.getItem("jansetu_je_before_photo") || ""}
+                  alt="Before repair citizen photo"
+                  className="w-full h-32 object-cover"
+                />
+              ) : (
+                <div className="w-full h-32 bg-slate-100 flex items-center justify-center text-[11px] text-[#64748B]">
+                  No Before Photo
+                </div>
+              )}
               <div className="p-2 flex items-center justify-between">
                 <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#475569]">
                   Before
@@ -2210,11 +2249,17 @@ export const JEReportSpamPage: React.FC = () => {
           {/* Side-by-side Before vs Live Proof */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="rounded-lg border border-[#E2E8F0] bg-white overflow-hidden">
-              <img
-                src={beforePhotoUrl || BEFORE_POTHOLE_IMG}
-                alt="Citizen Before"
-                className="w-full h-28 object-cover"
-              />
+              {beforePhotoUrl ? (
+                <img
+                  src={beforePhotoUrl}
+                  alt="Citizen Before"
+                  className="w-full h-28 object-cover"
+                />
+              ) : (
+                <div className="w-full h-28 bg-slate-100 flex items-center justify-center text-[11px] text-[#64748B]">
+                  No Before Photo
+                </div>
+              )}
               <div className="p-1.5 text-[11px] font-semibold text-[#475569] text-center">Citizen Before</div>
             </div>
             <div className="rounded-lg border border-[#E2E8F0] bg-black overflow-hidden relative flex flex-col justify-between">
