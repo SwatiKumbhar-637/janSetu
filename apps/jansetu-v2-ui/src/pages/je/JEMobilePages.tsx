@@ -1397,28 +1397,46 @@ export const JECameraCapturePage: React.FC = () => {
 export const JEAiCheckPage: React.FC = () => {
   const navigate = useNavigate();
   const [remarks, setRemarks] = useState(
-    "Cold-mix asphalt patch compacted with hand roller; drainage edge cleared."
+    "Repair work completed and site cleared."
   );
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "RD-SAN-0142";
+  const capturedDataUrl = localStorage.getItem("jansetu_je_captured_after") || "";
+  const capturedGps = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("jansetu_je_captured_gps") || "{}") as {
+        lat?: number;
+        lng?: number;
+        acc?: number;
+      };
+    } catch {
+      return {};
+    }
+  })();
 
   const handleSubmitProof = async () => {
+    setSubmitError("");
     if (!isApiConfigured()) {
       navigate("/je/home");
       return;
     }
     setSubmitting(true);
     try {
+      const b64 = capturedDataUrl.includes(",") ? capturedDataUrl.split(",")[1] : capturedDataUrl;
       await jeApi.submitProof(activeIssueId, {
-        afterMediaTrackingId: `trk_${Date.now()}`,
-        lat: 16.8743,
-        lng: 74.6192,
-        gpsAccuracyMeters: 9,
+        ...(b64 ? { afterInlineBase64: b64 } : { afterMediaTrackingId: `trk_${Date.now()}` }),
+        lat: capturedGps.lat ?? 16.8743,
+        lng: capturedGps.lng ?? 74.6192,
+        gpsAccuracyMeters: capturedGps.acc ?? 9,
         captureMode: "ENVIRONMENT_CAMERA",
+        capturedAtEpoch: Math.floor(Date.now() / 1000),
         isNightCapture: false,
         remarks,
       });
       navigate("/je/home");
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "AI verification failed. Please retake photo.");
     } finally {
       setSubmitting(false);
     }
