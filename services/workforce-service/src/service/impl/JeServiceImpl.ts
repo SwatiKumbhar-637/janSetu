@@ -174,6 +174,15 @@ export class JeServiceImpl {
       }
     }
 
+    if (aiComparison && aiComparison.isSpamConfirmed === false) {
+      return {
+        semanticIssueId,
+        status: "REJECTED_SPAM_CLAIM",
+        distanceMeters: dist,
+        aiComparison,
+      };
+    }
+
     const aiNote = aiComparison?.aiReasoning ? ` | ${String(aiComparison.aiReasoning)}` : "";
     await this.repo.markJeRedFlagged(
       semanticIssueId,

@@ -1644,56 +1644,74 @@ export const JEAiCheckPage: React.FC = () => {
             </h2>
 
             <ul className="flex flex-col gap-2">
-              <li className="flex items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
-                <div className="flex items-center gap-2">
+              {(() => {
+                const dist = verifyRes ? Math.round(verifyRes.distanceMeters) : liveDistM;
+                const gpsOk = dist <= 30;
+                const sceneScore = verifyRes?.sceneMatchScore;
+                const sceneOk = sceneScore != null && sceneScore >= 55;
+                const fixScore = verifyRes?.fixConfidenceScore;
+                const fixOk = fixScore != null && fixScore >= 60;
+                const clarityOk = Boolean(verifyRes && verifyRes.gate1Passed && verifyRes.clarityScore >= 40);
+                const renderIcon = (pending: boolean, ok: boolean) => (
                   <span
-                    className="material-symbols-outlined text-[18px] text-[#16A34A]"
+                    className={`material-symbols-outlined text-[18px] ${
+                      pending ? "text-[#94A3B8]" : ok ? "text-[#16A34A]" : "text-[#DC2626]"
+                    }`}
                     style={FILL_ICON}
                     aria-hidden="true"
                   >
-                    check_circle
+                    {pending ? "schedule" : ok ? "check_circle" : "cancel"}
                   </span>
-                  <span className="text-[12px] leading-[16px] font-normal text-[#0F172A]">
-                    GPS Geofence Match
-                  </span>
-                </div>
-                <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#166534] tabular-nums">
-                  {verifyRes ? `${Math.round(verifyRes.distanceMeters)}m from site` : `${liveDistM}m from site`}
-                </span>
-              </li>
-              <li className="flex items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[18px] text-[#16A34A]" style={FILL_ICON} aria-hidden="true">check_circle</span>
-                  <span className="text-[12px] leading-[16px] font-normal text-[#0F172A]">
-                    Background Alignment
-                  </span>
-                </div>
-                <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#166534] tabular-nums">
-                  {verifyRes?.sceneMatchScore != null ? `${verifyRes.sceneMatchScore}% match` : "Pending"}
-                </span>
-              </li>
-              <li className="flex items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[18px] text-[#16A34A]" style={FILL_ICON} aria-hidden="true">check_circle</span>
-                  <span className="text-[12px] leading-[16px] font-normal text-[#0F172A]">
-                    Fix Confidence
-                  </span>
-                </div>
-                <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#166534]">
-                  {verifyRes?.fixConfidenceScore != null ? `${verifyRes.fixConfidenceScore}%` : "Pending"}
-                </span>
-              </li>
-              <li className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[18px] text-[#16A34A]" style={FILL_ICON} aria-hidden="true">check_circle</span>
-                  <span className="text-[12px] leading-[16px] font-normal text-[#0F172A]">
-                    Clarity Score
-                  </span>
-                </div>
-                <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#166534]">
-                  {verifyRes ? `${verifyRes.clarityScore}` : "Pending"}
-                </span>
-              </li>
+                );
+                return (
+                  <>
+                    <li className="flex items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
+                      <div className="flex items-center gap-2">
+                        {renderIcon(false, gpsOk)}
+                        <span className="text-[12px] leading-[16px] font-normal text-[#0F172A]">
+                          GPS Geofence Match
+                        </span>
+                      </div>
+                      <span className={`text-[12px] leading-[14px] tracking-[0.2px] font-semibold tabular-nums ${gpsOk ? "text-[#166534]" : "text-[#991B1B]"}`}>
+                        {dist}m from site {gpsOk ? "(≤30m OK)" : "(>30m)"}
+                      </span>
+                    </li>
+                    <li className="flex items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
+                      <div className="flex items-center gap-2">
+                        {renderIcon(sceneScore == null, sceneOk)}
+                        <span className="text-[12px] leading-[16px] font-normal text-[#0F172A]">
+                          Background Alignment
+                        </span>
+                      </div>
+                      <span className={`text-[12px] leading-[14px] tracking-[0.2px] font-semibold tabular-nums ${sceneScore == null ? "text-[#64748B]" : sceneOk ? "text-[#166534]" : "text-[#991B1B]"}`}>
+                        {sceneScore != null ? `${sceneScore}% match` : "Pending"}
+                      </span>
+                    </li>
+                    <li className="flex items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
+                      <div className="flex items-center gap-2">
+                        {renderIcon(fixScore == null, fixOk)}
+                        <span className="text-[12px] leading-[16px] font-normal text-[#0F172A]">
+                          Fix Confidence
+                        </span>
+                      </div>
+                      <span className={`text-[12px] leading-[14px] tracking-[0.2px] font-semibold tabular-nums ${fixScore == null ? "text-[#64748B]" : fixOk ? "text-[#166534]" : "text-[#991B1B]"}`}>
+                        {fixScore != null ? `${fixScore}%` : "Pending"}
+                      </span>
+                    </li>
+                    <li className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        {renderIcon(!verifyRes, clarityOk)}
+                        <span className="text-[12px] leading-[16px] font-normal text-[#0F172A]">
+                          Clarity &amp; Tamper Check
+                        </span>
+                      </div>
+                      <span className={`text-[12px] leading-[14px] tracking-[0.2px] font-semibold tabular-nums ${!verifyRes ? "text-[#64748B]" : clarityOk ? "text-[#166534]" : "text-[#991B1B]"}`}>
+                        {verifyRes ? (verifyRes.gate1Passed ? `Clarity ${verifyRes.clarityScore}` : (verifyRes.gate1FailureReason || "Failed Gate 1")) : "Pending"}
+                      </span>
+                    </li>
+                  </>
+                );
+              })()}
             </ul>
           </section>
 
@@ -2299,28 +2317,58 @@ export const JEReportSpamPage: React.FC = () => {
           )}
 
           {aiResult ? (
-            <section className="rounded-lg border border-[#FCA5A5] bg-white p-4 flex flex-col gap-3">
+            <section className={`rounded-lg border bg-white p-4 flex flex-col gap-3 ${aiResult.status === "REJECTED_SPAM_CLAIM" ? "border-[#F59E0B]" : "border-[#FCA5A5]"}`}>
               <div className="flex items-center justify-between">
-                <span className="text-[14px] font-semibold text-[#0F172A]">AI Verification Result</span>
-                <span className="rounded-full bg-[#FEE2E2] px-2.5 py-0.5 text-[11px] font-bold text-[#991B1B]">
+                <span className="text-[14px] font-semibold text-[#0F172A]">
+                  {aiResult.status === "REJECTED_SPAM_CLAIM"
+                    ? "Spam Claim Rejected — Issue Unresolved"
+                    : "AI Verification Result"}
+                </span>
+                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${aiResult.status === "REJECTED_SPAM_CLAIM" ? "bg-[#FEF3C7] text-[#92400E]" : "bg-[#FEE2E2] text-[#991B1B]"}`}>
                   {aiResult.status}
                 </span>
               </div>
+              {aiResult.status === "REJECTED_SPAM_CLAIM" && (
+                <p className="text-[12px] text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded p-2.5 font-medium">
+                  AI detected that the defect is still present or the site photo does not support a spam claim. Please resolve the issue and upload valid After-Repair Proof.
+                </p>
+              )}
               {aiResult.aiComparison && (
                 <div className="text-[12px] text-[#334155] space-y-1.5 bg-[#F8FAFC] p-3 rounded border border-[#E2E8F0]">
                   <div>Same Location: <strong>{aiResult.aiComparison.sameLocation ? "Yes" : "No"}</strong> ({aiResult.aiComparison.sceneMatchScore ?? 0}% match)</div>
                   <div>Defect Still Visible: <strong>{aiResult.aiComparison.defectStillPresent ? "Yes" : "No"}</strong> ({aiResult.aiComparison.defectStillVisibleScore ?? 0}%)</div>
-                  <div>Spam Confirmed: <strong>{aiResult.aiComparison.isSpamConfirmed ? "Yes" : "Needs Office Head Review"}</strong></div>
+                  <div>Spam Confirmed: <strong>{aiResult.aiComparison.isSpamConfirmed ? "Yes" : "No — Resolve & Upload Repair Proof"}</strong></div>
                   <p className="text-[#475569] pt-1">{aiResult.aiComparison.aiReasoning}</p>
                 </div>
               )}
-              <button
-                type="button"
-                onClick={() => navigate("/je/home")}
-                className="w-full rounded-lg bg-[#0F172A] py-2.5 text-[13px] font-semibold text-white"
-              >
-                Back to Assigned Tasks
-              </button>
+              <div className="flex gap-2">
+                {aiResult.status === "REJECTED_SPAM_CLAIM" ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => { setAiResult(null); setProofDataUrl(""); }}
+                      className="flex-1 rounded-md border border-[#CBD5E1] py-2.5 text-[12px] font-semibold text-[#0F172A]"
+                    >
+                      Retake Proof
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate("/je/task")}
+                      className="flex-1 rounded-md bg-[#2563EB] py-2.5 text-[12px] font-semibold text-white"
+                    >
+                      Upload Repair Proof
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => navigate("/je/home")}
+                    className="w-full rounded-md bg-[#0F172A] py-2.5 text-[13px] font-semibold text-white"
+                  >
+                    Back to Assigned Tasks
+                  </button>
+                )}
+              </div>
             </section>
           ) : (
             <form onSubmit={handleSubmitSpam} className="rounded-lg border border-[#E2E8F0] bg-white p-4 flex flex-col gap-3">
