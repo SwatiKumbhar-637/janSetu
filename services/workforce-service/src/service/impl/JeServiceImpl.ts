@@ -228,7 +228,7 @@ export class JeServiceImpl {
     const { officeId, employeeId } = this.assertJe(claims);
     const issue = await this.assertAssignedTask(semanticIssueId, officeId, employeeId);
 
-    let s3Bucket = process.env.RAW_BUCKET || "";
+    let s3Bucket = process.env.PROCESSED_BUCKET || process.env.RAW_BUCKET || "";
     let afterImageKey = body.afterImageKey;
     if (!afterImageKey && body.afterMediaTrackingId) {
       const media = await this.repo.getMediaKeyByTrackingId(body.afterMediaTrackingId);
