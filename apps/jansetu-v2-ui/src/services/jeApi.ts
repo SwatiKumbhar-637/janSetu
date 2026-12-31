@@ -106,4 +106,10 @@ export const jeApi = {
       "/v1/ai/frame-hint",
       { method: "POST", body: JSON.stringify(body) }
     ),
+
+  quickCivicCheck: (imageBase64: string) =>
+    v2Request<{ isCivicIssue: boolean; detectedLabel: string; reason: string }>(
+      "/v1/ai/civic-check",
+      { method: "POST", body: JSON.stringify({ imageBase64 }) }
+    ),
 };

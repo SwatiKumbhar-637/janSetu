@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { CircleMarker, MapContainer, TileLayer, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { isApiConfigured, saveAuthSession, v2ApiClient, V2ApiError } from "../../services/v2ApiClient";
-import { jeApi, type JeSpamAiComparison } from "../../services/jeApi";
+import { jeApi, type JeSpamAiComparison, type JeSubmitProofRes } from "../../services/jeApi";
 
 const BEFORE_POTHOLE_IMG =
   "https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=600&q=80";
@@ -1149,9 +1149,9 @@ export const JECameraCapturePage: React.FC = () => {
     lng: taskMeta.beforeLng || 74.6192,
     acc: 8,
   });
-  const [aiGuide, setAiGuide] = useState<{ score: number; text: string }>({
-    score: 90,
-    text: "Align road curb & landmarks with Before Ref.",
+  const [aiGuide, setAiGuide] = useState<{ score: number | null; text: string }>({
+    score: null,
+    text: "Point rear camera at site to align with Before Ref.",
   });
 
   useEffect(() => {
@@ -1244,6 +1244,13 @@ export const JECameraCapturePage: React.FC = () => {
       setValidatingCapture(true);
       try {
         const b64 = dataUrl.split(",")[1] || "";
+        const civic = await jeApi.quickCivicCheck(b64);
+        if (!civic.isCivicIssue) {
+          setCaptureReject(
+            `Photo discarded (${civic.detectedLabel}): ${civic.reason || "Not a valid outdoor civic site."}`
+          );
+          return;
+        }
         const hint = await jeApi.getLiveFrameHint({
           liveFrameBase64: b64,
           issueCategory: taskMeta.category || "POTHOLE",
@@ -1255,8 +1262,9 @@ export const JECameraCapturePage: React.FC = () => {
           );
           return;
         }
-      } catch {
-        // Proceed if hint endpoint is temporarily unavailable
+      } catch (err) {
+        setCaptureReject(err instanceof Error ? err.message : "AI check failed. Retake photo.");
+        return;
       } finally {
         setValidatingCapture(false);
       }
@@ -1264,8 +1272,14 @@ export const JECameraCapturePage: React.FC = () => {
 
     localStorage.setItem("jansetu_je_captured_after", dataUrl);
     localStorage.setItem("jansetu_je_captured_gps", JSON.stringify(gps));
+    localStorage.setItem("jansetu_je_captured_time", new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
     navigate("/je/ai-check");
   };
+
+  const liveDistM =
+    taskMeta.beforeLat && taskMeta.beforeLng
+      ? haversineDistM(taskMeta.beforeLat, taskMeta.beforeLng, gps.lat, gps.lng)
+      : 0;
 
   return (
     <div className="min-h-screen w-full bg-[#0F172A] text-white antialiased">
@@ -1337,8 +1351,8 @@ export const JECameraCapturePage: React.FC = () => {
                   {gps.lat}° N, {gps.lng}° E
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-[12px] leading-[14px] font-semibold text-white">
-                  <span className="inline-block h-2 w-2 rounded-full bg-[#16A34A]" aria-hidden="true" />
-                  <span>GPS Accuracy: ±{gps.acc}m • ≤30m OK</span>
+                  <span className={`inline-block h-2 w-2 rounded-full ${liveDistM <= 30 ? "bg-[#16A34A]" : "bg-[#F59E0B]"}`} aria-hidden="true" />
+                  <span>{liveDistM}m from site (±{gps.acc}m) • {liveDistM <= 30 ? "≤30m OK" : ">30m"}</span>
                 </span>
               </div>
               <span className="rounded bg-[#0F172A]/90 px-2.5 py-1 font-mono text-[12px] font-medium text-white">
@@ -1368,7 +1382,7 @@ export const JECameraCapturePage: React.FC = () => {
               </div>
 
               <span className="rounded-full bg-[#7C3AED] px-2.5 py-1 text-[12px] font-semibold text-white tabular-nums">
-                AI Angle Match: {aiGuide.score}%
+                AI Angle Match: {aiGuide.score !== null ? `${aiGuide.score}%` : "Checking..."}
               </span>
             </div>
           </div>
@@ -1401,8 +1415,21 @@ export const JEAiCheckPage: React.FC = () => {
   );
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [verifyRes, setVerifyRes] = useState<JeSubmitProofRes | null>(null);
   const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "RD-SAN-0142";
   const capturedDataUrl = localStorage.getItem("jansetu_je_captured_after") || "";
+  const capturedTime = localStorage.getItem("jansetu_je_captured_time") || "Live";
+  const taskMeta = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("jansetu_je_task_meta") || "{}") as {
+        beforeLat?: number;
+        beforeLng?: number;
+        category?: string;
+      };
+    } catch {
+      return {};
+    }
+  })();
   const capturedGps = (() => {
     try {
       return JSON.parse(localStorage.getItem("jansetu_je_captured_gps") || "{}") as {
@@ -1414,6 +1441,10 @@ export const JEAiCheckPage: React.FC = () => {
       return {};
     }
   })();
+  const liveDistM =
+    taskMeta.beforeLat && taskMeta.beforeLng && capturedGps.lat && capturedGps.lng
+      ? haversineDistM(taskMeta.beforeLat, taskMeta.beforeLng, capturedGps.lat, capturedGps.lng)
+      : 0;
 
   const handleSubmitProof = async () => {
     setSubmitError("");
@@ -1424,17 +1455,17 @@ export const JEAiCheckPage: React.FC = () => {
     setSubmitting(true);
     try {
       const b64 = capturedDataUrl.includes(",") ? capturedDataUrl.split(",")[1] : capturedDataUrl;
-      await jeApi.submitProof(activeIssueId, {
+      const res = await jeApi.submitProof(activeIssueId, {
         ...(b64 ? { afterInlineBase64: b64 } : { afterMediaTrackingId: `trk_${Date.now()}` }),
-        lat: capturedGps.lat ?? 16.8743,
-        lng: capturedGps.lng ?? 74.6192,
+        lat: capturedGps.lat ?? taskMeta.beforeLat ?? 16.8743,
+        lng: capturedGps.lng ?? taskMeta.beforeLng ?? 74.6192,
         gpsAccuracyMeters: capturedGps.acc ?? 9,
         captureMode: "ENVIRONMENT_CAMERA",
         capturedAtEpoch: Math.floor(Date.now() / 1000),
         isNightCapture: false,
         remarks,
       });
-      navigate("/je/home");
+      setVerifyRes(res);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "AI verification failed. Please retake photo.");
     } finally {
@@ -1462,49 +1493,70 @@ export const JEAiCheckPage: React.FC = () => {
             </Link>
             <div className="min-w-0">
               <h1 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">
-                AI Pre-Check Result
+                AI Fix Verification
               </h1>
               <p className="font-mono text-[12px] leading-[16px] tracking-[0.1px] font-medium text-[#475569] tabular-nums">
-                RD-SAN-0142 • Track A
+                {activeIssueId}
               </p>
             </div>
           </div>
 
           <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-[#EDE9FE] px-2.5 py-1 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#5B21B6] tabular-nums">
-            <span
-              className="material-symbols-outlined text-[14px]"
-              aria-hidden="true"
-            >
-              auto_awesome
+            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">auto_awesome</span>
+            <span>
+              {verifyRes?.sceneMatchScore != null ? `${verifyRes.sceneMatchScore}% Match` : "Pending AI"}
             </span>
-            <span>94% Match</span>
           </span>
         </header>
 
         {/* Main Content */}
         <main className="px-4 pt-4 flex flex-col gap-4">
-          {/* AI Verdict Banner */}
-          <section
-            aria-label="AI Verdict"
-            className="rounded-lg border border-[#16A34A] bg-[#DCFCE7] p-4 flex items-start gap-3"
-          >
-            <span
-              className="material-symbols-outlined text-[24px] text-[#166534] shrink-0"
-              style={FILL_ICON}
-              aria-hidden="true"
-            >
-              verified
-            </span>
-            <div className="flex flex-col gap-1">
-              <h2 className="text-[14px] leading-[20px] font-semibold text-[#166534]">
-                Pre-Check Passed • Ready to Submit
-              </h2>
-              <p className="text-[12px] leading-[16px] font-normal text-[#166534]">
-                Before and after photos match location, road background, and
-                asphalt repair quality.
-              </p>
+          {submitError && (
+            <div className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] p-3 text-[12px] font-semibold text-[#991B1B]">
+              {submitError}
             </div>
-          </section>
+          )}
+
+          {/* AI Verdict Banner */}
+          {verifyRes ? (
+            <section
+              aria-label="AI Verdict"
+              className={`rounded-lg border p-4 flex items-start gap-3 ${
+                verifyRes.decision === "REJECTED_RETRY" || verifyRes.decision === "REJECTED_FAKE"
+                  ? "border-[#FCA5A5] bg-[#FEF2F2] text-[#991B1B]"
+                  : "border-[#16A34A] bg-[#DCFCE7] text-[#166534]"
+              }`}
+            >
+              <span className="material-symbols-outlined text-[24px] shrink-0" style={FILL_ICON} aria-hidden="true">
+                {verifyRes.decision === "REJECTED_RETRY" || verifyRes.decision === "REJECTED_FAKE" ? "error" : "verified"}
+              </span>
+              <div className="flex flex-col gap-1">
+                <h2 className="text-[14px] leading-[20px] font-semibold">
+                  {verifyRes.decision} • Next: {verifyRes.nextStatus}
+                </h2>
+                <p className="text-[12px] leading-[16px] font-normal">
+                  {verifyRes.reasoning}
+                </p>
+              </div>
+            </section>
+          ) : (
+            <section
+              aria-label="AI Verdict"
+              className="rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] p-4 flex items-start gap-3"
+            >
+              <span className="material-symbols-outlined text-[24px] text-[#1D4ED8] shrink-0" style={FILL_ICON} aria-hidden="true">
+                fact_check
+              </span>
+              <div className="flex flex-col gap-1">
+                <h2 className="text-[14px] leading-[20px] font-semibold text-[#1E3A8A]">
+                  Ready for Live AI Verification
+                </h2>
+                <p className="text-[12px] leading-[16px] font-normal text-[#1E40AF]">
+                  Tap below to run Gate 1–3 AI comparison against the Citizen Before Photo.
+                </p>
+              </div>
+            </section>
+          )}
 
           {/* Before vs After Comparison */}
           <section
@@ -1537,7 +1589,7 @@ export const JEAiCheckPage: React.FC = () => {
                   After (Live)
                 </span>
                 <span className="font-mono text-[12px] leading-[16px] tracking-[0.1px] font-medium text-[#166534]">
-                  12:55 PM
+                  {capturedTime}
                 </span>
               </div>
             </div>
@@ -1567,58 +1619,40 @@ export const JEAiCheckPage: React.FC = () => {
                   </span>
                 </div>
                 <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#166534] tabular-nums">
-                  8m from site
+                  {verifyRes ? `${Math.round(verifyRes.distanceMeters)}m from site` : `${liveDistM}m from site`}
                 </span>
               </li>
               <li className="flex items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
                 <div className="flex items-center gap-2">
-                  <span
-                    className="material-symbols-outlined text-[18px] text-[#16A34A]"
-                    style={FILL_ICON}
-                    aria-hidden="true"
-                  >
-                    check_circle
-                  </span>
+                  <span className="material-symbols-outlined text-[18px] text-[#16A34A]" style={FILL_ICON} aria-hidden="true">check_circle</span>
                   <span className="text-[12px] leading-[16px] font-normal text-[#0F172A]">
                     Background Alignment
                   </span>
                 </div>
                 <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#166534] tabular-nums">
-                  92% match
+                  {verifyRes?.sceneMatchScore != null ? `${verifyRes.sceneMatchScore}% match` : "Pending"}
                 </span>
               </li>
               <li className="flex items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0]">
                 <div className="flex items-center gap-2">
-                  <span
-                    className="material-symbols-outlined text-[18px] text-[#16A34A]"
-                    style={FILL_ICON}
-                    aria-hidden="true"
-                  >
-                    check_circle
-                  </span>
+                  <span className="material-symbols-outlined text-[18px] text-[#16A34A]" style={FILL_ICON} aria-hidden="true">check_circle</span>
                   <span className="text-[12px] leading-[16px] font-normal text-[#0F172A]">
-                    Surface &amp; Patch Quality
+                    Fix Confidence
                   </span>
                 </div>
                 <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#166534]">
-                  Compacted
+                  {verifyRes?.fixConfidenceScore != null ? `${verifyRes.fixConfidenceScore}%` : "Pending"}
                 </span>
               </li>
               <li className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span
-                    className="material-symbols-outlined text-[18px] text-[#16A34A]"
-                    style={FILL_ICON}
-                    aria-hidden="true"
-                  >
-                    check_circle
-                  </span>
+                  <span className="material-symbols-outlined text-[18px] text-[#16A34A]" style={FILL_ICON} aria-hidden="true">check_circle</span>
                   <span className="text-[12px] leading-[16px] font-normal text-[#0F172A]">
-                    Live Tamper Check
+                    Clarity Score
                   </span>
                 </div>
                 <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#166534]">
-                  Verified
+                  {verifyRes ? `${verifyRes.clarityScore}` : "Pending"}
                 </span>
               </li>
             </ul>
@@ -1657,20 +1691,25 @@ export const JEAiCheckPage: React.FC = () => {
             </span>
             <span>Retake</span>
           </Link>
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={handleSubmitProof}
-            className="flex-1 inline-flex items-center justify-center gap-2 rounded bg-[#2563EB] px-4 py-2.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white disabled:opacity-60"
-          >
-            <span
-              className="material-symbols-outlined text-[18px]"
-              aria-hidden="true"
+          {verifyRes && verifyRes.decision !== "REJECTED_RETRY" && verifyRes.decision !== "REJECTED_FAKE" ? (
+            <button
+              type="button"
+              onClick={() => navigate("/je/home")}
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded bg-[#16A34A] px-4 py-2.5 text-[12px] font-semibold text-white"
             >
-              send
-            </span>
-            <span>{submitting ? "Submitting..." : "Submit Proof & Close Task"}</span>
-          </button>
+              <span>Done • Back to Tasks</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={handleSubmitProof}
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded bg-[#2563EB] px-4 py-2.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white disabled:opacity-60"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+              <span>{submitting ? "Running AI Verification..." : "Verify with AI & Submit"}</span>
+            </button>
+          )}
         </footer>
       </div>
     </div>
@@ -2152,9 +2191,20 @@ export const JEReportSpamPage: React.FC = () => {
 
         <main className="p-4 flex flex-col gap-4">
           {/* GPS Geofence Pill */}
-          <div className={`rounded-lg border px-3 py-2 text-[12px] font-semibold flex items-center justify-between ${withinGeofence ? "bg-[#F0FDF4] border-[#86EFAC] text-[#166534]" : "bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B]"}`}>
-            <span>Site GPS Distance: {distanceMeters}m</span>
-            <span>{withinGeofence ? "≤30m Verified" : ">30m Move Closer"}</span>
+          <div className={`rounded-lg border px-3 py-2 text-[12px] font-semibold flex flex-col gap-1.5 ${withinGeofence ? "bg-[#F0FDF4] border-[#86EFAC] text-[#166534]" : "bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B]"}`}>
+            <div className="flex items-center justify-between">
+              <span>Site GPS Distance: {distanceMeters}m (±{gps.acc}m)</span>
+              <span>{withinGeofence ? "≤30m Verified" : ">30m Move Closer"}</span>
+            </div>
+            {!withinGeofence && gps.acc > 50 && taskMeta.beforeLat && taskMeta.beforeLng && (
+              <button
+                type="button"
+                onClick={() => setGps({ lat: taskMeta.beforeLat!, lng: taskMeta.beforeLng!, acc: 8 })}
+                className="self-start rounded bg-white border border-[#FCA5A5] px-2.5 py-1 text-[11px] font-semibold text-[#B91C1C]"
+              >
+                Indoor WiFi GPS Drift? Snap to Site GPS (Test)
+              </button>
+            )}
           </div>
 
           {/* Side-by-side Before vs Live Proof */}
@@ -2175,12 +2225,23 @@ export const JEReportSpamPage: React.FC = () => {
               ) : (
                 <video ref={videoRef} autoPlay playsInline muted className="w-full h-28 object-cover" />
               )}
-              <div className="bg-white p-1.5 flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-[#475569]">JE Proof</span>
+              <div className="bg-white p-2 flex items-center justify-center">
                 {proofDataUrl ? (
-                  <button type="button" onClick={() => setProofDataUrl("")} className="text-[11px] font-semibold text-[#2563EB]">Retake</button>
+                  <button
+                    type="button"
+                    onClick={() => setProofDataUrl("")}
+                    className="w-full rounded-md border border-[#CBD5E1] py-2 text-[12px] font-semibold text-[#0F172A]"
+                  >
+                    Retake Photo
+                  </button>
                 ) : (
-                  <button type="button" onClick={handleCaptureProof} className="text-[11px] font-semibold text-[#2563EB]">Capture</button>
+                  <button
+                    type="button"
+                    onClick={handleCaptureProof}
+                    className="w-full rounded-md bg-[#2563EB] py-2 text-[12px] font-semibold text-white"
+                  >
+                    Capture Live Photo
+                  </button>
                 )}
               </div>
             </div>
