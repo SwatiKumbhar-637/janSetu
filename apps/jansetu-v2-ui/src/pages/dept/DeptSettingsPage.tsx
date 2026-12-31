@@ -7,7 +7,7 @@ import {
 } from "../../services/v2ApiClient";
 import type { DeptSettingsData } from "../../types/v2Api";
 
-type SettingsTab = "profile" | "sla" | "notifications" | "security";
+type SettingsTab = "profile";
 
 export const DeptSettingsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
@@ -76,9 +76,6 @@ export const DeptSettingsPage: React.FC = () => {
               {(
                 [
                   ["profile", "Profile & Jurisdiction"],
-                  ["sla", "SLA Policies"],
-                  ["notifications", "Notifications"],
-                  ["security", "Security & Audit"],
                 ] as Array<[SettingsTab, string]>
               ).map(([key, label]) => (
                 <button

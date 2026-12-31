@@ -99,46 +99,6 @@ export const DeptDashboardPage: React.FC = () => {
         >
           Overview
         </button>
-        <button
-          type="button"
-          onClick={() => setActiveSubTab("onboarding")}
-          className={`py-3 border-b-2 font-label-lg text-label-lg whitespace-nowrap transition-colors ${
-            activeSubTab === "onboarding"
-              ? "border-primary-container text-primary-container"
-              : "border-transparent text-on-surface-variant hover:text-on-surface"
-          }`}
-        >
-          Onboarding
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveSubTab("sla")}
-          className={`py-3 border-b-2 font-label-lg text-label-lg whitespace-nowrap transition-colors ${
-            activeSubTab === "sla"
-              ? "border-primary-container text-primary-container"
-              : "border-transparent text-on-surface-variant hover:text-on-surface"
-          }`}
-        >
-          SLA Summary
-        </button>
-      </div>
-      <div className="flex items-center gap-2 sm:gap-3 py-2">
-        <select
-          aria-label="Date range"
-          value={range}
-          onChange={(e) => setRange(e.target.value as "7d" | "30d" | "90d")}
-          className="px-3 py-1.5 rounded-full bg-surface-container-low border border-outline-variant/60 text-on-surface-variant font-label-md text-label-md hover:bg-surface-container transition-colors focus:outline-none focus:border-primary-container"
-        >
-          <option value="7d">Last 7 Days</option>
-          <option value="30d">Last 30 Days</option>
-          <option value="90d">Last 90 Days</option>
-        </select>
-        <Link
-          to="/dept/offices/new"
-          className="px-3.5 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg flex items-center gap-1.5 hover:bg-primary transition-colors shadow-[0_1px_2px_0_rgba(15,23,42,0.04)] whitespace-nowrap"
-        >
-          <span>+ Add New Office</span>
-        </Link>
       </div>
     </div>
   );

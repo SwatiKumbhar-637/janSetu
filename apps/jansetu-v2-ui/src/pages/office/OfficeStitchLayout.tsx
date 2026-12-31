@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "./officeStitch.css";
-import { isApiConfigured } from "../../services/v2ApiClient";
+import { clearAuthSession, isApiConfigured } from "../../services/v2ApiClient";
 import { officeApi } from "../../services/officeApi";
 
 export type OfficeNavKey =
@@ -50,6 +50,11 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
     localStorage.getItem("jansetu_dev_office_id") || "RD_SAN_MIR"
   );
   const navigate = useNavigate();
+
+  const handleLogout = () => {
+    clearAuthSession();
+    navigate("/ops/login");
+  };
 
   useEffect(() => {
     if (!isApiConfigured()) return;
@@ -216,8 +221,8 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
         </nav>
       </div>
 
-      {/* Bottom Status Pill */}
-      <div className="p-gutter-lg">
+      {/* Bottom Status Pill & Sign Out */}
+      <div className="p-gutter-lg flex flex-col gap-2">
         <div
           className={`flex items-center gap-2 rounded-full bg-sidebar-hover px-3 py-2 border ${sidebarBorderClass}`}
         >
@@ -229,6 +234,16 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
             BDO Office Control • Online
           </span>
         </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-on-sidebar/90 hover:bg-sidebar-hover hover:text-on-sidebar transition-colors font-label text-label-lg"
+        >
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            logout
+          </span>
+          <span>Sign Out</span>
+        </button>
       </div>
     </>
   );
@@ -396,23 +411,26 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
               )}
             </div>
 
-            {/* Profile Dropdown */}
-            <button
-              type="button"
-              className="flex items-center gap-2 rounded border border-outline-variant bg-surface-container-lowest px-2 sm:px-3 py-1.5 hover:bg-surface-container-low transition-colors duration-state-change"
-            >
+            {/* Profile Badge & Sign Out */}
+            <div className="flex items-center gap-2 rounded border border-outline-variant bg-surface-container-lowest px-2 sm:px-3 py-1.5">
               <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary font-label text-label-sm">
                 PS
               </span>
               <span className="hidden sm:inline font-label text-label-md text-on-surface whitespace-nowrap">
                 {profileLabel}
               </span>
-              <span
-                className="hidden sm:inline-block material-symbols-outlined text-[18px] text-on-surface-variant"
-                aria-hidden="true"
-              >
-                expand_more
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Sign out"
+              title="Sign out"
+              className="inline-flex h-9 items-center gap-1.5 rounded border border-outline-variant bg-surface-container-lowest px-2.5 text-on-surface-variant hover:bg-surface-container-low hover:text-error transition-colors font-label text-label-md"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                logout
               </span>
+              <span className="hidden md:inline">Sign Out</span>
             </button>
           </div>
         </header>

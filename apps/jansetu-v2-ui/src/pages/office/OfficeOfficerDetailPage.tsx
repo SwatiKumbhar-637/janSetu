@@ -174,46 +174,6 @@ export const OfficeOfficerDetailPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Recent AI Verification History */}
-        <section className="rounded-lg border border-outline-variant bg-surface-container-lowest overflow-hidden">
-          <div className="border-b border-outline-variant px-4 sm:px-gutter-xl py-gutter-lg">
-            <h2 className="font-title text-title-lg text-on-surface">
-              Recent AI Verification History
-            </h2>
-          </div>
-          <div className="w-full overflow-x-auto">
-            <table className="w-full min-w-[700px] border-collapse text-left">
-              <thead className="border-b border-outline-variant bg-surface-container-low">
-                <tr>
-                  <th className="px-4 py-3 font-label text-label-md text-on-surface-variant">Issue ID</th>
-                  <th className="px-4 py-3 font-label text-label-md text-on-surface-variant">GPS Distance</th>
-                  <th className="px-4 py-3 font-label text-label-md text-on-surface-variant">Scene Match %</th>
-                  <th className="px-4 py-3 font-label text-label-md text-on-surface-variant">Fix Confidence %</th>
-                  <th className="px-4 py-3 font-label text-label-md text-on-surface-variant">Outcome</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant">
-                {aiHistory.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-6 text-center font-body text-body-md text-on-surface-variant">
-                      No AI verification submissions yet.
-                    </td>
-                  </tr>
-                ) : (
-                  aiHistory.map((row) => (
-                    <tr key={row.semanticIssueId} className="hover:bg-surface-container-low">
-                      <td className="px-4 py-3 font-mono text-mono-sm text-on-surface">{row.semanticIssueId}</td>
-                      <td className="px-4 py-3 font-body text-body-md text-on-surface tabular-nums">{row.distanceMeters}m</td>
-                      <td className="px-4 py-3 font-body text-body-md text-on-surface tabular-nums">{row.sceneMatchScore ?? "—"}%</td>
-                      <td className="px-4 py-3 font-body text-body-md text-on-surface tabular-nums">{row.fixConfidenceScore ?? "—"}%</td>
-                      <td className="px-4 py-3 font-label text-label-sm text-on-surface">{row.decision}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
       </main>
     </OfficeStitchLayout>
   );

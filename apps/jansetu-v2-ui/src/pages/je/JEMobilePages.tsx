@@ -1149,18 +1149,59 @@ export const JECameraCapturePage: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "RD-SAN-0142";
   const beforePhotoRef = localStorage.getItem("jansetu_je_before_photo") || "";
-  const taskMeta = (() => {
+  const [taskMetaState, setTaskMetaState] = useState<{
+    category?: string;
+    beforeLat?: number;
+    beforeLng?: number;
+    beforeImageKey?: string;
+  }>(() => {
     try {
-      return JSON.parse(localStorage.getItem("jansetu_je_task_meta") || "{}") as {
-        category?: string;
-        beforeLat?: number;
-        beforeLng?: number;
-        beforeImageKey?: string;
-      };
+      return JSON.parse(localStorage.getItem("jansetu_je_task_meta") || "{}");
     } catch {
       return {};
     }
-  })();
+  });
+  const taskMeta = taskMetaState;
+
+  useEffect(() => {
+    if (taskMeta.beforeImageKey || !isApiConfigured()) return;
+    jeApi
+      .getTaskDetail(activeIssueId)
+      .then((res) => {
+        const typed = res as {
+          task?: {
+            semanticIssueId?: string;
+            category?: string;
+            title?: string;
+            beforeLat?: number;
+            beforeLng?: number;
+            beforeImageKey?: string;
+            reportedAddress?: string;
+            villageOrCity?: string;
+          };
+          beforePhotoUrl?: string;
+        };
+        const t = typed.task;
+        if (t) {
+          const nextMeta = {
+            semanticIssueId: t.semanticIssueId || activeIssueId,
+            category: t.category,
+            title: t.title || t.category,
+            beforeLat: t.beforeLat,
+            beforeLng: t.beforeLng,
+            beforeImageKey: t.beforeImageKey,
+            reportedAddress: t.reportedAddress || t.villageOrCity || "",
+          };
+          setTaskMetaState(nextMeta);
+          localStorage.setItem("jansetu_je_task_meta", JSON.stringify(nextMeta));
+        }
+        if (typed.beforePhotoUrl) {
+          localStorage.setItem("jansetu_je_before_photo", typed.beforePhotoUrl);
+          localStorage.setItem("jansetu_je_before_photo_issue", activeIssueId);
+        }
+      })
+      .catch(() => {});
+  }, [activeIssueId, taskMeta.beforeImageKey]);
 
   const [cameraError, setCameraError] = useState("");
   const [captureReject, setCaptureReject] = useState("");
@@ -1276,17 +1317,21 @@ export const JECameraCapturePage: React.FC = () => {
           return;
         }
         if (taskMeta.beforeImageKey) {
-          const hint = await jeApi.getLiveFrameHint({
-            liveFrameBase64: b64,
-            beforeImageKey: taskMeta.beforeImageKey,
-            issueCategory: taskMeta.category || "POTHOLE",
-            mode: "RESOLUTION",
-          });
-          if (hint.alignmentScore < 40) {
-            setCaptureReject(
-              `Photo discarded (${hint.alignmentScore}% match): ${hint.guidanceText || "Scene does not match expected repair site."}`
-            );
-            return;
+          try {
+            const hint = await jeApi.getLiveFrameHint({
+              liveFrameBase64: b64,
+              beforeImageKey: taskMeta.beforeImageKey,
+              issueCategory: taskMeta.category || "POTHOLE",
+              mode: "RESOLUTION",
+            });
+            if (hint.alignmentScore > 0 && hint.alignmentScore < 40) {
+              setCaptureReject(
+                `Photo discarded (${hint.alignmentScore}% match): ${hint.guidanceText || "Scene does not match expected repair site."}`
+              );
+              return;
+            }
+          } catch {
+            // Do not block capture if live frame-hint fails; Gate 1-3 runs on submitProof
           }
         }
       } catch (err) {
