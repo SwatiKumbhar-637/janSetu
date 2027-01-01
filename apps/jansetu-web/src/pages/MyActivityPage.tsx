@@ -26,6 +26,31 @@ interface ActivityCardItem {
   hasCurrentUserSupported?: boolean;
 }
 
+const PAGE_SIZE = 20;
+
+const ActivityThumb: React.FC<{ src: string; alt: string }> = ({ src, alt }) => {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return (
+      <div className="w-20 h-20 rounded-xl shrink-0 bg-subtle border border-line flex items-center justify-center text-ink-dim">
+        <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+          image
+        </span>
+      </div>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      width={80}
+      height={80}
+      onError={() => setFailed(true)}
+      className="w-20 h-20 rounded-xl object-cover shrink-0 bg-subtle border border-line"
+    />
+  );
+};
+
 function fromIssueDetail(i: IssueDetail): ActivityCardItem {
   return {
     semanticIssueId: i.semanticIssueId,
@@ -50,6 +75,7 @@ export const MyActivityPage: React.FC<MyActivityPageProps> = ({
   const navigate = useNavigate();
   const [issues, setIssues] = useState<IssueDetail[]>([]);
   const [tab, setTab] = useState<"reports" | "supported" | "resolved">("reports");
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
 
   const loadActivity = useCallback(async () => {
@@ -71,8 +97,12 @@ export const MyActivityPage: React.FC<MyActivityPageProps> = ({
   }, [user, onApiError]);
 
   useEffect(() => {
-    loadActivity();
+    void loadActivity();
   }, [loadActivity, refreshSignal]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [tab]);
 
   const activeReportsList = useMemo(
     () =>
@@ -109,6 +139,9 @@ export const MyActivityPage: React.FC<MyActivityPageProps> = ({
     return activeReportsList;
   }, [tab, activeReportsList, supportedList, verifyReadyList]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
   const handleSupport = async (
     e: React.MouseEvent,
     semanticId: string
@@ -128,7 +161,7 @@ export const MyActivityPage: React.FC<MyActivityPageProps> = ({
   };
 
   return (
-    <div className="bg-surface text-on-surface min-h-screen flex flex-col">
+    <div className="bg-canvas text-ink min-h-[100dvh] flex flex-col">
       <StitchHeader
         variant="tab"
         title="JanSetu"
@@ -140,120 +173,78 @@ export const MyActivityPage: React.FC<MyActivityPageProps> = ({
       />
 
       <main className="w-full max-w-2xl mx-auto px-4 pt-20 pb-24 space-y-4">
-        {/* Activity Summary - Click to filter */}
+        {/* Hairline KPI Strip — Click any cell to switch filter */}
         <section
           aria-label="Activity Summary"
-          className="grid grid-cols-3 gap-2.5 w-full"
+          role="tablist"
+          className="bg-card rounded-2xl border border-line shadow-card grid grid-cols-3 divide-x divide-line overflow-hidden"
         >
-          <button
-            type="button"
-            onClick={() => setTab("reports")}
-            className={`bg-surface-container-lowest rounded-xl p-3 shadow-sm flex flex-col items-start justify-between gap-2 text-left transition-all ${
-              tab === "reports" ? "ring-2 ring-primary" : ""
-            }`}
-          >
-            <div className="w-8 h-8 rounded-lg bg-primary-fixed flex items-center justify-center text-on-primary-fixed">
-              <span className="material-symbols-outlined text-[18px]">
-                campaign
-              </span>
-            </div>
-            <div>
-              <div className="font-heading text-[22px] font-semibold text-on-surface tabular-nums leading-tight">
-                {activeReportsList.length}
-              </div>
-              <div className="text-[11px] font-medium text-on-surface-variant">
-                Active Reports
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTab("supported")}
-            className={`bg-surface-container-lowest rounded-xl p-3 shadow-sm flex flex-col items-start justify-between gap-2 text-left transition-all ${
-              tab === "supported" ? "ring-2 ring-primary" : ""
-            }`}
-          >
-            <div className="w-8 h-8 rounded-lg bg-secondary-container flex items-center justify-center text-on-secondary-container">
-              <span className="material-symbols-outlined text-[18px]">
-                thumb_up
-              </span>
-            </div>
-            <div>
-              <div className="font-heading text-[22px] font-semibold text-on-surface tabular-nums leading-tight">
-                {supportedList.length}
-              </div>
-              <div className="text-[11px] font-medium text-on-surface-variant">
-                Supported
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTab("resolved")}
-            className={`bg-surface-container-lowest rounded-xl p-3 shadow-sm flex flex-col items-start justify-between gap-2 text-left transition-all ${
-              tab === "resolved" ? "ring-2 ring-primary" : ""
-            }`}
-          >
-            <div className="w-8 h-8 rounded-lg bg-tertiary-fixed flex items-center justify-center text-on-tertiary-fixed-variant">
-              <span className="material-symbols-outlined text-[18px]">
-                verified
-              </span>
-            </div>
-            <div>
-              <div className="font-heading text-[22px] font-semibold text-on-surface tabular-nums leading-tight">
-                {verifyReadyList.length}
-              </div>
-              <div className="text-[11px] font-medium text-on-surface-variant">
-                Verify Ready
-              </div>
-            </div>
-          </button>
-        </section>
-
-        {/* Tab Switcher */}
-        <section aria-label="Filter Activity" className="w-full">
-          <div
-            className="bg-surface-container-low p-1 rounded-xl grid grid-cols-3 gap-1"
-            role="tablist"
-          >
-            {(
-              [
-                { id: "reports", label: "Active Reports" },
-                { id: "supported", label: "Supported" },
-                { id: "resolved", label: "Verify Ready" },
-              ] as const
-            ).map((t) => (
+          {(
+            [
+              {
+                id: "reports" as const,
+                label: "Active Reports",
+                count: activeReportsList.length,
+                accent: "text-civic",
+              },
+              {
+                id: "supported" as const,
+                label: "Supported",
+                count: supportedList.length,
+                accent: "text-ink",
+              },
+              {
+                id: "resolved" as const,
+                label: "Verify Ready",
+                count: verifyReadyList.length,
+                accent: "text-tertiary",
+              },
+            ]
+          ).map((item) => {
+            const selected = tab === item.id;
+            return (
               <button
-                key={t.id}
+                key={item.id}
                 type="button"
                 role="tab"
-                aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
-                className={`h-11 rounded-lg text-xs font-semibold flex items-center justify-center transition-all ${
-                  tab === t.id
-                    ? "bg-surface-container-lowest text-primary shadow-sm"
-                    : "text-on-surface-variant hover:text-on-surface"
+                aria-selected={selected}
+                onClick={() => setTab(item.id)}
+                className={`p-3.5 text-left transition-colors relative mobile-pressable ${
+                  selected ? "bg-civic-soft/40" : "hover:bg-canvas"
                 }`}
               >
-                {t.label}
+                {selected && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-civic"
+                  />
+                )}
+                <div
+                  className={`font-heading text-xl font-semibold tabular-nums leading-tight ${
+                    item.count === 0 ? "text-ink-dim" : item.accent
+                  }`}
+                >
+                  {item.count}
+                </div>
+                <div className="text-[11px] font-medium text-ink-muted mt-0.5 truncate">
+                  {item.label}
+                </div>
               </button>
-            ))}
-          </div>
+            );
+          })}
         </section>
 
         {/* Issue Cards */}
         <section className="flex flex-col gap-3 w-full">
           {!user ? (
-            <div className="bg-surface-container-lowest rounded-xl p-6 text-center shadow-sm space-y-3">
-              <p className="text-sm font-medium text-on-surface">
+            <div className="bg-card rounded-2xl border border-line p-6 text-center shadow-card space-y-3">
+              <p className="text-sm font-medium text-ink">
                 Sign in to view your reported issues.
               </p>
               <button
                 type="button"
                 onClick={() => onOpenAuth("Verify your mobile number to view your reported issues.")}
-                className="px-4 py-2 rounded-lg bg-primary text-on-primary text-xs font-semibold"
+                className="min-h-[44px] px-5 rounded-xl bg-civic hover:bg-civic-hover text-white text-xs font-semibold mobile-pressable"
               >
                 Sign In
               </button>
@@ -261,99 +252,111 @@ export const MyActivityPage: React.FC<MyActivityPageProps> = ({
           ) : loading ? (
             <div className="space-y-3 animate-pulse">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="h-28 rounded-xl bg-surface-container" />
+                <div key={i} className="h-28 rounded-2xl bg-subtle border border-line" />
               ))}
             </div>
-          ) : filtered.length === 0 ? (
-            <div className="bg-surface-container-lowest rounded-xl p-6 text-center text-sm text-on-surface-variant shadow-sm">
+          ) : paged.length === 0 ? (
+            <div className="bg-card rounded-2xl border border-line p-6 text-center text-sm text-ink-muted shadow-card">
               {tab === "reports"
                 ? "No active reports found."
                 : tab === "supported"
-                ? "No issues with community support yet."
-                : "No issues awaiting citizen verification."}
+                  ? "No issues with community support yet."
+                  : "No issues awaiting citizen verification."}
             </div>
           ) : (
-            filtered.map((issue) => (
-              <article
-                key={issue.semanticIssueId}
-                onClick={() =>
-                  navigate(`/issue/${issue.semanticIssueId}`)
-                }
-                className="bg-surface-container-lowest rounded-xl p-4 shadow-sm flex gap-4 items-start cursor-pointer hover:shadow-md transition-shadow"
-              >
-                {issue.thumbnailUrl ? (
-                  <img
-                    src={issue.thumbnailUrl}
-                    alt={issue.subcategory}
-                    className="w-20 h-20 rounded-lg object-cover shrink-0 bg-surface-container"
-                  />
-                ) : (
-                  <div className="w-20 h-20 rounded-lg shrink-0 bg-surface-container flex items-center justify-center text-on-surface-variant">
-                    <span className="material-symbols-outlined text-[24px]">image</span>
-                  </div>
-                )}
-                <div className="flex flex-col flex-1 min-w-0 gap-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-medium text-on-surface-variant tracking-wide truncate">
-                      {issue.semanticIssueId}
-                    </span>
-                    <StatusBadge status={issue.status} compact />
-                  </div>
-
-                  <h3 className="font-heading text-base font-semibold text-on-surface truncate">
-                    {issue.subcategory}
-                  </h3>
-
-                  <div className="flex items-center gap-1 text-on-surface-variant">
-                    <span className="material-symbols-outlined text-[15px] shrink-0">
-                      location_on
-                    </span>
-                    <span className="text-xs truncate">
-                      {issue.reportedAddress}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <button
-                      type="button"
-                      disabled={issue.hasCurrentUserSupported}
-                      onClick={(e) =>
-                        handleSupport(e, issue.semanticIssueId)
-                      }
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                        issue.hasCurrentUserSupported
-                          ? "bg-secondary-container text-on-secondary-container"
-                          : "bg-surface-container-low text-on-surface-variant hover:bg-secondary-container hover:text-on-secondary-container"
-                      }`}
-                    >
-                      <span className="material-symbols-outlined text-[16px]">
-                        arrow_upward
+            <>
+              {paged.map((issue) => (
+                <article
+                  key={issue.semanticIssueId}
+                  onClick={() => navigate(`/issue/${issue.semanticIssueId}`)}
+                  className="bg-card rounded-2xl border border-line p-3.5 sm:p-4 shadow-card flex gap-3.5 items-start cursor-pointer hover:border-line-strong transition-colors mobile-pressable"
+                >
+                  <ActivityThumb src={issue.thumbnailUrl} alt={issue.subcategory} />
+                  <div className="flex flex-col flex-1 min-w-0 gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-medium text-ink-muted tracking-wide truncate tabular-nums">
+                        {issue.semanticIssueId}
                       </span>
-                      <span className="tabular-nums">
-                        {issue.supportCount} supporters
-                      </span>
-                    </button>
+                      <StatusBadge status={issue.status} compact />
+                    </div>
 
-                    {issue.status === "PENDING_CITIZEN_VOTE" ? (
+                    <h3 className="font-heading text-sm sm:text-base font-semibold text-ink truncate">
+                      {issue.subcategory}
+                    </h3>
+
+                    <div className="flex items-center gap-1 text-ink-muted">
+                      <span className="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">
+                        location_on
+                      </span>
+                      <span className="text-xs truncate">{issue.reportedAddress}</span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate(`/vote/${issue.semanticIssueId}`);
-                        }}
-                        className="px-3 py-1 rounded-lg bg-secondary text-on-secondary text-xs font-semibold hover:bg-on-secondary-fixed-variant transition-colors"
+                        disabled={issue.hasCurrentUserSupported}
+                        onClick={(e) => handleSupport(e, issue.semanticIssueId)}
+                        className={`inline-flex items-center gap-1.5 min-h-[34px] px-2.5 rounded-lg text-xs font-semibold transition-colors ${
+                          issue.hasCurrentUserSupported
+                            ? "bg-civic-soft text-civic-deep"
+                            : "bg-subtle text-ink-secondary hover:bg-civic-soft hover:text-civic-deep"
+                        }`}
                       >
-                        Verify &amp; Vote
+                        <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                          arrow_upward
+                        </span>
+                        <span className="tabular-nums">
+                          {issue.supportCount} supporters
+                        </span>
                       </button>
-                    ) : (
-                      <span className="text-[11px] font-medium text-on-surface-variant">
-                        AI SLA {issue.aiEstimatedHours}h
-                      </span>
-                    )}
+
+                      {issue.status === "PENDING_CITIZEN_VOTE" ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/vote/${issue.semanticIssueId}`);
+                          }}
+                          className="min-h-[34px] px-3 rounded-lg bg-civic hover:bg-civic-hover text-white text-xs font-semibold transition-colors mobile-pressable"
+                        >
+                          Verify &amp; Vote
+                        </button>
+                      ) : (
+                        <span className="text-[11px] font-mono text-ink-muted tabular-nums">
+                          SLA {issue.aiEstimatedHours}h
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              ))}
+
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between pt-2 text-xs text-ink-muted">
+                  <span className="tabular-nums">
+                    Page {page} of {totalPages}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="min-h-[36px] px-3 rounded-lg bg-card border border-line text-ink font-medium disabled:opacity-40"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      className="min-h-[36px] px-3 rounded-lg bg-card border border-line text-ink font-medium disabled:opacity-40"
+                    >
+                      Next
+                    </button>
                   </div>
                 </div>
-              </article>
-            ))
+              )}
+            </>
           )}
         </section>
       </main>

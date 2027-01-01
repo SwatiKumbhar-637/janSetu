@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   isAllowedGovEmail,
   saveAuthSession,
@@ -138,32 +138,44 @@ export const DeptLoginPage: React.FC = () => {
   };
 
   return (
-    <div className="bg-surface-container-lowest text-on-surface antialiased min-h-screen flex flex-col lg:flex-row overflow-x-hidden">
-      <main className="w-full lg:w-[60%] bg-surface-container-lowest flex flex-col justify-between min-h-screen p-6 sm:p-8 lg:p-10">
-        <header className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-primary-container flex items-center justify-center text-on-primary shadow-sm shrink-0">
-            <span className="material-symbols-outlined text-[20px]">account_balance</span>
+    <div className="bg-canvas text-ink antialiased min-h-[100dvh] flex flex-col lg:flex-row overflow-x-clip">
+      <main className="w-full lg:w-[60%] bg-card flex flex-col justify-between min-h-[100dvh] p-6 sm:p-8 lg:p-10">
+        <header className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-civic flex items-center justify-center text-white shrink-0">
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                account_balance
+              </span>
+            </div>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-display text-lg font-semibold text-ink tracking-tight">
+                JanSetu
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-civic-soft text-civic-deep border border-civic-border text-[11px] font-semibold tracking-wide">
+                DEPT PORTAL
+              </span>
+            </div>
           </div>
-          <span className="font-headline-sm text-headline-sm text-on-surface tracking-tight">
-            JanSetu
-          </span>
-          <span className="px-2.5 py-0.5 rounded-full bg-primary-fixed text-primary font-label-md text-label-md">
-            DEPT PORTAL
-          </span>
+          <Link
+            to="/"
+            className="text-xs font-medium text-ink-muted hover:text-ink transition-colors whitespace-nowrap"
+          >
+            All Portals
+          </Link>
         </header>
 
         <div className="w-full max-w-[400px] mx-auto my-auto py-8">
           <div className="mb-6">
-            <h1 className="font-headline-lg text-headline-lg text-on-surface mb-1.5">
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-ink mb-1">
               Welcome back
             </h1>
-            <p className="font-body-md text-body-md text-on-surface-variant">
+            <p className="text-sm text-ink-muted">
               Sign in with your verified official government email.
             </p>
           </div>
 
           <div
-            className="grid grid-cols-2 p-1 rounded-lg bg-surface-container-low border border-outline-variant/60 mb-6"
+            className="grid grid-cols-2 p-1 rounded-lg bg-subtle border border-line mb-6"
             role="tablist"
           >
             <button
@@ -174,10 +186,10 @@ export const DeptLoginPage: React.FC = () => {
                 setActiveTab("email");
                 setErrorMsg(null);
               }}
-              className={`py-1.5 px-3 rounded-md font-label-lg text-label-lg transition-all ${
+              className={`py-1.5 px-3 rounded-md text-xs font-medium transition-colors ${
                 activeTab === "email"
-                  ? "bg-surface-container-lowest text-on-surface shadow-sm"
-                  : "text-on-surface-variant hover:text-on-surface"
+                  ? "bg-card text-ink shadow-card"
+                  : "text-ink-muted hover:text-ink"
               }`}
             >
               Email OTP
@@ -190,10 +202,10 @@ export const DeptLoginPage: React.FC = () => {
                 setActiveTab("parichay");
                 setErrorMsg(null);
               }}
-              className={`py-1.5 px-3 rounded-md font-label-lg text-label-lg transition-all ${
+              className={`py-1.5 px-3 rounded-md text-xs font-medium transition-colors ${
                 activeTab === "parichay"
-                  ? "bg-surface-container-lowest text-on-surface shadow-sm"
-                  : "text-on-surface-variant hover:text-on-surface"
+                  ? "bg-card text-ink shadow-card"
+                  : "text-ink-muted hover:text-ink"
               }`}
             >
               Parichay SSO
@@ -203,16 +215,18 @@ export const DeptLoginPage: React.FC = () => {
           {errorMsg && (
             <div
               role="alert"
-              className="mb-4 px-3.5 py-2.5 rounded-lg bg-error-container/50 border border-error/40 text-error font-body-sm text-body-sm flex items-start gap-2"
+              className="mb-4 px-3.5 py-2.5 rounded-lg bg-danger-soft border border-danger-border text-danger-dark text-xs flex items-start gap-2"
             >
-              <span className="material-symbols-outlined text-[18px] shrink-0 mt-0.5">error</span>
+              <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5" aria-hidden="true">
+                error
+              </span>
               <span>{errorMsg}</span>
             </div>
           )}
 
           {infoMsg && (
-            <div className="mb-4 px-3.5 py-2.5 rounded-lg bg-tertiary-fixed/40 border border-tertiary/30 text-tertiary font-body-sm text-body-sm flex items-start gap-2">
-              <span className="material-symbols-outlined text-[18px] shrink-0 mt-0.5">
+            <div className="mb-4 px-3.5 py-2.5 rounded-lg bg-success-soft border border-success-border text-success-dark text-xs flex items-start gap-2">
+              <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5" aria-hidden="true">
                 check_circle
               </span>
               <span>{infoMsg}</span>
@@ -221,14 +235,14 @@ export const DeptLoginPage: React.FC = () => {
 
           {activeTab === "parichay" ? (
             <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant text-on-surface-variant font-body-sm text-body-sm">
+              <div className="p-4 rounded-xl bg-canvas border border-line text-ink-muted text-xs leading-relaxed">
                 Government Parichay SSO integration is provisioned by the State Admin. Please sign
                 in using Email OTP until SSO federation is activated for your district.
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab("email")}
-                className="w-full py-2.5 px-4 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg transition-colors shadow-sm"
+                className="civic-btn-primary w-full h-10"
               >
                 Use Email OTP Sign In
               </button>
@@ -238,11 +252,11 @@ export const DeptLoginPage: React.FC = () => {
               <div>
                 <label
                   htmlFor="official-email"
-                  className="block font-label-lg text-label-lg text-on-surface mb-1.5"
+                  className="block text-xs font-medium text-ink-secondary mb-1.5"
                 >
                   Official Email
                 </label>
-                <div className="flex rounded-lg border border-outline-variant bg-surface-container-lowest overflow-hidden focus-within:border-primary-container focus-within:ring-2 focus-within:ring-primary-fixed transition-all">
+                <div className="flex items-center gap-2">
                   <input
                     id="official-email"
                     type="email"
@@ -253,33 +267,37 @@ export const DeptLoginPage: React.FC = () => {
                     }}
                     placeholder="name@gov.in or pd.weh@nhai.org"
                     autoComplete="email"
-                    className="w-full min-w-0 px-3.5 py-2.5 border-0 bg-transparent font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant/60 focus:ring-0 focus:outline-none"
+                    className="flex-1 min-w-0 h-10 px-3 rounded-lg bg-card border border-line text-sm text-ink placeholder:text-ink-dim focus:outline-none focus:border-civic focus:ring-2 focus:ring-civic-soft transition-colors"
                   />
                   <button
                     type="button"
                     disabled={sendingOtp}
                     onClick={handleSendOtp}
-                    className={`px-4 py-2.5 text-on-primary font-label-lg text-label-lg whitespace-nowrap transition-colors shrink-0 disabled:opacity-60 ${
+                    className={`h-10 px-4 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 disabled:opacity-60 ${
                       otpSent && countdownSec > 0
-                        ? "bg-tertiary hover:bg-tertiary"
-                        : "bg-primary-container hover:bg-primary"
+                        ? "bg-success text-white hover:opacity-95"
+                        : "bg-civic hover:bg-civic-hover text-white"
                     }`}
                   >
-                    {sendingOtp ? "Sending..." : otpSent && countdownSec > 0 ? "OTP Sent" : "Send OTP"}
+                    {sendingOtp
+                      ? "Sending..."
+                      : otpSent && countdownSec > 0
+                        ? "OTP Sent"
+                        : "Send OTP"}
                   </button>
                 </div>
-                <p className="mt-1.5 font-body-sm text-body-sm text-on-surface-variant">
+                <p className="mt-1.5 text-xs text-ink-muted">
                   Allowlisted domains: .gov.in, .nic.in, nhai.org
                 </p>
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="font-label-lg text-label-lg text-on-surface">
+                  <label className="text-xs font-medium text-ink-secondary">
                     One-Time Password
                   </label>
                   {countdownSec > 0 ? (
-                    <span className="font-label-md text-label-md text-on-surface-variant tabular-nums">
+                    <span className="font-mono text-xs text-civic tabular-nums">
                       Expires in {formatCountdown(countdownSec)}
                     </span>
                   ) : (
@@ -287,13 +305,13 @@ export const DeptLoginPage: React.FC = () => {
                       type="button"
                       disabled={sendingOtp || !email.trim()}
                       onClick={handleSendOtp}
-                      className="font-label-md text-label-md text-primary hover:underline disabled:opacity-50"
+                      className="text-xs font-medium text-civic hover:underline disabled:opacity-50"
                     >
                       {otpSent ? "Resend OTP" : "Request OTP"}
                     </button>
                   )}
                 </div>
-                <div className="grid grid-cols-6 gap-2 sm:gap-2.5">
+                <div className="grid grid-cols-6 gap-2">
                   {otp.map((digit, idx) => (
                     <input
                       key={idx}
@@ -302,64 +320,63 @@ export const DeptLoginPage: React.FC = () => {
                       }}
                       type="text"
                       inputMode="numeric"
+                      autoComplete={idx === 0 ? "one-time-code" : "off"}
                       maxLength={1}
                       value={digit}
                       placeholder="•"
+                      aria-label={`OTP digit ${idx + 1}`}
                       onPaste={idx === 0 ? handleOtpPaste : undefined}
                       onChange={(e) => handleOtpChange(idx, e.target.value)}
                       onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                      className="w-full h-11 text-center rounded-lg border border-outline-variant bg-surface-container-lowest font-label-mono text-headline-sm text-on-surface tabular-nums focus:border-primary-container focus:ring-2 focus:ring-primary-fixed focus:outline-none transition-all"
+                      className="w-full h-11 text-center rounded-lg border border-line bg-card font-mono text-base font-semibold text-ink tabular-nums placeholder:text-ink-dim focus:border-civic focus:ring-2 focus:ring-civic-soft focus:outline-none transition-colors"
                     />
                   ))}
                 </div>
               </div>
 
               <div className="flex items-center justify-between pt-0.5">
-                <label className="inline-flex items-center gap-2 cursor-pointer">
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={rememberDevice}
                     onChange={(e) => setRememberDevice(e.target.checked)}
-                    className="w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-primary-fixed"
+                    className="w-4 h-4 rounded border-line-strong text-civic focus:ring-civic-soft"
                   />
-                  <span className="font-body-sm text-body-sm text-on-surface-variant">
-                    Remember this device for 12h
-                  </span>
+                  <span className="text-xs text-ink-muted">Remember this device for 12h</span>
                 </label>
-                <a
-                  href="#need-access"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setInfoMsg("Contact your State Administrator to provision your department email.");
-                  }}
-                  className="font-label-md text-label-md text-primary hover:underline"
+                <button
+                  type="button"
+                  onClick={() =>
+                    setInfoMsg("Contact your State Administrator to provision your department email.")
+                  }
+                  className="text-xs font-medium text-civic hover:underline"
                 >
                   Need access?
-                </a>
+                </button>
               </div>
 
               <button
                 type="submit"
                 disabled={verifying}
-                className="w-full py-2.5 px-4 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg transition-colors shadow-sm disabled:opacity-60"
+                className="civic-btn-primary w-full h-10 disabled:opacity-60"
               >
                 {verifying ? "Verifying..." : "Verify & Sign In"}
               </button>
 
               <div className="relative flex items-center py-1">
-                <div className="flex-grow border-t border-outline-variant/70" />
-                <span className="flex-shrink mx-3 font-label-md text-label-md text-on-surface-variant">
+                <div className="flex-grow border-t border-line" />
+                <span className="flex-shrink mx-3 text-[11px] font-medium text-ink-dim uppercase">
                   OR
                 </span>
-                <div className="flex-grow border-t border-outline-variant/70" />
+                <div className="flex-grow border-t border-line" />
               </div>
 
               <button
                 type="button"
                 onClick={() => setActiveTab("parichay")}
-                className="w-full py-2.5 px-4 rounded-lg bg-surface-container-lowest hover:bg-surface-container-low border border-outline-variant text-on-surface font-label-lg text-label-lg transition-colors flex items-center justify-center gap-2"
+                className="civic-btn-secondary w-full h-10"
               >
-                <span className="material-symbols-outlined text-[18px] text-primary">
+                <span className="material-symbols-outlined text-[16px] text-civic" aria-hidden="true">
                   verified_user
                 </span>
                 <span>Continue with Government Parichay ID</span>
@@ -368,83 +385,58 @@ export const DeptLoginPage: React.FC = () => {
           )}
         </div>
 
-        <div className="h-4" />
+        <div className="h-4 hidden lg:block" />
       </main>
 
-      <aside
-        className="w-full lg:w-[40%] bg-surface-container-low border-t lg:border-t-0 lg:border-l border-outline-variant flex flex-col justify-between p-6 sm:p-8 lg:p-12"
-        style={{
-          backgroundImage: "radial-gradient(#c3c6d7 1px, transparent 1px)",
-          backgroundSize: "20px 20px",
-        }}
-      >
-        <div className="my-auto space-y-8">
+      <aside className="w-full lg:w-[40%] bg-canvas border-t lg:border-t-0 lg:border-l border-line flex flex-col justify-between p-6 sm:p-8 lg:p-12 lg:min-h-[100dvh]">
+        <div className="my-auto max-w-[420px] mx-auto w-full space-y-6">
           <div>
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-surface-container-lowest border border-outline-variant font-label-md text-label-md text-on-surface-variant mb-4">
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-card border border-line text-[11px] font-semibold tracking-wide text-ink-secondary mb-4">
               DEPARTMENT HEAD PORTAL
             </span>
-            <h2 className="font-headline-lg text-headline-lg text-on-surface leading-tight">
+            <h2 className="font-display text-2xl font-semibold tracking-tight text-ink leading-snug">
               Unified governance across every district office.
             </h2>
           </div>
 
-          <div className="space-y-3.5">
-            <div className="p-4 rounded-xl bg-surface-container-lowest border border-outline-variant flex items-start gap-3.5">
-              <div className="w-9 h-9 rounded-lg bg-primary-fixed flex items-center justify-center text-primary shrink-0">
-                <span className="material-symbols-outlined text-[20px]">domain</span>
+          <div className="space-y-3">
+            {[
+              {
+                icon: "domain",
+                title: "Office-Level Control",
+                desc: "Manage taluka and district workflows, officer rosters, and citizen escalations from one console.",
+              },
+              {
+                icon: "shield_lock",
+                title: "Verified .gov.in / .nic.in Access",
+                desc: "Enforced domain verification with Parichay SSO and time-bound OTP session security.",
+              },
+              {
+                icon: "monitoring",
+                title: "Real-Time SLA Oversight",
+                desc: "Track grievance resolution timelines and service-level compliance across departments.",
+              },
+            ].map((item) => (
+              <div key={item.title} className="civic-card p-4 flex items-start gap-3.5">
+                <div className="w-9 h-9 rounded-lg bg-civic-soft flex items-center justify-center text-civic shrink-0">
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-ink">{item.title}</h3>
+                  <p className="text-xs text-ink-muted mt-0.5 leading-relaxed">{item.desc}</p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-label-lg text-label-lg text-on-surface">
-                  Office-Level Control
-                </h3>
-                <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
-                  Manage taluka and district workflows, officer rosters, and citizen escalations
-                  from one console.
-                </p>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl bg-surface-container-lowest border border-outline-variant flex items-start gap-3.5">
-              <div className="w-9 h-9 rounded-lg bg-primary-fixed flex items-center justify-center text-primary shrink-0">
-                <span className="material-symbols-outlined text-[20px]">shield_lock</span>
-              </div>
-              <div>
-                <h3 className="font-label-lg text-label-lg text-on-surface">
-                  Verified .gov.in / .nic.in Access
-                </h3>
-                <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
-                  Enforced domain verification with Parichay SSO and time-bound OTP session
-                  security.
-                </p>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl bg-surface-container-lowest border border-outline-variant flex items-start gap-3.5">
-              <div className="w-9 h-9 rounded-lg bg-primary-fixed flex items-center justify-center text-primary shrink-0">
-                <span className="material-symbols-outlined text-[20px]">monitoring</span>
-              </div>
-              <div>
-                <h3 className="font-label-lg text-label-lg text-on-surface">
-                  Real-Time SLA Oversight
-                </h3>
-                <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
-                  Track grievance resolution timelines and service-level compliance across
-                  departments.
-                </p>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
 
-        <footer className="pt-8 flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant/60">
-          <span className="font-body-sm text-body-sm text-on-surface-variant">
-            Government of Maharashtra • Civic Ops Suite
-          </span>
-          <div className="inline-flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-tertiary" />
-            <span className="font-label-md text-label-md text-tertiary">
-              All systems operational
-            </span>
+        <footer className="pt-6 mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line max-w-[420px] mx-auto w-full">
+          <span className="text-xs text-ink-muted">Government of Maharashtra · Civic Ops Suite</span>
+          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-success">
+            <span className="w-2 h-2 rounded-full bg-success" aria-hidden="true" />
+            All systems operational
           </div>
         </footer>
       </aside>

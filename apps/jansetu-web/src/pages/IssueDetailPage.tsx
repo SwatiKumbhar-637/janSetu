@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import L from "leaflet";
 import { MapContainer, TileLayer, useMap } from "react-leaflet";
 import { useNavigate, useParams } from "react-router-dom";
+import { motion } from "motion/react";
 import { extractApiError } from "../config/apiClient";
 import { CIVIC_CATEGORIES } from "../constants/categories";
 import {
@@ -30,7 +31,7 @@ const MiniMapPin: React.FC<{ lat: number; lng: number }> = ({ lat, lng }) => {
   const map = useMap();
   useEffect(() => {
     const icon = L.divIcon({
-      html: `<div style="width:32px;height:32px;border-radius:9999px;background:#ba1a1a;color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,0.3);"><span class="material-symbols-outlined" style="font-size:18px;font-variation-settings:'FILL' 1;">location_on</span></div>`,
+      html: `<div style="width:32px;height:32px;border-radius:9999px;background:#DC2626;color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(15,23,42,0.28);"><span class="material-symbols-outlined" style="font-size:18px;font-variation-settings:'FILL' 1;">location_on</span></div>`,
       className: "jansetu-pin-icon",
       iconSize: [32, 32],
       iconAnchor: [16, 16],
@@ -62,6 +63,9 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
   const [supporting, setSupporting] = useState(false);
   const [approvingFix, setApprovingFix] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [heroErr, setHeroErr] = useState(false);
+  const [beforeThumbErr, setBeforeThumbErr] = useState(false);
+  const [afterThumbErr, setAfterThumbErr] = useState(false);
 
   const handleApproveFix = async () => {
     if (!issue) return;
@@ -90,6 +94,9 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
     try {
       const data = await fetchIssueDetails(semanticId);
       setIssue(data);
+      setHeroErr(false);
+      setBeforeThumbErr(false);
+      setAfterThumbErr(false);
     } catch (err) {
       const parsed = extractApiError(err);
       onApiError(parsed.message, parsed.code, parsed.correlationId);
@@ -99,7 +106,7 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
   }, [semanticId, onApiError]);
 
   useEffect(() => {
-    loadIssue();
+    void loadIssue();
   }, [loadIssue]);
 
   useEffect(() => {
@@ -152,7 +159,13 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
   const findTimeline = (...statuses: string[]) =>
     [...timeline].reverse().find((t) => statuses.includes(t.status));
   const ackEntry = findTimeline("ACKNOWLEDGED");
-  const assignedEntry = findTimeline("WORK_ASSIGNED", "WORK_IN_PROGRESS", "BLOCKED_DEPENDENCY", "ESTIMATE_PENDING", "BUDGET_APPROVED");
+  const assignedEntry = findTimeline(
+    "WORK_ASSIGNED",
+    "WORK_IN_PROGRESS",
+    "BLOCKED_DEPENDENCY",
+    "ESTIMATE_PENDING",
+    "BUDGET_APPROVED"
+  );
   const resolvedEntry = findTimeline("CLOSED_AI_VERIFIED", "PENDING_CITIZEN_VOTE", "CLOSED");
 
   const isPostReport = Boolean(issue && statusStr !== "REPORTED");
@@ -204,8 +217,8 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
           detail: ackEntry
             ? `${ackEntry.note || "Acknowledged"} · ${new Date(ackEntry.timestamp).toLocaleString()}`
             : issue.viewedAt || isPostReport
-            ? "Office Head reviewed & queued for action"
-            : "Awaiting Department / Office Head sign-off",
+              ? "Office Head reviewed & queued for action"
+              : "Awaiting Department / Office Head sign-off",
           done: Boolean(ackEntry || issue.viewedAt || isPostReport),
           active: !ackEntry && !issue.viewedAt && statusStr === "REPORTED",
         },
@@ -214,17 +227,17 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
             statusStr === "BLOCKED_DEPENDENCY"
               ? "Blocked on Inter-Dept Dependency"
               : statusStr === "ESTIMATE_PENDING"
-              ? "Estimate / Tender Pending"
-              : statusStr === "BUDGET_APPROVED"
-              ? "Budget Approved · Work Ready"
-              : statusStr === "REOPENED"
-              ? "Reopened by Citizen"
-              : "Work Assigned / In Progress",
+                ? "Estimate / Tender Pending"
+                : statusStr === "BUDGET_APPROVED"
+                  ? "Budget Approved · Work Ready"
+                  : statusStr === "REOPENED"
+                    ? "Reopened by Citizen"
+                    : "Work Assigned / In Progress",
           detail: assignedEntry
             ? `${assignedEntry.note || assignedEntry.status} · ${new Date(assignedEntry.timestamp).toLocaleString()}`
             : issue.delegatedToName
-            ? `Delegated to ${issue.delegatedToName}`
-            : "Pending JE assignment",
+              ? `Delegated to ${issue.delegatedToName}`
+              : "Pending JE assignment",
           done:
             statusStr === "WORK_IN_PROGRESS" ||
             statusStr === "BUDGET_APPROVED" ||
@@ -243,8 +256,8 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
           detail: resolvedEntry
             ? `${resolvedEntry.note || "After-repair proof verified"} · ${new Date(resolvedEntry.timestamp).toLocaleString()}`
             : issue.afterMedia
-            ? `Geofenced ${issue.afterMedia.geofenceDistanceMeters ?? 1.2}m proof uploaded`
-            : "Awaiting ≤30m geofenced After media",
+              ? `Geofenced ${issue.afterMedia.geofenceDistanceMeters ?? 1.2}m proof uploaded`
+              : "Awaiting ≤30m geofenced After media",
           done: isProofSubmitted,
           active: isWorkActiveOrDone && !isProofSubmitted,
         },
@@ -256,8 +269,8 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
           detail: issue.voting
             ? `${issue.voting.currentApprovalRate}% approval (${issue.voting.votesYes} Yes / ${issue.voting.votesNo} No)`
             : statusStr === "CLOSED_AI_VERIFIED"
-            ? "Approve or Dispute with live photo within 48h"
-            : "48h Democratic ballot opens after repair",
+              ? "Approve or Dispute with live photo within 48h"
+              : "48h Democratic ballot opens after repair",
           done: statusStr === "CLOSED",
           active:
             statusStr === "PENDING_CITIZEN_VOTE" ||
@@ -265,9 +278,7 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
         },
         {
           label: "Resolved & Closed",
-          detail: isClosed
-            ? "Verified & closed"
-            : "Removed permanently from active map",
+          detail: isClosed ? "Verified & closed" : "Removed permanently from active map",
           done: isClosed,
         },
       ]
@@ -276,8 +287,7 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
   const completedSteps = lifecycleSteps.filter((s) => s.done).length;
 
   return (
-    <div className="bg-surface text-on-surface min-h-screen flex flex-col">
-      {/* Stitch Stack Header (matching issue_details.jpg & officer_red_flag_workflow.png) */}
+    <div className="bg-canvas text-ink min-h-[100dvh] flex flex-col">
       <StitchHeader
         variant="stack"
         title="Issue Details"
@@ -293,16 +303,16 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
                 type="button"
                 onClick={handleShare}
                 title="Copy tracking URL"
-                className="w-8 h-8 rounded-full bg-surface-container-lowest border border-outline-variant/50 flex items-center justify-center text-on-surface-variant hover:text-primary"
+                aria-label="Copy tracking URL"
+                className="w-10 h-10 rounded-full bg-card border border-line flex items-center justify-center text-ink-secondary hover:text-ink mobile-pressable"
               >
-                <span className="material-symbols-outlined text-[17px]">
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   {copiedShare ? "check" : "share"}
                 </span>
               </button>
 
               {issue.status === "RED_FLAGGED" && (
-                <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-fraud-crimson text-white shadow-sm text-xs font-bold animate-pulse">
-                  <span>🚩</span>
+                <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-error text-white text-xs font-semibold">
                   <span>Flagged</span>
                 </div>
               )}
@@ -314,29 +324,40 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
       <main className="w-full max-w-2xl mx-auto px-4 pt-20 pb-28 space-y-4">
         {loading || !issue ? (
           <div className="space-y-4 animate-pulse">
-            <div className="h-56 rounded-xl bg-surface-container" />
-            <div className="h-32 rounded-xl bg-surface-container" />
-            <div className="h-44 rounded-xl bg-surface-container" />
+            <div className="aspect-[16/10] rounded-2xl bg-subtle border border-line" />
+            <div className="h-32 rounded-2xl bg-subtle border border-line" />
+            <div className="h-44 rounded-2xl bg-subtle border border-line" />
           </div>
         ) : (
           <>
-            {/* Top Complaint Photograph / Video & Status Overlay (Stitch issue_details.jpg) */}
-            <div className="relative w-full h-56 sm:h-64 rounded-xl overflow-hidden shadow-md bg-surface-container">
+            {/* Hero Complaint Photo / Video */}
+            <div className="relative w-full aspect-[16/10] rounded-2xl overflow-hidden shadow-card border border-line bg-ink">
               {issue.beforeMedia.type === "VIDEO" ? (
                 <video
                   src={issue.beforeMedia.url}
                   poster={issue.beforeMedia.thumbnail}
                   controls
+                  playsInline
                   className="w-full h-full object-cover"
                 />
-              ) : (
+              ) : !heroErr && issue.beforeMedia.url ? (
                 <img
                   src={issue.beforeMedia.url}
                   alt={issue.subcategory}
+                  width={800}
+                  height={500}
+                  onError={() => setHeroErr(true)}
                   className="w-full h-full object-cover"
                 />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-xs text-ink-dim">
+                  <span className="material-symbols-outlined text-[28px]" aria-hidden="true">
+                    broken_image
+                  </span>
+                  <span>Complaint image unavailable</span>
+                </div>
               )}
-              <div className="absolute inset-0 bg-gradient-to-t from-primary/85 via-primary/20 to-transparent pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/20 to-transparent pointer-events-none" />
 
               <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
                 <StatusBadge status={issue.status} />
@@ -344,27 +365,26 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
               </div>
 
               <div className="absolute bottom-3 left-3 right-3">
-                <span className="font-mono text-[11px] font-semibold text-primary-fixed uppercase tracking-wider">
+                <span className="font-mono text-[11px] font-semibold text-civic-soft uppercase tracking-wider tabular-nums">
                   {issue.semanticIssueId} · Reported{" "}
                   {new Date(issue.createdAt).toLocaleDateString()}
                 </span>
-                <h2 className="font-heading text-xl font-bold text-on-primary line-clamp-2 leading-tight mt-0.5">
+                <h2 className="font-heading text-lg sm:text-xl font-bold text-white line-clamp-2 leading-tight mt-0.5">
                   {issue.subcategory} — {issue.reportedAddress}
                 </h2>
               </div>
             </div>
 
-            {/* State B Crimson Red Flag Banner (Stitch officer_red_flag_workflow.png) */}
             {issue.status === "RED_FLAGGED" && (
-              <div className="rounded-xl bg-gradient-to-r from-fraud-crimson to-fraud-crimson-dark p-3.5 text-white shadow-sm flex items-center gap-3">
-                <span className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-[18px]">
+              <div className="rounded-2xl bg-error p-3.5 text-white shadow-card flex items-center gap-3">
+                <span className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                     warning
                   </span>
                 </span>
                 <div className="text-xs leading-snug">
-                  <p className="font-bold">
-                    🚩 Marked as Suspected Fake by Department — Under Admin Review
+                  <p className="font-semibold">
+                    Marked as Suspected Fake by Department — Under Admin Review
                   </p>
                   {issue.redFlag && (
                     <p className="text-rose-100 mt-0.5">
@@ -375,10 +395,9 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
               </div>
             )}
 
-            {/* DLP Recurrence & Tier-4 X Escalation Badges */}
             {issue.dlpFlagged && (
-              <div className="rounded-xl bg-tertiary-fixed px-3.5 py-2.5 text-on-tertiary-fixed text-xs font-semibold flex items-center gap-2">
-                <span className="material-symbols-outlined text-[18px]">
+              <div className="rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-amber-900 text-xs font-medium flex items-center gap-2">
+                <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
                   replay
                 </span>
                 <span>
@@ -393,30 +412,28 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
                 href={issue.socialMediaPostUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container transition-colors"
+                className="flex items-center justify-between px-4 py-3 rounded-2xl bg-ink text-white text-xs font-semibold hover:opacity-95 transition-opacity"
               >
                 <span>Tier-4 Publicly Escalated on X / Twitter</span>
-                <span className="text-primary-fixed font-bold">View Post</span>
+                <span className="text-civic-soft font-semibold">View Post ↗</span>
               </a>
             )}
 
-            {/* Category & Routed Department Tags */}
+            {/* Category & Routed Department Metadata */}
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3 py-1.5 rounded-lg bg-surface-container-high text-on-surface text-xs font-semibold">
+              <span className="px-3 py-1.5 rounded-lg bg-card border border-line text-ink text-xs font-medium">
                 {CIVIC_CATEGORIES[issue.departmentCode].fullName}
               </span>
-
-              <span className="px-3 py-1.5 rounded-lg bg-secondary-container text-on-secondary-container text-xs font-semibold">
+              <span className="px-3 py-1.5 rounded-lg bg-civic-soft border border-civic-border text-civic-deep text-xs font-medium">
                 {issue.responsibleOffice}
               </span>
-
-              <span className="px-3 py-1.5 rounded-lg bg-tertiary-fixed text-on-tertiary-fixed text-xs font-semibold">
-                Target SLA: {issue.aiEstimatedHours} Hours
+              <span className="px-3 py-1.5 rounded-lg bg-subtle border border-line text-ink-secondary text-xs font-mono tabular-nums">
+                Target SLA: {issue.aiEstimatedHours}h
               </span>
             </div>
 
-            {/* Location Mini-Map Preview Card (Exact Stitch layout) */}
-            <div className="w-full rounded-xl bg-surface-container-lowest shadow-card overflow-hidden flex flex-col">
+            {/* Location Mini-Map Preview */}
+            <div className="w-full rounded-2xl bg-card border border-line shadow-card overflow-hidden flex flex-col">
               <div className="w-full h-36 relative">
                 <MapContainer
                   center={[issue.latitude, issue.longitude]}
@@ -430,19 +447,18 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
                   <MiniMapPin lat={issue.latitude} lng={issue.longitude} />
                 </MapContainer>
               </div>
-              <div className="p-4 flex items-center justify-between gap-3 bg-surface-container-lowest">
+              <div className="p-3.5 sm:p-4 flex items-center justify-between gap-3 border-t border-line">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-surface-container-low flex items-center justify-center shrink-0">
-                    <span className="material-symbols-outlined text-[20px] text-primary">
+                  <div className="w-9 h-9 rounded-lg bg-subtle border border-line flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined text-[19px] text-civic" aria-hidden="true">
                       my_location
                     </span>
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <span className="font-mono text-xs font-semibold text-on-surface truncate tabular-nums">
-                      {issue.latitude.toFixed(4)}° N,{" "}
-                      {issue.longitude.toFixed(4)}° E
+                    <span className="font-mono text-xs font-semibold text-ink truncate tabular-nums">
+                      {issue.latitude.toFixed(4)}° N, {issue.longitude.toFixed(4)}° E
                     </span>
-                    <span className="text-xs text-on-surface-variant truncate">
+                    <span className="text-xs text-ink-muted truncate">
                       {issue.reportedAddress}
                     </span>
                   </div>
@@ -451,82 +467,84 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
                   href={`https://maps.google.com/?q=${issue.latitude},${issue.longitude}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="px-3 py-2 rounded-lg bg-surface-container-low text-primary text-xs font-semibold shrink-0 hover:bg-surface-container transition-colors"
+                  className="min-h-[38px] px-3 rounded-lg bg-subtle border border-line text-ink text-xs font-semibold shrink-0 flex items-center hover:bg-canvas transition-colors mobile-pressable"
                 >
                   Directions
                 </a>
               </div>
             </div>
 
-            {/* Prominent Community Participation Card (Exact Stitch layout) */}
-            <div className="w-full rounded-xl bg-surface-container-lowest shadow-md p-4 flex flex-col gap-3.5">
+            {/* Community Participation Card with Hairline KPI Strip */}
+            <div className="w-full rounded-2xl bg-card border border-line shadow-card p-4 sm:p-5 flex flex-col gap-3.5">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="font-heading text-base font-semibold text-on-surface">
+                  <h3 className="font-heading text-base font-semibold text-ink">
                     Community Support
                   </h3>
-                  <p className="text-xs text-on-surface-variant">
+                  <p className="text-xs text-ink-muted">
                     Higher support prioritizes ward dispatch
                   </p>
                 </div>
-                <div className="w-10 h-10 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center">
+                <div className="w-10 h-10 rounded-full bg-civic-soft text-civic flex items-center justify-center">
                   <span
                     className="material-symbols-outlined text-[20px]"
                     style={{ fontVariationSettings: "'FILL' 1" }}
+                    aria-hidden="true"
                   >
                     groups
                   </span>
                 </div>
               </div>
 
-              <button
+              <motion.button
                 type="button"
                 disabled={supporting || issue.hasCurrentUserSupported}
                 onClick={handleSupport}
-                className={`w-full min-h-[48px] px-4 py-3 rounded-lg font-semibold text-sm shadow-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all ${
+                whileTap={issue.hasCurrentUserSupported ? undefined : { scale: 0.97 }}
+                transition={{ type: "spring", duration: 0.22, bounce: 0.2 }}
+                className={`w-full min-h-[48px] px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
                   issue.hasCurrentUserSupported
-                    ? "bg-secondary-container text-on-secondary-container"
-                    : "bg-secondary text-on-secondary hover:bg-on-secondary-fixed-variant"
+                    ? "bg-civic-soft text-civic-deep border border-civic-border"
+                    : "bg-civic hover:bg-civic-hover text-white"
                 }`}
               >
-                <span className="material-symbols-outlined text-[20px]">
+                <motion.span
+                  key={issue.hasCurrentUserSupported ? "supported" : "idle"}
+                  initial={issue.hasCurrentUserSupported ? { scale: 0.65, rotate: -14 } : false}
+                  animate={{ scale: 1, rotate: 0 }}
+                  transition={{ type: "spring", duration: 0.36, bounce: 0.32 }}
+                  className="material-symbols-outlined text-[19px]"
+                  aria-hidden="true"
+                >
                   thumb_up
-                </span>
-                <span>
+                </motion.span>
+                <span className="tabular-nums">
                   {issue.hasCurrentUserSupported
-                    ? `Supported (+1) • ${issue.supportCount}`
+                    ? `Supported (+1) · ${issue.supportCount}`
                     : "+1 Support This Issue"}
                 </span>
-              </button>
+              </motion.button>
 
-              <div className="grid grid-cols-3 gap-2">
-                <div className="p-2.5 rounded-lg bg-surface-container-low flex flex-col items-center text-center">
-                  <span className="font-heading text-lg font-bold text-primary tabular-nums">
-                    {issue.supportCount}
-                  </span>
-                  <span className="text-[11px] font-medium text-on-surface-variant">
-                    Unique Supporters
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-lg bg-surface-container-low flex flex-col items-center text-center">
-                  <span className="font-heading text-lg font-bold text-primary tabular-nums">
-                    {issue.evidenceCount}
-                  </span>
-                  <span className="text-[11px] font-medium text-on-surface-variant">
-                    Evidence Clips
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-lg bg-surface-container-low flex flex-col items-center text-center">
-                  <span className="font-heading text-lg font-bold text-primary tabular-nums">
-                    {issue.mergedDuplicatesCount}
-                  </span>
-                  <span className="text-[11px] font-medium text-on-surface-variant">
-                    Consolidated
-                  </span>
-                </div>
+              <div className="grid grid-cols-3 divide-x divide-line rounded-xl border border-line bg-canvas overflow-hidden">
+                {[
+                  { label: "Supporters", val: issue.supportCount },
+                  { label: "Evidence Clips", val: issue.evidenceCount },
+                  { label: "Consolidated", val: issue.mergedDuplicatesCount },
+                ].map((stat) => (
+                  <div key={stat.label} className="p-2.5 flex flex-col items-center text-center">
+                    <span
+                      className={`font-heading text-lg font-semibold tabular-nums ${
+                        stat.val === 0 ? "text-ink-dim" : "text-ink"
+                      }`}
+                    >
+                      {stat.val}
+                    </span>
+                    <span className="text-[11px] font-medium text-ink-muted">{stat.label}</span>
+                  </div>
+                ))}
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -538,34 +556,34 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
                     }
                     onOpenAddEvidence(issue.semanticIssueId);
                   }}
-                  className="min-h-[44px] px-2 rounded-lg bg-surface-container-low text-primary text-xs font-semibold flex items-center justify-center gap-1 hover:bg-surface-container"
+                  className="min-h-[44px] px-3 rounded-xl bg-subtle border border-line text-ink text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-canvas mobile-pressable"
                 >
-                  <span className="material-symbols-outlined text-[16px]">
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                     add_a_photo
                   </span>
-                  <span>Evidence</span>
+                  <span>Add Evidence</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleShare}
-                  className="min-h-[44px] px-2 rounded-lg bg-surface-container-low text-primary text-xs font-semibold flex items-center justify-center gap-1 hover:bg-surface-container"
+                  className="min-h-[44px] px-3 rounded-xl bg-subtle border border-line text-ink text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-canvas mobile-pressable"
                 >
-                  <span className="material-symbols-outlined text-[16px]">
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                     share
                   </span>
-                  <span>{copiedShare ? "Copied" : "Share"}</span>
+                  <span>{copiedShare ? "Link Copied" : "Share Issue"}</span>
                 </button>
               </div>
             </div>
 
-            {/* Vertical 8-Step Resolution Timeline (Exact Stitch layout, Zero Citizen PII) */}
-            <div className="w-full rounded-xl bg-surface-container-lowest shadow-sm p-4 flex flex-col gap-3.5">
+            {/* Vertical 8-Step Resolution Timeline */}
+            <div className="w-full rounded-2xl bg-card border border-line shadow-card p-4 sm:p-5 flex flex-col gap-3.5">
               <div className="flex items-center justify-between">
-                <h3 className="font-heading text-base font-semibold text-on-surface">
+                <h3 className="font-heading text-base font-semibold text-ink">
                   Resolution Timeline
                 </h3>
-                <span className="px-2.5 py-1 rounded-full bg-surface-container-low text-on-surface-variant text-[11px] font-semibold">
-                  Step {completedSteps} of {lifecycleSteps.length}
+                <span className="px-2.5 py-1 rounded-full bg-subtle border border-line text-ink-secondary font-mono text-[11px] font-medium tabular-nums">
+                  Step {completedSteps} / {lifecycleSteps.length}
                 </span>
               </div>
 
@@ -574,24 +592,24 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
                   <div key={st.label} className="flex gap-3">
                     <div className="flex flex-col items-center">
                       {st.done ? (
-                        <div className="w-6 h-6 rounded-full bg-secondary text-on-secondary flex items-center justify-center shrink-0">
-                          <span className="material-symbols-outlined text-[14px]">
+                        <div className="w-6 h-6 rounded-full bg-civic text-white flex items-center justify-center shrink-0">
+                          <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                             check
                           </span>
                         </div>
                       ) : st.active ? (
-                        <div className="w-6 h-6 rounded-full bg-tertiary-fixed text-on-tertiary-fixed flex items-center justify-center shrink-0">
-                          <span className="w-2.5 h-2.5 rounded-full bg-on-tertiary-fixed animate-pulse" />
+                        <div className="w-6 h-6 rounded-full bg-civic-soft border border-civic-border flex items-center justify-center shrink-0">
+                          <span className="w-2.5 h-2.5 rounded-full bg-civic" />
                         </div>
                       ) : (
-                        <div className="w-6 h-6 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center shrink-0 text-[11px] font-semibold">
+                        <div className="w-6 h-6 rounded-full bg-subtle border border-line text-ink-muted flex items-center justify-center shrink-0 text-[11px] font-mono font-semibold">
                           {idx + 1}
                         </div>
                       )}
                       {idx < lifecycleSteps.length - 1 && (
                         <div
                           className={`w-0.5 h-7 ${
-                            st.done ? "bg-secondary" : "bg-surface-container-high"
+                            st.done ? "bg-civic" : "bg-line"
                           }`}
                         />
                       )}
@@ -600,68 +618,88 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
                       <div
                         className={`text-sm font-semibold ${
                           st.active
-                            ? "text-on-tertiary-fixed"
+                            ? "text-civic-deep"
                             : st.done
-                            ? "text-on-surface"
-                            : "text-on-surface-variant"
+                              ? "text-ink"
+                              : "text-ink-muted"
                         }`}
                       >
                         {st.label}
                       </div>
-                      <div className="text-xs text-on-surface-variant">
-                        {st.detail}
-                      </div>
+                      <div className="text-xs text-ink-muted">{st.detail}</div>
                     </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Compact Before / After Resolution Preview Card (Exact Stitch issue_details_with_flag + Vote CTA) */}
-            <div className="w-full rounded-xl bg-surface-container-low p-4 flex flex-col gap-3">
+            {/* Before / After Resolution Preview Card */}
+            <div className="w-full rounded-2xl bg-card border border-line shadow-card p-4 sm:p-5 flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[18px] text-secondary">
+                  <span className="material-symbols-outlined text-[18px] text-civic" aria-hidden="true">
                     compare
                   </span>
-                  <span className="font-semibold text-sm text-on-surface">
+                  <span className="font-heading font-semibold text-sm text-ink">
                     Before / After Resolution
                   </span>
                 </div>
-                <span className="text-[11px] font-medium text-on-surface-variant">
+                <span className="text-[11px] font-medium text-ink-muted">
                   Citizen Verification
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
-                <div className="relative h-28 rounded-lg overflow-hidden bg-surface-container">
-                  <img
-                    src={issue.beforeMedia.thumbnail}
-                    alt="Before repair"
-                    className="w-full h-full object-cover"
-                  />
-                  <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-primary/80 text-on-primary text-[11px] font-semibold">
+                <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-subtle border border-line">
+                  {!beforeThumbErr && issue.beforeMedia.thumbnail ? (
+                    <img
+                      src={issue.beforeMedia.thumbnail}
+                      alt="Before repair"
+                      width={320}
+                      height={240}
+                      onError={() => setBeforeThumbErr(true)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-ink-dim">
+                      <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
+                        broken_image
+                      </span>
+                    </div>
+                  )}
+                  <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-md bg-ink/80 text-white text-[11px] font-semibold">
                     Before
                   </span>
                 </div>
 
                 {issue.afterMedia ? (
-                  <div className="relative h-28 rounded-lg overflow-hidden bg-surface-container">
-                    <img
-                      src={issue.afterMedia.thumbnail}
-                      alt="After repair"
-                      className="w-full h-full object-cover"
-                    />
-                    <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-secondary/90 text-on-secondary text-[11px] font-semibold">
+                  <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-subtle border border-line">
+                    {!afterThumbErr && issue.afterMedia.thumbnail ? (
+                      <img
+                        src={issue.afterMedia.thumbnail}
+                        alt="After repair"
+                        width={320}
+                        height={240}
+                        onError={() => setAfterThumbErr(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-ink-dim">
+                        <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
+                          broken_image
+                        </span>
+                      </div>
+                    )}
+                    <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-md bg-civic/90 text-white text-[11px] font-semibold tabular-nums">
                       After ({issue.afterMedia.geofenceDistanceMeters ?? 1.2}m)
                     </span>
                   </div>
                 ) : (
-                  <div className="relative h-28 rounded-lg overflow-hidden bg-surface-container flex flex-col items-center justify-center text-center p-2">
-                    <span className="material-symbols-outlined text-[24px] text-on-surface-variant mb-1">
+                  <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-canvas border border-dashed border-line-strong flex flex-col items-center justify-center text-center p-2">
+                    <span className="material-symbols-outlined text-[22px] text-ink-dim mb-1" aria-hidden="true">
                       hourglass_empty
                     </span>
-                    <span className="text-[11px] font-medium text-on-surface-variant">
+                    <span className="text-[11px] font-medium text-ink-muted">
                       Awaiting Repair Photo
                     </span>
                   </div>
@@ -669,42 +707,38 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
               </div>
 
               {issue.status === "CLOSED_AI_VERIFIED" && (
-                <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 space-y-3">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-emerald-900">
-                      <span className="material-symbols-outlined text-[20px]">
+                      <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
                         verified
                       </span>
-                      <span className="text-sm font-bold">
+                      <span className="text-sm font-semibold">
                         AI Verified Fix — 48h Citizen Dispute Window
                       </span>
                     </div>
                     {issue.citizenVotingDeadline && (
-                      <span className="text-[11px] font-mono font-semibold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
-                        Auto-closes{" "}
-                        {new Date(issue.citizenVotingDeadline).toLocaleString()}
+                      <span className="text-[11px] font-mono font-semibold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full tabular-nums">
+                        Auto-closes {new Date(issue.citizenVotingDeadline).toLocaleString()}
                       </span>
                     )}
                   </div>
                   <p className="text-xs text-emerald-900/90 leading-relaxed">
-                    All 3 AI verification gates confirmed the repair. Compare the
-                    Before &amp; After photos above: approve to finalize closure,
-                    or capture a live 30m reopen photo if the issue is still
-                    unresolved.
+                    All 3 AI verification gates confirmed the repair. Compare the Before &amp;
+                    After photos above: approve to finalize closure, or capture a live 30m reopen
+                    photo if the issue is still unresolved.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <button
                       type="button"
                       disabled={approvingFix}
                       onClick={handleApproveFix}
-                      className="min-h-[44px] rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm px-3"
+                      className="min-h-[44px] rounded-xl bg-tertiary hover:opacity-95 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 px-3 mobile-pressable"
                     >
-                      <span className="material-symbols-outlined text-[18px]">
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                         thumb_up
                       </span>
-                      <span>
-                        {approvingFix ? "Finalizing..." : "Approve Fix"}
-                      </span>
+                      <span>{approvingFix ? "Finalizing..." : "Approve Fix"}</span>
                     </button>
                     <button
                       type="button"
@@ -716,12 +750,12 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
                           lng: issue.longitude,
                         })
                       }
-                      className="min-h-[44px] rounded-lg border border-error text-error bg-white hover:bg-error-container/30 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 px-3"
+                      className="min-h-[44px] rounded-xl border border-error text-error bg-card hover:bg-error-container/50 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 px-3 mobile-pressable"
                     >
-                      <span className="material-symbols-outlined text-[18px]">
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                         photo_camera
                       </span>
-                      <span>Disagree (Upload Live Reopen Photo)</span>
+                      <span>Disagree (Reopen Photo)</span>
                     </button>
                   </div>
                 </div>
@@ -731,9 +765,9 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
                 <button
                   type="button"
                   onClick={() => navigate(`/vote/${issue.semanticIssueId}`)}
-                  className="w-full min-h-[48px] rounded-lg bg-secondary hover:bg-on-secondary-fixed-variant text-on-secondary text-sm font-bold flex items-center justify-center gap-2 shadow-sm"
+                  className="w-full min-h-[48px] rounded-xl bg-civic hover:bg-civic-hover text-white text-sm font-semibold flex items-center justify-center gap-2 mobile-pressable"
                 >
-                  <span className="material-symbols-outlined text-[20px]">
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                     how_to_vote
                   </span>
                   <span>Verify Repair &amp; Vote Now</span>

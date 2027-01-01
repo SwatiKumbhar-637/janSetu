@@ -1,26 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
 import { V2ApiError, v2ApiClient } from "../../services/v2ApiClient";
 import type { AdminAIActionType, AdminAIOversightData } from "../../types/v2Api";
+import {
+  ActionPill,
+  EmptyState,
+  FilterToolbar,
+  KpiStrip,
+  TableSkeleton,
+} from "../../components/ui/Primitives";
 import { AdminStitchLayout } from "./AdminStitchLayout";
 
 const TYPE_LABEL: Record<AdminAIActionType, string> = {
-  AI_FLAG: "AI FLAG",
-  SOCIAL_ESCALATION: "SOCIAL ESCALATION",
-  AUTO_CLOSE: "AUTO-CLOSE",
-  AUTO_ROUTE: "AUTO-ROUTE",
-};
-
-const TYPE_BADGE_CLASS: Record<AdminAIActionType, string> = {
-  AI_FLAG: "bg-error-container/70 text-on-error-container",
-  SOCIAL_ESCALATION: "bg-primary-fixed text-on-primary-fixed-variant",
-  AUTO_CLOSE: "bg-tertiary-fixed text-on-tertiary-fixed",
-  AUTO_ROUTE: "bg-secondary-container text-on-secondary-container",
+  AI_FLAG: "AI Flagged",
+  SOCIAL_ESCALATION: "Social Escalation",
+  AUTO_CLOSE: "Auto-Closed",
+  AUTO_ROUTE: "Auto-Routed",
 };
 
 const FILTER_TABS: Array<{ id: "ALL" | AdminAIActionType; label: string }> = [
-  { id: "ALL", label: "All Autonomous Actions" },
+  { id: "ALL", label: "All Actions" },
   { id: "AI_FLAG", label: "Proof Flags" },
-  { id: "SOCIAL_ESCALATION", label: "Social Media Escalations" },
+  { id: "SOCIAL_ESCALATION", label: "Social Escalations" },
   { id: "AUTO_CLOSE", label: "Auto-Closures" },
   { id: "AUTO_ROUTE", label: "Audit Log" },
 ];
@@ -32,29 +32,32 @@ export function AdminAIOversightPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadOversight = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await v2ApiClient.admin.getAIOversight(
-        {
-          outcome: filter !== "ALL" ? filter : undefined,
-          q: search.trim() || undefined,
-        },
-        signal
-      );
-      setData(res);
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      setError(
-        err instanceof V2ApiError
-          ? err.message
-          : "Failed to load Agentic AI oversight stream."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [filter, search]);
+  const loadOversight = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await v2ApiClient.admin.getAIOversight(
+          {
+            outcome: filter !== "ALL" ? filter : undefined,
+            q: search.trim() || undefined,
+          },
+          signal
+        );
+        setData(res);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(
+          err instanceof V2ApiError
+            ? err.message
+            : "Failed to load Agentic AI oversight stream."
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [filter, search]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -76,15 +79,13 @@ export function AdminAIOversightPage() {
       showStatePill={false}
       breadcrumb={[
         { label: "Admin", to: "/admin/dashboard" },
-        { label: "Agentic AI Monitor" },
+        { label: "AI Monitor" },
       ]}
       statusPill={
-        <div className="hidden sm:flex items-center gap-2 rounded-full bg-tertiary-fixed/50 border border-tertiary-fixed-dim px-3 py-1 shrink-0">
-          <span className="h-1.5 w-1.5 rounded-full bg-tertiary" />
-          <span className="font-label-md text-label-md text-on-tertiary-fixed-variant whitespace-nowrap">
-            Autonomous Engine {data?.engineVersion ? `• ${data.engineVersion}` : "• Active"}
-          </span>
-        </div>
+        <span className="hidden sm:inline-flex items-center gap-1.5 pl-3 ml-1 border-l border-line text-xs text-ink-muted whitespace-nowrap shrink-0">
+          <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true" />
+          Autonomous Engine {data?.engineVersion ? `· ${data.engineVersion}` : "· Live"}
+        </span>
       }
       headerSearch={{
         placeholder: "Search ticket ID, office...",
@@ -93,18 +94,17 @@ export function AdminAIOversightPage() {
         widthClass: "w-64",
       }}
     >
-      <main className="flex-1 p-4 sm:p-6 space-y-6 max-w-[1440px] w-full mx-auto">
-        {/* Subtle Top Banner */}
-        <div className="flex items-center justify-between gap-4 rounded-xl border border-outline-variant bg-surface-container-lowest px-4 py-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-tertiary" />
-            <p className="font-body-md text-body-md text-on-surface-variant">
-              All legacy manual admin tasks (flagging, social media escalations, proof verification)
-              are now handled autonomously by Agentic AI. This dashboard is read-only oversight.
-            </p>
+      <main className="flex-1 px-4 sm:px-6 py-5 space-y-4 max-w-[1440px] w-full mx-auto">
+        {/* Compact Read-Only Oversight Note */}
+        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-card border border-line text-xs text-ink-secondary">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" aria-hidden="true" />
+            <span className="truncate">
+              Read-only audit stream — flagging, social escalations, and proof verification run autonomously.
+            </span>
           </div>
-          <span className="hidden lg:inline-flex items-center gap-1.5 rounded-full bg-surface-container-low px-2.5 py-1 font-label-mono text-label-mono text-on-surface-variant shrink-0">
-            <span className="material-symbols-outlined" style={{ fontSize: 14 }}>
+          <span className="hidden sm:inline-flex items-center gap-1 font-mono text-[11px] text-ink-muted shrink-0">
+            <span className="material-symbols-outlined" style={{ fontSize: 13 }} aria-hidden="true">
               lock
             </span>
             READ-ONLY
@@ -114,10 +114,10 @@ export function AdminAIOversightPage() {
         {error && (
           <div
             role="alert"
-            className="rounded-xl border border-error-container bg-error-container/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-on-error-container"
+            className="rounded-lg border border-danger-border bg-danger-soft px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-danger-dark"
           >
-            <div className="flex items-center gap-2.5 font-body-md text-body-md">
-              <span className="material-symbols-outlined shrink-0" style={{ fontSize: 18 }}>
+            <div className="flex items-center gap-2 text-sm">
+              <span className="material-symbols-outlined shrink-0" style={{ fontSize: 18 }} aria-hidden="true">
                 error
               </span>
               <span>{error}</span>
@@ -125,231 +125,137 @@ export function AdminAIOversightPage() {
             <button
               type="button"
               onClick={() => void loadOversight()}
-              className="px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface font-label-md text-label-md hover:bg-surface-container-low transition-colors"
+              className="civic-btn-secondary !py-1 !px-3 !text-xs"
             >
               Retry
             </button>
           </div>
         )}
 
-        {/* 4 KPI Cards */}
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {loading ? (
-            Array.from({ length: 4 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5 animate-pulse space-y-3"
-              >
-                <div className="h-4 w-32 rounded bg-surface-container-high" />
-                <div className="h-8 w-20 rounded bg-surface-container-high" />
-              </div>
-            ))
-          ) : (
-            <>
-              <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5">
-                <div className="flex items-center justify-between">
-                  <span className="font-label-md text-label-md text-on-surface-variant">
-                    AI Flags Handled (30d)
-                  </span>
-                  <span className="material-symbols-outlined text-primary-container" style={{ fontSize: 18 }}>
-                    flag
-                  </span>
-                </div>
-                <div className="mt-3 flex items-baseline justify-between gap-2">
-                  <span className="font-headline-lg text-headline-lg text-on-surface">
-                    {data?.kpis.flagsHandled30d ?? 0}
-                  </span>
-                  <span className="rounded-full bg-tertiary-fixed/60 px-2 py-0.5 font-label-md text-label-md text-on-tertiary-fixed-variant">
-                    100% Auto
-                  </span>
-                </div>
-              </div>
+        {/* 4-Metric Hairline KPI Strip */}
+        <KpiStrip
+          items={[
+            {
+              label: "AI Flags Handled (30d)",
+              value: loading ? "—" : data?.kpis.flagsHandled30d ?? 0,
+              hint: "100% auto",
+              tone: "civic",
+            },
+            {
+              label: "Social Escalations Routed",
+              value: loading ? "—" : data?.kpis.socialEscalationsRouted ?? 0,
+              hint: data?.kpis.avgRoutingLabel,
+            },
+            {
+              label: "Auto-Verified Closures",
+              value: loading ? "—" : `${Math.round(data?.kpis.autoVerifiedPct ?? 0)}%`,
+              hint: data?.kpis.autoVerifiedDelta,
+              tone: "success",
+            },
+            {
+              label: "Human Overrides Needed",
+              value: loading ? "—" : data?.kpis.humanOverridesCount ?? 0,
+              hint:
+                typeof data?.kpis.humanOverridesPct === "number"
+                  ? `${data.kpis.humanOverridesPct.toFixed(1)}% rate`
+                  : undefined,
+              tone: (data?.kpis.humanOverridesCount ?? 0) > 0 ? "warning" : "default",
+            },
+          ]}
+        />
 
-              <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5">
-                <div className="flex items-center justify-between">
-                  <span className="font-label-md text-label-md text-on-surface-variant">
-                    Social Escalations Routed
-                  </span>
-                  <span className="material-symbols-outlined text-primary-container" style={{ fontSize: 18 }}>
-                    share
-                  </span>
-                </div>
-                <div className="mt-3 flex items-baseline justify-between gap-2">
-                  <span className="font-headline-lg text-headline-lg text-on-surface">
-                    {data?.kpis.socialEscalationsRouted ?? 0}
-                  </span>
-                  {data?.kpis.avgRoutingLabel && (
-                    <span className="rounded-full bg-primary-fixed px-2 py-0.5 font-label-md text-label-md text-on-primary-fixed-variant">
-                      {data.kpis.avgRoutingLabel}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5">
-                <div className="flex items-center justify-between">
-                  <span className="font-label-md text-label-md text-on-surface-variant">
-                    Auto-Verified Closures
-                  </span>
-                  <span className="material-symbols-outlined text-tertiary" style={{ fontSize: 18 }}>
-                    verified
-                  </span>
-                </div>
-                <div className="mt-3 flex items-baseline justify-between gap-2">
-                  <span className="font-headline-lg text-headline-lg text-on-surface">
-                    {Math.round(data?.kpis.autoVerifiedPct ?? 0)}%
-                  </span>
-                  {data?.kpis.autoVerifiedDelta && (
-                    <span className="rounded-full bg-tertiary-fixed/60 px-2 py-0.5 font-label-md text-label-md text-on-tertiary-fixed-variant">
-                      {data.kpis.autoVerifiedDelta}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-5">
-                <div className="flex items-center justify-between">
-                  <span className="font-label-md text-label-md text-on-surface-variant">
-                    Human Overrides Needed
-                  </span>
-                  <span className="material-symbols-outlined text-on-surface-variant" style={{ fontSize: 18 }}>
-                    supervisor_account
-                  </span>
-                </div>
-                <div className="mt-3 flex items-baseline justify-between gap-2">
-                  <span className="font-headline-lg text-headline-lg text-on-surface">
-                    {data?.kpis.humanOverridesCount ?? 0}
-                    {typeof data?.kpis.humanOverridesPct === "number" && (
-                      <span className="font-body-lg text-body-lg text-on-surface-variant ml-1">
-                        ({data.kpis.humanOverridesPct.toFixed(1)}%)
-                      </span>
-                    )}
-                  </span>
-                  <span className="rounded-full bg-surface-container-low px-2 py-0.5 font-label-md text-label-md text-on-surface-variant">
-                    Audit
-                  </span>
-                </div>
-              </div>
-            </>
-          )}
-        </section>
-
-        {/* Filter Tabs + Live Audit Table */}
-        <section className="rounded-xl border border-outline-variant bg-surface-container-lowest overflow-hidden">
-          {/* Underline Filter Tabs */}
-          <div className="flex items-center justify-between border-b border-outline-variant px-4 sm:px-6 pt-3 gap-4">
-            <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto max-w-full">
-              {FILTER_TABS.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setFilter(tab.id)}
-                  className={`border-b-2 pb-3 font-label-lg text-label-lg transition-colors whitespace-nowrap ${
-                    filter === tab.id
-                      ? "border-primary-container text-primary-container"
-                      : "border-transparent text-on-surface-variant hover:text-on-surface"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-            <div className="hidden md:flex items-center gap-2 pb-3 font-label-md text-label-md text-on-surface-variant shrink-0">
-              <span className="h-2 w-2 rounded-full bg-tertiary" />
+        {/* Single Flattened Filter Toolbar */}
+        <FilterToolbar
+          activeTab={filter}
+          onTabChange={setFilter}
+          tabs={FILTER_TABS}
+          actions={
+            <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted px-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true" />
               Live Stream
-            </div>
-          </div>
+            </span>
+          }
+        />
 
-          {/* Read-Only Live Audit Table */}
+        {/* Live Audit Table */}
+        <section className="civic-card overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] text-left border-collapse">
+            <table className="w-full min-w-[840px] text-left border-collapse">
               <thead>
-                <tr className="border-b border-outline-variant bg-surface-container-low/60">
-                  <th className="px-6 py-3 font-label-md text-label-md text-on-surface-variant">
-                    Timestamp
-                  </th>
-                  <th className="px-6 py-3 font-label-md text-label-md text-on-surface-variant">
-                    Action Type
-                  </th>
-                  <th className="px-6 py-3 font-label-md text-label-md text-on-surface-variant">
-                    Target Issue &amp; Office
-                  </th>
-                  <th className="px-6 py-3 font-label-md text-label-md text-on-surface-variant">
-                    AI Confidence Score
-                  </th>
-                  <th className="px-6 py-3 font-label-md text-label-md text-on-surface-variant">
-                    Autonomous Action Taken
-                  </th>
-                  <th className="px-6 py-3 font-label-md text-label-md text-on-surface-variant text-right">
-                    Status
-                  </th>
+                <tr className="border-b border-line bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                  <th className="px-4 py-2.5">Timestamp</th>
+                  <th className="px-4 py-2.5">Action Type</th>
+                  <th className="px-4 py-2.5">Target Issue &amp; Office</th>
+                  <th className="px-4 py-2.5">Confidence</th>
+                  <th className="px-4 py-2.5">Autonomous Action</th>
+                  <th className="px-4 py-2.5 text-right">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-outline-variant">
+              <tbody className="divide-y divide-line text-sm">
                 {loading ? (
-                  Array.from({ length: 5 }).map((_, idx) => (
-                    <tr key={idx} className="animate-pulse">
-                      {Array.from({ length: 6 }).map((__, colIdx) => (
-                        <td key={colIdx} className="px-6 py-4">
-                          <div className="h-4 rounded bg-surface-container-high w-full max-w-[140px]" />
-                        </td>
-                      ))}
-                    </tr>
-                  ))
+                  <TableSkeleton rows={5} columns={6} />
                 ) : rows.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-10 text-center font-body-md text-body-md text-on-surface-variant">
-                      {search.trim() || filter !== "ALL"
-                        ? "No AI audit entries match the current filter."
-                        : "No autonomous AI audit events recorded yet."}
+                    <td colSpan={6}>
+                      <EmptyState
+                        icon="smart_toy"
+                        title="No AI audit events"
+                        description={
+                          search.trim() || filter !== "ALL"
+                            ? "No autonomous entries match the current filter."
+                            : "Autonomous AI audit actions will stream here in real time."
+                        }
+                      />
                     </td>
                   </tr>
                 ) : (
                   rows.map((row, idx) => (
                     <tr
                       key={row.id || `${row.timestamp}-${row.target}-${idx}`}
-                      className="hover:bg-surface-container-low/50 transition-colors"
+                      className="hover:bg-canvas transition-colors duration-150"
                     >
-                      <td className="whitespace-nowrap px-6 py-4 font-label-mono text-label-mono text-on-surface-variant">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-ink-muted tabular-nums">
                         {row.timestamp || "—"}
                       </td>
-                      <td className="whitespace-nowrap px-6 py-4">
-                        <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-label-mono text-label-mono ${TYPE_BADGE_CLASS[row.type]}`}
-                        >
-                          {TYPE_LABEL[row.type]}
-                        </span>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {row.type === "AI_FLAG" ? (
+                          <ActionPill tone="critical">{TYPE_LABEL[row.type]}</ActionPill>
+                        ) : row.type === "SOCIAL_ESCALATION" ? (
+                          <ActionPill tone="ai-flagged">{TYPE_LABEL[row.type]}</ActionPill>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded bg-subtle border border-line text-[11px] font-medium text-ink-secondary">
+                            {TYPE_LABEL[row.type]}
+                          </span>
+                        )}
                       </td>
-                      <td className="whitespace-nowrap px-6 py-4 font-label-mono text-label-mono text-on-surface">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-medium text-ink">
                         {row.target}
                       </td>
-                      <td className="whitespace-nowrap px-6 py-4">
-                        <div className="flex items-center gap-2.5">
-                          <span className="w-9 font-label-mono text-label-mono text-on-surface">
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <span className="w-8 font-mono text-xs tabular-nums text-ink">
                             {Math.round(row.confidence)}%
                           </span>
-                          <div className="h-1.5 w-20 overflow-hidden rounded-full bg-surface-container-high">
+                          <div className="h-1.5 w-16 overflow-hidden rounded-full bg-subtle">
                             <div
                               className={`h-full rounded-full ${
-                                row.confidence >= 85 ? "bg-tertiary" : "bg-error"
+                                row.confidence >= 85 ? "bg-success" : "bg-danger"
                               }`}
                               style={{ width: `${Math.min(100, Math.max(0, row.confidence))}%` }}
                             />
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4 font-body-md text-body-md text-on-surface">
+                      <td className="px-4 py-3 text-xs text-ink-secondary max-w-md">
                         {row.actionTaken}
                       </td>
-                      <td className="whitespace-nowrap px-6 py-4 text-right">
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
                         {row.status === "COMPLETED" ? (
-                          <span className="inline-flex items-center rounded-full bg-tertiary-fixed px-2.5 py-0.5 font-label-md text-label-md text-on-tertiary-fixed">
-                            COMPLETED
-                          </span>
+                          <span className="text-xs font-medium text-success">Completed</span>
                         ) : (
-                          <span className="inline-flex items-center rounded-full bg-error-container px-2.5 py-0.5 font-label-md text-label-md text-on-error-container">
+                          <ActionPill tone="critical">
                             {row.status.replace(/_/g, " ")}
-                          </span>
+                          </ActionPill>
                         )}
                       </td>
                     </tr>

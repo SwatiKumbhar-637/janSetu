@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   V2ApiError,
   isAllowedGovEmail,
@@ -67,15 +67,11 @@ export function AdminLoginPage() {
       if (res.demoMode && res.demoOtpHint) {
         setDemoHint(res.demoOtpHint);
       }
-      setInfoMsg(
-        `Verification code sent to ${res.maskedEmail || normalized}.`
-      );
+      setInfoMsg(`Verification code sent to ${res.maskedEmail || normalized}.`);
       window.setTimeout(() => inputRefs.current[0]?.focus(), 50);
     } catch (err) {
       const message =
-        err instanceof V2ApiError
-          ? err.message
-          : "Unable to send OTP. Please try again.";
+        err instanceof V2ApiError ? err.message : "Unable to send OTP. Please try again.";
       setError(message);
     } finally {
       setSendingOtp(false);
@@ -134,11 +130,7 @@ export function AdminLoginPage() {
 
     setVerifying(true);
     try {
-      const res = await v2ApiClient.auth.verifyDeptOtp(
-        normalized,
-        otpCode,
-        sessionToken
-      );
+      const res = await v2ApiClient.auth.verifyDeptOtp(normalized, otpCode, sessionToken);
 
       if ((res.user?.role || "").toUpperCase() !== "ADMIN") {
         setError(
@@ -161,40 +153,45 @@ export function AdminLoginPage() {
   };
 
   return (
-    <main className="min-h-screen w-full flex flex-col lg:flex-row bg-surface text-on-surface antialiased selection:bg-primary-fixed selection:text-on-primary-fixed overflow-x-hidden">
+    <main className="min-h-[100dvh] w-full flex flex-col lg:flex-row bg-canvas text-ink antialiased overflow-x-clip">
       {/* Left 60% Auth Panel */}
-      <section className="w-full lg:w-[60%] bg-surface-container-lowest flex flex-col justify-between p-6 lg:p-10 min-h-screen">
-        {/* Top-Left Brand Mark */}
-        <header className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-primary-container flex items-center justify-center text-on-primary shadow-sm shrink-0">
-            <span className="material-symbols-outlined" style={{ fontSize: 20 }}>
-              shield_person
-            </span>
+      <section className="w-full lg:w-[60%] bg-card flex flex-col justify-between p-6 lg:p-10 min-h-[100dvh]">
+        <header className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-civic flex items-center justify-center text-white shrink-0">
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                shield_person
+              </span>
+            </div>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-display text-lg font-semibold text-ink tracking-tight">
+                JanSetu
+              </span>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-subtle text-ink-secondary text-[11px] font-semibold tracking-wide border border-line">
+                SUPER ADMIN
+              </span>
+            </div>
           </div>
-          <div className="flex items-center gap-2.5">
-            <span className="font-headline-sm text-headline-sm text-on-surface tracking-tight">
-              JanSetu
-            </span>
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-md text-label-md border border-outline-variant/60">
-              SUPER ADMIN
-            </span>
-          </div>
+          <Link
+            to="/"
+            className="text-xs font-medium text-ink-muted hover:text-ink transition-colors whitespace-nowrap"
+          >
+            All Portals
+          </Link>
         </header>
 
-        {/* Centered Form Stack */}
         <div className="w-full max-w-[400px] mx-auto my-auto py-8">
-          <div className="mb-7">
-            <h1 className="font-headline-md text-headline-md text-on-surface mb-1.5">
+          <div className="mb-6">
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-ink mb-1">
               Admin Control Sign In
             </h1>
-            <p className="font-body-md text-body-md text-on-surface-variant">
+            <p className="text-sm text-ink-muted">
               System governance &amp; Agentic AI oversight console.
             </p>
           </div>
 
-          {/* Segmented Tabs */}
           <div
-            className="grid grid-cols-2 p-1 rounded-lg bg-surface-container-low border border-outline-variant/60 mb-6"
+            className="grid grid-cols-2 p-1 rounded-lg bg-subtle border border-line mb-6"
             role="tablist"
           >
             <button
@@ -205,11 +202,11 @@ export function AdminLoginPage() {
                 setActiveTab("email");
                 setError(null);
               }}
-              className={
+              className={`py-1.5 px-3 rounded-md text-xs font-medium transition-colors ${
                 activeTab === "email"
-                  ? "py-1.5 px-3 rounded-md font-label-lg text-label-lg bg-surface-container-lowest text-on-surface shadow-sm border border-outline-variant/40 transition-all"
-                  : "py-1.5 px-3 rounded-md font-label-lg text-label-lg text-on-surface-variant hover:text-on-surface transition-all"
-              }
+                  ? "bg-card text-ink shadow-card"
+                  : "text-ink-muted hover:text-ink"
+              }`}
             >
               Email OTP
             </button>
@@ -221,112 +218,105 @@ export function AdminLoginPage() {
                 setActiveTab("sso");
                 setError(null);
               }}
-              className={
+              className={`py-1.5 px-3 rounded-md text-xs font-medium transition-colors ${
                 activeTab === "sso"
-                  ? "py-1.5 px-3 rounded-md font-label-lg text-label-lg bg-surface-container-lowest text-on-surface shadow-sm border border-outline-variant/40 transition-all"
-                  : "py-1.5 px-3 rounded-md font-label-lg text-label-lg text-on-surface-variant hover:text-on-surface transition-all"
-              }
+                  ? "bg-card text-ink shadow-card"
+                  : "text-ink-muted hover:text-ink"
+              }`}
             >
               Parichay SSO
             </button>
           </div>
 
-          {/* Error Banner */}
           {error && (
             <div
               role="alert"
-              className="mb-4 p-3 rounded-lg bg-error-container/50 border border-error-container text-on-error-container font-body-sm text-body-sm flex items-start gap-2"
+              className="mb-4 p-3 rounded-lg bg-danger-soft border border-danger-border text-danger-dark text-xs flex items-start gap-2"
             >
-              <span className="material-symbols-outlined shrink-0 mt-0.5" style={{ fontSize: 16 }}>
+              <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5" aria-hidden="true">
                 error
               </span>
               <span>{error}</span>
             </div>
           )}
 
-          {/* Info Banner */}
           {infoMsg && !error && (
-            <div className="mb-4 p-3 rounded-lg bg-tertiary-fixed/40 border border-tertiary-fixed-dim text-on-tertiary-fixed-variant font-body-sm text-body-sm flex items-start gap-2">
-              <span className="material-symbols-outlined shrink-0 mt-0.5" style={{ fontSize: 16 }}>
+            <div className="mb-4 p-3 rounded-lg bg-success-soft border border-success-border text-success-dark text-xs flex items-start gap-2">
+              <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5" aria-hidden="true">
                 check_circle
               </span>
               <span>{infoMsg}</span>
             </div>
           )}
 
-          {/* Demo Hint Banner */}
           {demoHint && (
-            <div className="mb-4 p-3 rounded-lg bg-primary-fixed/50 border border-primary-fixed-dim text-on-primary-fixed-variant font-label-mono text-label-mono flex items-center justify-between gap-2">
-              <span>Demo OTP Hint:</span>
+            <div className="mb-4 p-3 rounded-lg bg-civic-soft border border-civic-border text-civic-deep font-mono text-xs flex items-center justify-between gap-2 tabular-nums">
+              <span>Demo OTP Hint</span>
               <span className="font-semibold tracking-widest">{demoHint}</span>
             </div>
           )}
 
-          {/* Email OTP Form */}
           {activeTab === "email" ? (
             <form className="space-y-5" onSubmit={handleSubmit}>
-              {/* Official Email Input + Inline Send OTP */}
               <div>
                 <label
                   htmlFor="official-email"
-                  className="block font-label-md text-label-md text-on-surface mb-1.5"
+                  className="block text-xs font-medium text-ink-secondary mb-1.5"
                 >
                   Official Email
                 </label>
                 <div className="flex items-center gap-2">
-                  <div className="relative flex-1 min-w-0">
-                    <input
-                      id="official-email"
-                      type="email"
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        if (error) setError(null);
-                      }}
-                      placeholder="name@gov.in"
-                      className="w-full h-10 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed transition-all"
-                    />
-                  </div>
+                  <input
+                    id="official-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="name@gov.in"
+                    className="flex-1 min-w-0 h-10 px-3 rounded-lg bg-card border border-line text-sm text-ink placeholder:text-ink-dim focus:outline-none focus:border-civic focus:ring-2 focus:ring-civic-soft transition-colors"
+                  />
                   <button
                     type="button"
                     disabled={sendingOtp}
                     onClick={handleSendOtp}
-                    className={`h-10 px-4 rounded-lg ${
+                    className={`h-10 px-4 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 disabled:opacity-60 ${
                       otpSent && expiresInSec > 0
-                        ? "bg-tertiary-container"
-                        : "bg-primary-container hover:bg-primary"
-                    } text-on-primary font-label-lg text-label-lg whitespace-nowrap transition-colors shrink-0 disabled:opacity-60`}
+                        ? "bg-success text-white hover:opacity-95"
+                        : "bg-civic hover:bg-civic-hover text-white"
+                    }`}
                   >
                     {sendingOtp
                       ? "Sending..."
                       : otpSent && expiresInSec > 0
-                      ? "Resend OTP"
-                      : "Send OTP"}
+                        ? "Resend OTP"
+                        : "Send OTP"}
                   </button>
                 </div>
-                <p className="mt-1.5 font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1.5">
-                  <span
-                    className="material-symbols-outlined text-on-surface-variant"
-                    style={{ fontSize: 15 }}
-                  >
+                <p className="mt-1.5 text-xs text-ink-muted flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                     verified_user
                   </span>
                   Must end in .gov.in, .nic.in, or nhai.org
                 </p>
               </div>
 
-              {/* 6-Digit Monospace OTP Boxes */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block font-label-md text-label-md text-on-surface">
+                  <label className="block text-xs font-medium text-ink-secondary">
                     6-Digit Verification Code
                   </label>
-                  <span className="font-label-mono text-label-mono text-primary">
+                  <span
+                    className={`font-mono text-xs tabular-nums ${
+                      expiresInSec > 0 ? "text-civic" : "text-ink-dim"
+                    }`}
+                  >
                     {expiresInSec > 0 ? formatCountdown(expiresInSec) : otpSent ? "Expired" : "—"}
                   </span>
                 </div>
-                <div className="grid grid-cols-6 gap-2 sm:gap-2.5">
+                <div className="grid grid-cols-6 gap-2">
                   {otp.map((digit, idx) => (
                     <input
                       key={idx}
@@ -335,6 +325,7 @@ export function AdminLoginPage() {
                       }}
                       type="text"
                       inputMode="numeric"
+                      autoComplete={idx === 0 ? "one-time-code" : "off"}
                       maxLength={1}
                       value={digit}
                       placeholder="•"
@@ -342,88 +333,73 @@ export function AdminLoginPage() {
                       onKeyDown={(e) => handleOtpKeyDown(idx, e)}
                       onPaste={handleOtpPaste}
                       aria-label={`OTP digit ${idx + 1}`}
-                      className="h-11 w-full text-center rounded-lg bg-surface-container-lowest border border-outline-variant font-label-mono text-headline-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed transition-all"
+                      className="h-11 w-full text-center rounded-lg bg-card border border-line font-mono text-base font-semibold text-ink tabular-nums placeholder:text-ink-dim focus:outline-none focus:border-civic focus:ring-2 focus:ring-civic-soft transition-colors"
                     />
                   ))}
                 </div>
               </div>
 
-              {/* Remember Device + Security Help */}
               <div className="flex items-center justify-between pt-0.5 gap-2">
                 <label className="inline-flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={rememberDevice}
                     onChange={(e) => setRememberDevice(e.target.checked)}
-                    className="w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-primary-fixed"
+                    className="w-4 h-4 rounded border-line-strong text-civic focus:ring-civic-soft"
                   />
-                  <span className="font-body-sm text-body-sm text-on-surface-variant">
-                    Remember this device for 12h
-                  </span>
+                  <span className="text-xs text-ink-muted">Remember this device for 12h</span>
                 </label>
-                <a
-                  href="#security-help"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setInfoMsg("Contact State IT Helpdesk for Super Admin OTP resets.");
-                  }}
-                  className="font-label-md text-label-md text-primary hover:underline whitespace-nowrap"
+                <button
+                  type="button"
+                  onClick={() => setInfoMsg("Contact State IT Helpdesk for Super Admin OTP resets.")}
+                  className="text-xs font-medium text-civic hover:underline whitespace-nowrap"
                 >
                   Security Help?
-                </a>
+                </button>
               </div>
 
-              {/* Primary Submit Button */}
               <button
                 type="submit"
                 disabled={verifying}
-                className="w-full h-10 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-2 transition-colors shadow-sm disabled:opacity-60"
+                className="civic-btn-primary w-full h-10 disabled:opacity-60"
               >
                 <span>{verifying ? "Verifying..." : "Verify & Sign In"}</span>
                 {!verifying && (
-                  <span className="material-symbols-outlined" style={{ fontSize: 18 }}>
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                     arrow_forward
                   </span>
                 )}
               </button>
 
-              {/* OR Divider */}
               <div className="relative flex items-center py-1">
-                <div className="flex-grow border-t border-outline-variant/70" />
-                <span className="shrink mx-3 font-label-md text-label-md text-on-surface-variant">
-                  OR
-                </span>
-                <div className="flex-grow border-t border-outline-variant/70" />
+                <div className="flex-grow border-t border-line" />
+                <span className="shrink mx-3 text-[11px] font-medium text-ink-dim uppercase">OR</span>
+                <div className="flex-grow border-t border-line" />
               </div>
 
-              {/* Outlined Secondary Button */}
               <button
                 type="button"
                 onClick={() => setActiveTab("sso")}
-                className="w-full h-10 rounded-lg bg-surface-container-lowest hover:bg-surface-container-low border border-outline-variant text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-2 transition-colors"
+                className="civic-btn-secondary w-full h-10"
               >
-                <span
-                  className="material-symbols-outlined text-on-surface-variant"
-                  style={{ fontSize: 18 }}
-                >
+                <span className="material-symbols-outlined text-[16px] text-ink-muted" aria-hidden="true">
                   key
                 </span>
                 <span>Sign in with Parichay / Hardware Key</span>
               </button>
             </form>
           ) : (
-            /* Parichay SSO Panel */
-            <div className="space-y-5">
-              <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/70 space-y-2">
-                <div className="flex items-center gap-2 text-on-surface font-label-lg text-label-lg">
-                  <span className="material-symbols-outlined text-primary" style={{ fontSize: 20 }}>
+            <div className="space-y-4">
+              <div className="p-4 rounded-xl bg-canvas border border-line space-y-1.5">
+                <div className="flex items-center gap-2 text-ink text-sm font-semibold">
+                  <span className="material-symbols-outlined text-civic text-[18px]" aria-hidden="true">
                     badge
                   </span>
                   <span>NIC Parichay Federated Identity</span>
                 </div>
-                <p className="font-body-sm text-body-sm text-on-surface-variant">
-                  Parichay SSO federation is provisioned at the State gateway. Please use
-                  official Email OTP sign-in for this environment.
+                <p className="text-xs text-ink-muted leading-relaxed">
+                  Parichay SSO federation is provisioned at the State gateway. Use official Email
+                  OTP sign-in for this environment.
                 </p>
               </div>
               <button
@@ -432,17 +408,14 @@ export function AdminLoginPage() {
                   setActiveTab("email");
                   setInfoMsg("Please sign in with your official government Email OTP.");
                 }}
-                className="w-full h-10 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-2 transition-colors shadow-sm"
+                className="civic-btn-primary w-full h-10"
               >
-                <span className="material-symbols-outlined" style={{ fontSize: 18 }}>
-                  login
-                </span>
-                <span>Use Official Email OTP</span>
+                Use Official Email OTP
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab("email")}
-                className="w-full h-10 rounded-lg bg-surface-container-lowest hover:bg-surface-container-low border border-outline-variant text-on-surface font-label-lg text-label-lg transition-colors"
+                className="civic-btn-secondary w-full h-10"
               >
                 Back to Email OTP
               </button>
@@ -450,105 +423,60 @@ export function AdminLoginPage() {
           )}
         </div>
 
-        {/* Subtle bottom spacer for vertical balance */}
-        <div className="h-6 hidden lg:block" />
+        <div className="h-4 hidden lg:block" />
       </section>
 
-      {/* Right 40% Feature & Telemetry Panel */}
-      <aside
-        className="w-full lg:w-[40%] bg-surface-container-low border-t lg:border-t-0 lg:border-l border-outline-variant flex flex-col justify-between p-8 lg:p-12 min-h-[420px] lg:min-h-screen"
-        style={{
-          backgroundImage: "radial-gradient(#c3c6d7 1px, transparent 1px)",
-          backgroundSize: "20px 20px",
-        }}
-      >
-        <div className="my-auto max-w-[440px] mx-auto w-full">
-          {/* Pill Badge */}
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-fixed text-primary font-label-md text-label-md mb-5">
-            <span className="w-1.5 h-1.5 rounded-full bg-primary-container" />
-            SYSTEM ADMINISTRATION
+      {/* Right 40% Governance Overview */}
+      <aside className="w-full lg:w-[40%] bg-canvas border-t lg:border-t-0 lg:border-l border-line flex flex-col justify-between p-8 lg:p-12 lg:min-h-[100dvh]">
+        <div className="my-auto max-w-[420px] mx-auto w-full space-y-6">
+          <div>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-civic-soft text-civic-deep border border-civic-border text-[11px] font-semibold tracking-wide mb-4">
+              <span className="w-1.5 h-1.5 rounded-full bg-civic" aria-hidden="true" />
+              SYSTEM ADMINISTRATION
+            </span>
+            <h2 className="font-display text-2xl font-semibold tracking-tight text-ink leading-snug">
+              Oversee every department. Let Agentic AI handle triage.
+            </h2>
           </div>
 
-          {/* Headline */}
-          <h2 className="font-headline-lg text-headline-lg text-on-surface mb-8">
-            Oversee every department. Let Agentic AI handle triage.
-          </h2>
-
-          {/* 3 Feature Cards */}
-          <div className="space-y-4">
-            <div
-              className="p-4 rounded-xl bg-surface-container-lowest border border-outline-variant flex items-start gap-4"
-              style={{
-                boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03)",
-              }}
-            >
-              <div className="w-10 h-10 rounded-lg bg-primary-fixed/70 text-primary flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined" style={{ fontSize: 20 }}>
-                  domain_add
-                </span>
+          <div className="space-y-3">
+            {[
+              {
+                icon: "domain_add",
+                title: "Department Onboarding",
+                desc: "Create departments & assign verified Dept Heads.",
+              },
+              {
+                icon: "monitoring",
+                title: "Unified Office Monitoring",
+                desc: "Track SLA compliance across every office & district.",
+              },
+              {
+                icon: "smart_toy",
+                title: "Agentic AI Operations",
+                desc: "Autonomous flags, triage auditing & social kill-switch.",
+              },
+            ].map((item) => (
+              <div key={item.title} className="civic-card p-4 flex items-start gap-3.5">
+                <div className="w-9 h-9 rounded-lg bg-civic-soft text-civic flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-ink">{item.title}</h3>
+                  <p className="text-xs text-ink-muted mt-0.5">{item.desc}</p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-label-lg text-label-lg text-on-surface">
-                  Department Onboarding
-                </h3>
-                <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
-                  Create departments &amp; assign Dept Heads
-                </p>
-              </div>
-            </div>
-
-            <div
-              className="p-4 rounded-xl bg-surface-container-lowest border border-outline-variant flex items-start gap-4"
-              style={{
-                boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03)",
-              }}
-            >
-              <div className="w-10 h-10 rounded-lg bg-primary-fixed/70 text-primary flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined" style={{ fontSize: 20 }}>
-                  monitoring
-                </span>
-              </div>
-              <div>
-                <h3 className="font-label-lg text-label-lg text-on-surface">
-                  Unified Office Monitoring
-                </h3>
-                <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
-                  Track SLA across every office &amp; district
-                </p>
-              </div>
-            </div>
-
-            <div
-              className="p-4 rounded-xl bg-surface-container-lowest border border-outline-variant flex items-start gap-4"
-              style={{
-                boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03)",
-              }}
-            >
-              <div className="w-10 h-10 rounded-lg bg-primary-fixed/70 text-primary flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined" style={{ fontSize: 20 }}>
-                  smart_toy
-                </span>
-              </div>
-              <div>
-                <h3 className="font-label-lg text-label-lg text-on-surface">
-                  Agentic AI Operations
-                </h3>
-                <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
-                  Autonomous flags &amp; social media escalations
-                </p>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
 
-        {/* Right Panel Footer */}
-        <footer className="pt-8 mt-8 border-t border-outline-variant/60 flex flex-wrap items-center justify-between gap-3 max-w-[440px] mx-auto w-full">
-          <span className="font-body-sm text-body-sm text-on-surface-variant">
-            JanSetu Governance Core
-          </span>
-          <span className="inline-flex items-center gap-2 font-label-md text-label-md text-tertiary">
-            <span className="w-2 h-2 rounded-full bg-tertiary-container animate-pulse" />
-            Agentic AI Engine • Online
+        <footer className="pt-6 mt-8 border-t border-line flex flex-wrap items-center justify-between gap-3 max-w-[420px] mx-auto w-full">
+          <span className="text-xs text-ink-muted">JanSetu Governance Core</span>
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success">
+            <span className="w-2 h-2 rounded-full bg-success" aria-hidden="true" />
+            Agentic AI Engine · Online
           </span>
         </footer>
       </aside>

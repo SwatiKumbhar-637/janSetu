@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+﻿import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { AnimatedDrawer, PageStage } from "../../components/ui/MotionPrimitives";
 import {
   clearAuthSession,
   getInitials,
@@ -48,7 +49,7 @@ const NAV_ITEMS: Array<{
     icon: "corporate_fare",
     badgeTone: "neutral",
   },
-  { key: "add-office", label: "Add New Office", to: "/dept/offices/new", icon: "add_business" },
+  { key: "add-office", label: "Add Office", to: "/dept/offices/new", icon: "add_business" },
   { key: "map", label: "Territory Map", to: "/dept/map", icon: "map" },
   {
     key: "escalations",
@@ -93,11 +94,11 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
   const userInitials = getInitials(userName);
   const userRoleLabel = user?.designation || "Dept Head";
 
-  const resolvedDistrictPill =
+  const resolvedDistrictLabel =
     districtPill ||
     [user?.stateName || user?.stateCode, user?.districtName || user?.districtCode]
       .filter(Boolean)
-      .join(" • ") ||
+      .join(" · ") ||
     user?.deptCode ||
     "Department Portal";
 
@@ -106,6 +107,15 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
       setLocalSearch(searchValue);
     }
   }, [searchValue]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
 
   const handleLogout = () => {
     clearAuthSession();
@@ -121,25 +131,26 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
   const renderSidebarContent = (onNavigate?: () => void) => (
     <>
       <div>
-        <div className="px-4 py-4 flex items-center justify-between gap-3 border-b border-outline-variant/50">
+        <div className="h-14 px-4 flex items-center justify-between gap-2 border-b border-line">
           <Link
             to="/dept/dashboard"
             onClick={onNavigate}
-            className="flex items-center gap-3 min-w-0"
+            className="flex items-center gap-2.5 min-w-0"
           >
-            <div className="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary shrink-0">
+            <div className="w-7 h-7 rounded-md bg-civic flex items-center justify-center text-white shrink-0">
               <span
-                className="material-symbols-outlined text-[18px]"
-                style={{ fontVariationSettings: "'FILL' 1" }}
+                className="material-symbols-outlined"
+                aria-hidden="true"
+                style={{ fontSize: 16, fontVariationSettings: "'FILL' 1, 'wght' 500" }}
               >
                 account_balance
               </span>
             </div>
             <div className="leading-tight min-w-0">
-              <div className="font-headline-sm text-headline-sm text-on-surface tracking-tight truncate">
+              <div className="font-display text-[15px] font-bold text-ink tracking-tight truncate">
                 JanSetu
               </div>
-              <div className="font-label-md text-label-md text-on-surface-variant truncate">
+              <div className="text-[11px] font-medium text-ink-muted uppercase tracking-wider truncate">
                 Department Head
               </div>
             </div>
@@ -148,13 +159,15 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
             type="button"
             aria-label="Close navigation menu"
             onClick={() => setMobileOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+            className="lg:hidden p-1.5 rounded-md text-ink-muted hover:bg-subtle hover:text-ink transition-colors duration-150"
           >
-            <span className="material-symbols-outlined text-[20px]">close</span>
+            <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">
+              close
+            </span>
           </button>
         </div>
 
-        <nav aria-label="Primary Navigation" className="p-3 space-y-1">
+        <nav aria-label="Department Navigation" className="p-2.5 space-y-0.5">
           {NAV_ITEMS.map((item) => {
             const isActive = item.key === activeNav;
             const badgeVal = getBadgeValue(item.key);
@@ -164,16 +177,24 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
                 to={item.to}
                 onClick={onNavigate}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex items-center justify-between px-3 py-2 rounded-lg font-label-lg text-label-lg transition-colors duration-150 ${
+                className={`group flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[13.5px] font-medium transition-colors duration-150 ${
                   isActive
-                    ? "bg-primary-fixed/60 text-primary-container font-medium"
-                    : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                    ? "bg-civic-soft text-civic-deep"
+                    : "text-ink-secondary hover:bg-subtle hover:text-ink"
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
                   <span
-                    className="material-symbols-outlined text-[19px] shrink-0"
-                    style={isActive ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                    className={`material-symbols-outlined shrink-0 ${
+                      isActive ? "text-civic" : "text-ink-muted group-hover:text-ink-secondary"
+                    }`}
+                    aria-hidden="true"
+                    style={{
+                      fontSize: 18,
+                      fontVariationSettings: isActive
+                        ? "'FILL' 1, 'wght' 500, 'opsz' 20"
+                        : "'FILL' 0, 'wght' 400, 'opsz' 20",
+                    }}
                   >
                     {item.icon}
                   </span>
@@ -181,14 +202,14 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
                 </span>
                 {typeof badgeVal === "number" && (
                   <span
-                    className={`px-2 py-0.5 rounded-full font-label-mono text-label-mono tabular-nums shrink-0 ${
+                    className={`px-1.5 py-0.5 rounded-md font-mono text-[11px] tabular-nums shrink-0 ${
                       item.badgeTone === "error"
                         ? badgeVal > 0
-                          ? "bg-error-container text-error"
-                          : "bg-surface-container-high text-on-surface-variant"
+                          ? "bg-danger-soft text-danger-dark border border-danger-border"
+                          : "bg-subtle text-ink-dim"
                         : isActive
-                        ? "bg-surface-container-lowest text-primary-container border border-primary-fixed-dim/50"
-                        : "bg-surface-container-high text-on-surface-variant"
+                          ? "bg-card text-civic-deep border border-civic-border"
+                          : "bg-subtle text-ink-muted"
                     }`}
                   >
                     {badgeVal}
@@ -200,19 +221,21 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
         </nav>
       </div>
 
-      <div className="p-4 border-t border-outline-variant/50 space-y-2.5">
-        <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-surface-container-lowest border border-outline-variant/60 shadow-[0_1px_2px_0_rgba(15,23,42,0.04)]">
-          <span className="w-2 h-2 rounded-full bg-tertiary shrink-0" />
-          <span className="font-label-md text-label-md text-on-surface truncate">
-            {user?.deptCode ? `${user.deptCode} • Online` : "State Dept • Online"}
+      <div className="p-3 border-t border-line space-y-2">
+        <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-canvas border border-line">
+          <span className="w-1.5 h-1.5 rounded-full bg-success shrink-0" aria-hidden="true" />
+          <span className="text-xs font-medium text-ink-secondary truncate">
+            {user?.deptCode ? `${user.deptCode} · Online` : "State Dept · Online"}
           </span>
         </div>
         <button
           type="button"
           onClick={handleLogout}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-outline-variant/70 bg-surface-container-lowest hover:bg-error-container/30 hover:border-error/40 text-on-surface-variant hover:text-error font-label-md text-label-md transition-colors"
+          className="w-full flex items-center justify-center gap-2 px-2.5 py-1.5 rounded-md bg-card border border-line text-xs font-medium text-ink-secondary hover:bg-danger-soft hover:border-danger-border hover:text-danger transition-colors duration-150 active:scale-[0.98]"
         >
-          <span className="material-symbols-outlined text-[18px]">logout</span>
+          <span className="material-symbols-outlined" style={{ fontSize: 15 }} aria-hidden="true">
+            logout
+          </span>
           <span>Sign Out</span>
         </button>
       </div>
@@ -221,132 +244,134 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
 
   return (
     <div
-      className={`bg-surface text-on-surface flex w-full overflow-x-clip ${
-        fullHeight ? "min-h-screen lg:h-screen lg:overflow-hidden" : "min-h-screen"
+      className={`bg-canvas text-ink flex w-full overflow-x-clip ${
+        fullHeight ? "min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden" : "min-h-[100dvh]"
       }`}
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-1.5 focus:rounded-md focus:bg-civic focus:text-white focus:text-xs focus:font-medium"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop Fixed 240px Sidebar */}
-      <aside className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 z-30 w-[240px] shrink-0 bg-surface-container-low border-r border-outline-variant/60 flex-col justify-between h-screen overflow-y-auto select-none">
+      <aside className="hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 z-30 w-60 shrink-0 bg-card border-r border-line flex-col justify-between h-[100dvh] overflow-y-auto select-none">
         {renderSidebarContent()}
       </aside>
 
       {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-inverse-surface/40 backdrop-blur-[1px]"
-            onClick={() => setMobileOpen(false)}
-          />
-          <aside className="relative w-[240px] max-w-[82vw] bg-surface-container-low border-r border-outline-variant/60 flex flex-col justify-between h-full z-10 shadow-xl select-none overflow-y-auto">
-            {renderSidebarContent(() => setMobileOpen(false))}
-          </aside>
-        </div>
-      )}
+      <AnimatedDrawer open={mobileOpen} onClose={() => setMobileOpen(false)}>
+        {renderSidebarContent(() => setMobileOpen(false))}
+      </AnimatedDrawer>
 
       {/* Main Content Area */}
       <div
-        className={`flex-1 flex flex-col min-w-0 bg-surface lg:pl-[240px] ${
+        className={`flex-1 flex flex-col min-w-0 bg-canvas lg:pl-60 ${
           fullHeight ? "lg:h-full lg:overflow-hidden" : ""
         }`}
       >
-        {/* White Top Bar */}
-        <header className="bg-surface-container-lowest border-b border-outline-variant/60 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 shrink-0 sticky top-0 z-20">
+        {/* Crisp White Top Bar */}
+        <header className="h-14 bg-card border-b border-line px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 sticky top-0 z-20">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-1.5 -ml-1 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface shrink-0"
+              className="lg:hidden p-1.5 -ml-1 rounded-md text-ink-secondary hover:bg-subtle hover:text-ink border border-line shrink-0 transition-colors duration-150"
             >
-              <span className="material-symbols-outlined text-[22px]">menu</span>
+              <span className="material-symbols-outlined" style={{ fontSize: 19 }} aria-hidden="true">
+                menu
+              </span>
             </button>
-            <div className="flex items-center gap-1.5 sm:gap-2 font-body-md text-body-md min-w-0">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm min-w-0">
               {breadcrumbParentTo ? (
                 <Link
                   to={breadcrumbParentTo}
-                  className="text-on-surface-variant hover:text-on-surface transition-colors truncate"
+                  className="text-ink-muted hover:text-ink transition-colors duration-150 truncate"
                 >
                   {breadcrumbParent}
                 </Link>
               ) : (
-                <span className="text-on-surface-variant truncate">{breadcrumbParent}</span>
+                <span className="text-ink-muted truncate">{breadcrumbParent}</span>
               )}
-              <span className="text-outline-variant shrink-0">/</span>
-              <span className="text-on-surface font-label-lg truncate">{breadcrumbCurrent}</span>
-            </div>
-            <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary-fixed text-primary font-label-md text-label-md shrink-0">
-              {resolvedDistrictPill}
+              <span className="text-ink-dim shrink-0" aria-hidden="true">
+                /
+              </span>
+              <span className="text-ink font-medium truncate">{breadcrumbCurrent}</span>
+            </nav>
+            <span className="hidden xl:inline-flex items-center gap-1.5 pl-3 ml-1 border-l border-line text-xs text-ink-muted whitespace-nowrap shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-civic" aria-hidden="true" />
+              {resolvedDistrictLabel}
             </span>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {onSearchChange && (
               <div className="relative w-52 xl:w-64 hidden md:block">
-                <span className="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                <span
+                  className="material-symbols-outlined text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={{ fontSize: 16 }}
+                  aria-hidden="true"
+                >
                   search
                 </span>
                 <input
-                  type="text"
+                  type="search"
                   value={searchValue ?? localSearch}
                   onChange={(e) => {
                     setLocalSearch(e.target.value);
                     onSearchChange(e.target.value);
                   }}
                   placeholder={searchPlaceholder}
-                  className="w-full pl-9 pr-3 py-1.5 bg-surface border border-outline-variant/70 rounded-lg font-body-sm text-body-sm text-on-surface placeholder:text-on-surface-variant/70 focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
+                  aria-label={searchPlaceholder}
+                  className="w-full h-8 pl-8 pr-3 bg-canvas border border-line rounded-md text-xs text-ink placeholder:text-ink-muted focus:bg-card focus:border-civic focus:outline-none focus:ring-2 focus:ring-civic-soft transition-colors duration-150"
                 />
               </div>
             )}
             <button
               type="button"
-              aria-label="Notifications"
+              aria-label="Escalation notifications"
               onClick={() => navigate("/dept/escalations")}
-              className="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors"
+              className="relative inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink border border-line transition-colors duration-150"
             >
-              <span className="material-symbols-outlined text-[20px]">notifications</span>
+              <span className="material-symbols-outlined" style={{ fontSize: 17 }} aria-hidden="true">
+                notifications
+              </span>
               {typeof resolvedEscalationsBadge === "number" && resolvedEscalationsBadge > 0 && (
-                <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-error text-on-error font-label-mono text-[10px] flex items-center justify-center tabular-nums">
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-danger text-white font-mono text-[10px] flex items-center justify-center tabular-nums">
                   {resolvedEscalationsBadge > 99 ? "99+" : resolvedEscalationsBadge}
                 </span>
               )}
             </button>
-            <div className="flex items-center gap-2.5 pl-2 border-l border-outline-variant/60">
+            <div className="flex items-center gap-2 pl-2 border-l border-line">
               <Link
                 to="/dept/settings"
-                className="w-8 h-8 rounded-full bg-primary-fixed text-primary font-label-md text-label-md flex items-center justify-center font-semibold shrink-0"
-                title={`${userName} • ${userRoleLabel}`}
+                className="w-7 h-7 rounded-full bg-civic-soft text-civic-deep border border-civic-border text-[11px] font-semibold flex items-center justify-center shrink-0"
+                title={`${userName} · ${userRoleLabel}`}
               >
                 {userInitials}
               </Link>
-              <div className="hidden xl:block font-label-md text-label-md text-on-surface whitespace-nowrap">
+              <div className="hidden xl:block text-xs font-medium text-ink whitespace-nowrap">
                 {userName}{" "}
-                <span className="text-on-surface-variant font-body-sm">• {userRoleLabel}</span>
+                <span className="text-ink-muted font-normal">· {userRoleLabel}</span>
               </div>
-              <button
-                type="button"
-                aria-label="Sign out"
-                title="Sign out"
-                onClick={handleLogout}
-                className="p-1.5 rounded-lg text-on-surface-variant hover:bg-error-container/30 hover:text-error transition-colors"
-              >
-                <span className="material-symbols-outlined text-[18px]">logout</span>
-              </button>
             </div>
           </div>
         </header>
 
         {subHeader}
 
-        {children}
+        <PageStage className="flex-1 flex flex-col min-w-0">
+          <div id="main-content" className="flex-1 flex flex-col min-w-0">
+            {children}
+          </div>
+        </PageStage>
 
         {showFooter && (
-          <footer className="bg-surface-container-lowest border-t border-outline-variant/60 flex flex-col sm:flex-row justify-between items-center gap-2 w-full px-4 sm:px-6 py-4 mt-auto shrink-0">
-            <div className="font-body-sm text-body-sm text-on-surface-variant">
-              JanSetu Department Operations Portal
-            </div>
-            <div className="font-label-md text-label-md text-on-surface-variant">
-              {resolvedDistrictPill}
-            </div>
+          <footer className="bg-card border-t border-line flex flex-col sm:flex-row justify-between items-center gap-2 w-full px-4 sm:px-6 py-3 mt-auto shrink-0">
+            <div className="text-xs text-ink-muted">JanSetu Department Operations Portal</div>
+            <div className="text-xs text-ink-muted">{resolvedDistrictLabel}</div>
           </footer>
         )}
       </div>

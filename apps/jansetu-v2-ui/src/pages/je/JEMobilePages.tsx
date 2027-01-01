@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+﻿import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { CircleMarker, MapContainer, TileLayer, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
@@ -43,11 +43,11 @@ export const JELoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
-      <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#F5F7FA] sm:shadow-sm flex flex-col justify-between px-4 py-6">
+    <div className="min-h-[100dvh] w-full bg-canvas text-[#0F172A] antialiased">
+      <div className="mx-auto min-h-[100dvh] w-full max-w-[430px] bg-canvas sm:shadow-sm flex flex-col justify-between px-4 py-6">
         {/* Top Brand Header */}
         <header className="flex flex-col items-center text-center gap-3 pt-4">
-          <div className="h-14 w-14 rounded-xl bg-[#2563EB] flex items-center justify-center text-white">
+          <div className="h-14 w-14 rounded-xl bg-civic mobile-pressable flex items-center justify-center text-white">
             <span
               className="material-symbols-outlined text-[28px]"
               style={FILL_ICON}
@@ -64,7 +64,7 @@ export const JELoginPage: React.FC = () => {
               Field Operations &amp; Geo-Verified Proof Portal
             </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DBEAFE] px-3 py-1 font-mono text-[12px] leading-[16px] tracking-[0.1px] font-medium text-[#1E40AF]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-civic-soft px-3 py-1 font-mono text-[12px] leading-[16px] tracking-[0.1px] font-medium text-civic-deep">
             <span>FIELD_JE • LIVE SYNC</span>
           </span>
         </header>
@@ -105,7 +105,7 @@ export const JELoginPage: React.FC = () => {
                     value={employeeId}
                     onChange={(e) => setEmployeeId(e.target.value)}
                     placeholder="e.g. MH-SAN-JE-042"
-                    className="w-full rounded border border-[#E2E8F0] bg-white pl-10 pr-3 py-2.5 font-mono text-[13px] leading-[18px] font-medium text-[#0F172A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                    className="w-full rounded border border-[#E2E8F0] bg-white pl-10 pr-3 py-2.5 font-mono text-[13px] leading-[18px] font-medium text-[#0F172A] focus:outline-none focus-visible:ring-2 focus-visible:ring-civic"
                   />
                 </div>
               </div>
@@ -120,7 +120,7 @@ export const JELoginPage: React.FC = () => {
                   </label>
                   <button
                     type="button"
-                    className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#2563EB]"
+                    className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-civic"
                   >
                     <span>Use OTP instead</span>
                   </button>
@@ -137,8 +137,8 @@ export const JELoginPage: React.FC = () => {
                     type={showPin ? "text" : "password"}
                     value={pin}
                     onChange={(e) => setPin(e.target.value)}
-                    placeholder="Enter 4-digit PIN"
-                    className="w-full rounded border border-[#E2E8F0] bg-white pl-10 pr-10 py-2.5 font-mono text-[13px] leading-[18px] font-medium text-[#0F172A] tracking-widest focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                    inputMode="numeric" autoComplete="one-time-code" placeholder="Enter 4-digit PIN"
+                    className="w-full rounded border border-[#E2E8F0] bg-white pl-10 pr-10 py-2.5 font-mono text-[13px] leading-[18px] font-medium text-[#0F172A] tracking-widest focus:outline-none focus-visible:ring-2 focus-visible:ring-civic"
                   />
                   <button
                     type="button"
@@ -161,7 +161,7 @@ export const JELoginPage: React.FC = () => {
                   type="checkbox"
                   checked={gpsEnabled}
                   onChange={(e) => setGpsEnabled(e.target.checked)}
-                  className="h-4 w-4 rounded border-[#E2E8F0] text-[#2563EB] focus:ring-[#2563EB]"
+                  className="h-4 w-4 rounded border-[#E2E8F0] text-civic focus:ring-civic"
                 />
                 <span className="text-[12px] leading-[16px] font-normal text-[#475569]">
                   Enable live GPS tracking during shift
@@ -170,7 +170,7 @@ export const JELoginPage: React.FC = () => {
 
               <button
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-2 rounded bg-[#2563EB] px-4 py-3 text-[14px] leading-[20px] font-medium text-white mt-1"
+                className="w-full inline-flex items-center justify-center gap-2 rounded bg-civic mobile-pressable px-4 py-3 text-[14px] leading-[20px] font-medium text-white mt-1"
               >
                 <span
                   className="material-symbols-outlined text-[18px]"
@@ -187,7 +187,7 @@ export const JELoginPage: React.FC = () => {
                 className="w-full inline-flex items-center justify-center gap-2 rounded border border-[#E2E8F0] bg-white px-4 py-2.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-[#0F172A]"
               >
                 <span
-                  className="material-symbols-outlined text-[18px] text-[#2563EB]"
+                  className="material-symbols-outlined text-[18px] text-civic"
                   aria-hidden="true"
                 >
                   fingerprint
@@ -270,10 +270,10 @@ export const JEHomePage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
-      <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#F5F7FA] sm:shadow-sm flex flex-col pb-24">
+    <div className="min-h-[100dvh] w-full bg-canvas text-[#0F172A] antialiased">
+      <div className="mx-auto min-h-[100dvh] w-full max-w-[430px] bg-canvas sm:shadow-sm flex flex-col pb-24">
         {/* Top Header */}
-        <header className="bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between gap-3 sticky top-0 z-10">
+        <header className="mobile-glass-header px-4 py-3 flex items-center justify-between gap-3 sticky top-0 z-20">
           <div className="min-w-0">
             <h1 className="text-[16px] leading-[24px] font-semibold text-[#0F172A]">
               Hi, {officerName}
@@ -335,7 +335,7 @@ export const JEHomePage: React.FC = () => {
           {/* Filter Pills */}
           <section
             aria-label="Filter Tasks"
-            className="flex items-center gap-2 overflow-x-auto pb-1"
+            className="flex items-center gap-2 mobile-scroll-x pb-1"
           >
             {filters.map((f) => {
               const active = activeFilter === f.id;
@@ -346,7 +346,7 @@ export const JEHomePage: React.FC = () => {
                   onClick={() => setActiveFilter(f.id)}
                   className={
                     active
-                      ? "shrink-0 rounded-full bg-[#2563EB] px-3.5 py-1.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white"
+                      ? "shrink-0 rounded-full bg-civic mobile-pressable px-3.5 py-1.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white"
                       : "shrink-0 rounded-full border border-[#E2E8F0] bg-white px-3.5 py-1.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-[#475569]"
                   }
                 >
@@ -388,7 +388,7 @@ export const JEHomePage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => openTask(t.semanticIssueId)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded bg-[#2563EB] px-3 py-2 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded bg-civic mobile-pressable px-3 py-2 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white"
                       >
                         <span className="material-symbols-outlined text-[16px]" aria-hidden="true">photo_camera</span>
                         <span>Open &amp; Update</span>
@@ -408,12 +408,12 @@ export const JEHomePage: React.FC = () => {
         {/* Bottom Fixed Navigation Bar */}
         <nav
           aria-label="Field JE Navigation"
-          className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-white border-t border-[#E2E8F0] px-2 py-2 grid grid-cols-4 z-20"
+          className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] mobile-glass-tabbar px-2 pt-2 pb-2 grid grid-cols-4 z-30"
         >
           <Link
             to="/je/home"
             aria-current="page"
-            className="flex flex-col items-center justify-center gap-0.5 text-[#2563EB]"
+            className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-civic mobile-pressable"
           >
             <span
               className="material-symbols-outlined text-[22px]"
@@ -428,7 +428,7 @@ export const JEHomePage: React.FC = () => {
           </Link>
           <Link
             to="/je/map"
-            className="flex flex-col items-center justify-center gap-0.5 text-[#475569]"
+            className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-ink-muted mobile-pressable"
           >
             <span
               className="material-symbols-outlined text-[22px]"
@@ -442,7 +442,7 @@ export const JEHomePage: React.FC = () => {
           </Link>
           <Link
             to="/je/history"
-            className="flex flex-col items-center justify-center gap-0.5 text-[#475569]"
+            className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-ink-muted mobile-pressable"
           >
             <span
               className="material-symbols-outlined text-[22px]"
@@ -456,7 +456,7 @@ export const JEHomePage: React.FC = () => {
           </Link>
           <Link
             to="/je/profile"
-            className="flex flex-col items-center justify-center gap-0.5 text-[#475569]"
+            className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-ink-muted mobile-pressable"
           >
             <span
               className="material-symbols-outlined text-[22px]"
@@ -587,10 +587,10 @@ export const JETaskDetailPage: React.FC = () => {
   const timelineEntries = [...(taskData?.timeline || [])].reverse();
 
   return (
-    <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
-      <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#F5F7FA] sm:shadow-sm flex flex-col pb-24">
+    <div className="min-h-[100dvh] w-full bg-canvas text-[#0F172A] antialiased">
+      <div className="mx-auto min-h-[100dvh] w-full max-w-[430px] bg-canvas sm:shadow-sm flex flex-col pb-24">
         {/* Contextual Back Header */}
-        <header className="bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between gap-3 sticky top-0 z-10">
+        <header className="mobile-glass-header px-4 py-3 flex items-center justify-between gap-3 sticky top-0 z-20">
           <div className="flex items-center gap-2.5 min-w-0">
             <Link
               to="/je/home"
@@ -631,6 +631,9 @@ export const JETaskDetailPage: React.FC = () => {
                 <img
                   src={beforePhotoUrl}
                   alt={taskData?.title || taskData?.category || "Citizen Before Photo"}
+                  width={430}
+                  height={192}
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
                   className="w-full h-48 object-cover bg-slate-100"
                 />
               ) : (
@@ -667,7 +670,7 @@ export const JETaskDetailPage: React.FC = () => {
                     {taskData?.beforeLat ? `${taskData.beforeLat.toFixed(4)}° N, ${taskData.beforeLng.toFixed(4)}° E` : "Location pending"}
                   </span>
                 </span>
-                <span className="inline-flex items-center gap-1 rounded bg-[#DBEAFE] px-2 py-1 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#1E40AF] tabular-nums">
+                <span className="inline-flex items-center gap-1 rounded bg-civic-soft px-2 py-1 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-civic-deep tabular-nums">
                   <span
                     className="material-symbols-outlined text-[14px]"
                     aria-hidden="true"
@@ -711,7 +714,7 @@ export const JETaskDetailPage: React.FC = () => {
               <label
                 className={
                   track === "A"
-                    ? "rounded-lg border-2 border-[#2563EB] bg-[#DBEAFE]/30 p-3 flex items-start gap-3 cursor-pointer"
+                    ? "rounded-lg border-2 border-civic bg-civic-soft/30 p-3 flex items-start gap-3 cursor-pointer"
                     : "rounded-lg border border-[#E2E8F0] bg-white p-3 flex items-start gap-3 cursor-pointer"
                 }
               >
@@ -721,14 +724,14 @@ export const JETaskDetailPage: React.FC = () => {
                   value="A"
                   checked={track === "A"}
                   onChange={() => setTrack("A")}
-                  className="mt-0.5 h-4 w-4 text-[#2563EB] border-[#64748B] focus:ring-[#2563EB]"
+                  className="mt-0.5 h-4 w-4 text-civic border-[#64748B] focus:ring-civic"
                 />
                 <div className="flex-1 flex flex-col gap-0.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">
                       Track A: Routine O&amp;M
                     </span>
-                    <span className="rounded-full bg-[#DBEAFE] px-2 py-0.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#1E40AF]">
+                    <span className="rounded-full bg-civic-soft px-2 py-0.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-civic-deep">
                       <span>24h SLA</span>
                     </span>
                   </div>
@@ -743,7 +746,7 @@ export const JETaskDetailPage: React.FC = () => {
               <label
                 className={
                   track === "B"
-                    ? "rounded-lg border-2 border-[#2563EB] bg-[#DBEAFE]/30 p-3 flex items-start gap-3 cursor-pointer"
+                    ? "rounded-lg border-2 border-civic bg-civic-soft/30 p-3 flex items-start gap-3 cursor-pointer"
                     : "rounded-lg border border-[#E2E8F0] bg-white p-3 flex items-start gap-3 cursor-pointer"
                 }
               >
@@ -753,7 +756,7 @@ export const JETaskDetailPage: React.FC = () => {
                   value="B"
                   checked={track === "B"}
                   onChange={() => setTrack("B")}
-                  className="mt-0.5 h-4 w-4 text-[#2563EB] border-[#64748B] focus:ring-[#2563EB]"
+                  className="mt-0.5 h-4 w-4 text-civic border-[#64748B] focus:ring-civic"
                 />
                 <div className="flex-1 flex flex-col gap-0.5">
                   <div className="flex items-center justify-between gap-2">
@@ -775,7 +778,7 @@ export const JETaskDetailPage: React.FC = () => {
               <label
                 className={
                   track === "C"
-                    ? "rounded-lg border-2 border-[#2563EB] bg-[#DBEAFE]/30 p-3 flex items-start gap-3 cursor-pointer"
+                    ? "rounded-lg border-2 border-civic bg-civic-soft/30 p-3 flex items-start gap-3 cursor-pointer"
                     : "rounded-lg border border-[#E2E8F0] bg-white p-3 flex items-start gap-3 cursor-pointer"
                 }
               >
@@ -785,7 +788,7 @@ export const JETaskDetailPage: React.FC = () => {
                   value="C"
                   checked={track === "C"}
                   onChange={() => setTrack("C")}
-                  className="mt-0.5 h-4 w-4 text-[#2563EB] border-[#64748B] focus:ring-[#2563EB]"
+                  className="mt-0.5 h-4 w-4 text-civic border-[#64748B] focus:ring-civic"
                 />
                 <div className="flex-1 flex flex-col gap-0.5">
                   <div className="flex items-center justify-between gap-2">
@@ -814,7 +817,7 @@ export const JETaskDetailPage: React.FC = () => {
               <h2 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">
                 Status Progression
               </h2>
-              <span className="rounded-full bg-[#DBEAFE] px-2.5 py-0.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#1E40AF] tabular-nums">
+              <span className="rounded-full bg-civic-soft px-2.5 py-0.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-civic-deep tabular-nums">
                 Step {currentStep} of 7
               </span>
             </div>
@@ -841,7 +844,7 @@ export const JETaskDetailPage: React.FC = () => {
                         <span className="material-symbols-outlined text-[14px]" aria-hidden="true">check</span>
                       </span>
                     ) : active ? (
-                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#2563EB] bg-[#DBEAFE] text-[12px] font-semibold text-[#1E40AF] tabular-nums">
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-civic bg-civic-soft text-[12px] font-semibold text-civic-deep tabular-nums">
                         {s.num}
                       </span>
                     ) : (
@@ -849,7 +852,7 @@ export const JETaskDetailPage: React.FC = () => {
                         {s.num}
                       </span>
                     )}
-                    <span className={`text-[10px] font-semibold leading-tight ${active ? "text-[#2563EB]" : done ? "text-[#0F172A]" : "text-[#475569]"}`}>
+                    <span className={`text-[10px] font-semibold leading-tight ${active ? "text-civic" : done ? "text-[#0F172A]" : "text-[#475569]"}`}>
                       {s.label}
                     </span>
                   </div>
@@ -871,7 +874,7 @@ export const JETaskDetailPage: React.FC = () => {
                   onClick={() => setActiveTab("updates")}
                   className={
                     activeTab === "updates"
-                      ? "border-b-2 border-[#2563EB] pb-2.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#2563EB]"
+                      ? "border-b-2 border-civic pb-2.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-civic"
                       : "border-b-2 border-transparent pb-2.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#475569]"
                   }
                 >
@@ -882,7 +885,7 @@ export const JETaskDetailPage: React.FC = () => {
                   onClick={() => setActiveTab("history")}
                   className={
                     activeTab === "history"
-                      ? "border-b-2 border-[#2563EB] pb-2.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#2563EB]"
+                      ? "border-b-2 border-civic pb-2.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-civic"
                       : "border-b-2 border-transparent pb-2.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#475569]"
                   }
                 >
@@ -916,7 +919,7 @@ export const JETaskDetailPage: React.FC = () => {
                   id="je-status-select"
                   value={updateStatus}
                   onChange={(e) => setUpdateStatus(e.target.value)}
-                  className="w-full rounded border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] leading-[16px] font-normal text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                  className="w-full rounded border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] leading-[16px] font-normal text-[#0F172A] focus:border-civic focus:outline-none focus-visible:ring-2 focus-visible:ring-civic"
                 >
                   <option value="WORK_IN_PROGRESS">Work In Progress</option>
                   <option value="BLOCKED_DEPENDENCY">
@@ -930,7 +933,7 @@ export const JETaskDetailPage: React.FC = () => {
                 onChange={(e) => setNote(e.target.value)}
                 aria-label="Progress note"
                 placeholder="Enter progress note (e.g., Repair team dispatched, material arranged)..."
-                className="w-full rounded border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] leading-[16px] font-normal text-[#0F172A] placeholder:text-[#475569] focus:border-[#2563EB] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                className="w-full rounded border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] leading-[16px] font-normal text-[#0F172A] placeholder:text-[#475569] focus:border-civic focus:outline-none focus-visible:ring-2 focus-visible:ring-civic"
               />
               <div className="flex items-center justify-end gap-2 pt-1">
                 <button
@@ -944,13 +947,13 @@ export const JETaskDetailPage: React.FC = () => {
                   type="button"
                   disabled={saving}
                   onClick={handleSaveUpdate}
-                  className="rounded bg-[#2563EB] px-3.5 py-1.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-white disabled:opacity-60"
+                  className="rounded bg-civic mobile-pressable px-3.5 py-1.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-white disabled:opacity-60"
                 >
                   {saving ? "Saving..." : "Save Update"}
                 </button>
               </div>
               {saveFeedback && (
-                <p className="text-[11px] font-medium text-[#1E40AF] pt-1">{saveFeedback}</p>
+                <p className="text-[11px] font-medium text-civic-deep pt-1">{saveFeedback}</p>
               )}
             </div>
 
@@ -962,7 +965,7 @@ export const JETaskDetailPage: React.FC = () => {
                 timelineEntries.map((ev, idx) => (
                   <div key={idx} className="py-2.5 flex flex-col gap-0.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#2563EB]">
+                      <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-civic">
                         {ev.status}
                       </span>
                       <span className="text-[12px] leading-[16px] font-normal text-[#475569] tabular-nums">
@@ -980,7 +983,7 @@ export const JETaskDetailPage: React.FC = () => {
         </main>
 
         {/* Bottom Sticky Action Bar */}
-        <footer className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-white border-t border-[#E2E8F0] px-4 py-3 flex items-center gap-2 z-20">
+        <footer className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white border-t border-[#E2E8F0] px-4 py-3 flex items-center gap-2 z-20">
           <button
             type="button"
             className="inline-flex items-center justify-center gap-1.5 rounded border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-[#0F172A]"
@@ -996,7 +999,7 @@ export const JETaskDetailPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate("/je/camera")}
-            className="flex-1 inline-flex items-center justify-center gap-2 rounded bg-[#2563EB] px-4 py-2.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white"
+            className="flex-1 inline-flex items-center justify-center gap-2 rounded bg-civic mobile-pressable px-4 py-2.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white"
           >
             <span
               className="material-symbols-outlined text-[18px]"
@@ -1270,8 +1273,8 @@ export const JECameraCapturePage: React.FC = () => {
       : 0;
 
   return (
-    <div className="min-h-screen w-full bg-[#0F172A] text-white antialiased">
-      <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#0F172A] sm:shadow-sm flex flex-col justify-between">
+    <div className="min-h-[100dvh] w-full bg-[#0F172A] text-white antialiased">
+      <div className="mx-auto min-h-[100dvh] w-full max-w-[430px] bg-[#0F172A] sm:shadow-sm flex flex-col justify-between">
         <canvas ref={canvasRef} className="hidden" />
         {/* Top Camera Bar */}
         <header className="px-4 py-3 flex items-center justify-between gap-2 border-b border-[#475569]">
@@ -1322,6 +1325,7 @@ export const JECameraCapturePage: React.FC = () => {
               <img
                 src={beforePhotoRef}
                 alt="Ghost Before Overlay"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
                 className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
               />
             )}
@@ -1362,7 +1366,10 @@ export const JECameraCapturePage: React.FC = () => {
                   <img
                     src={beforePhotoRef}
                     alt="Citizen Before Photo reference"
-                    className="h-12 w-12 rounded object-cover"
+                    width={48}
+                    height={48}
+                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                    className="h-12 w-12 rounded object-cover bg-slate-800"
                   />
                 ) : (
                   <div className="h-12 w-12 rounded bg-slate-800 flex items-center justify-center text-[10px] text-slate-400">
@@ -1375,7 +1382,7 @@ export const JECameraCapturePage: React.FC = () => {
                 </div>
               </div>
 
-              <span className="rounded-full bg-[#7C3AED] px-2.5 py-1 text-[12px] font-semibold text-white tabular-nums">
+              <span className="rounded-full bg-civic px-2.5 py-1 text-[12px] font-semibold text-white tabular-nums">
                 AI Angle Match: {aiGuide.score !== null ? `${aiGuide.score}%` : "Checking..."}
               </span>
             </div>
@@ -1389,7 +1396,7 @@ export const JECameraCapturePage: React.FC = () => {
             disabled={validatingCapture}
             onClick={handleCapture}
             aria-label="Capture Live After Photo"
-            className="h-16 w-16 rounded-full border-4 border-white bg-[#2563EB] disabled:opacity-50 flex items-center justify-center text-white hover:opacity-95"
+            className="h-16 w-16 rounded-full border-4 border-white bg-civic mobile-pressable disabled:opacity-50 flex items-center justify-center text-white hover:opacity-95"
           >
             <span className="material-symbols-outlined text-[28px]" aria-hidden="true">photo_camera</span>
           </button>
@@ -1468,10 +1475,10 @@ export const JEAiCheckPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
-      <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#F5F7FA] sm:shadow-sm flex flex-col pb-24">
+    <div className="min-h-[100dvh] w-full bg-canvas text-[#0F172A] antialiased">
+      <div className="mx-auto min-h-[100dvh] w-full max-w-[430px] bg-canvas sm:shadow-sm flex flex-col pb-24">
         {/* Contextual Back Header */}
-        <header className="bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between gap-3 sticky top-0 z-10">
+        <header className="mobile-glass-header px-4 py-3 flex items-center justify-between gap-3 sticky top-0 z-20">
           <div className="flex items-center gap-2.5 min-w-0">
             <Link
               to="/je/camera"
@@ -1545,7 +1552,7 @@ export const JEAiCheckPage: React.FC = () => {
                 <h2 className="text-[14px] leading-[20px] font-semibold text-[#1E3A8A]">
                   Ready for Live AI Verification
                 </h2>
-                <p className="text-[12px] leading-[16px] font-normal text-[#1E40AF]">
+                <p className="text-[12px] leading-[16px] font-normal text-civic-deep">
                   Tap below to run Gate 1–3 AI comparison against the Citizen Before Photo.
                 </p>
               </div>
@@ -1562,7 +1569,10 @@ export const JEAiCheckPage: React.FC = () => {
                 <img
                   src={localStorage.getItem("jansetu_je_before_photo") || ""}
                   alt="Before repair citizen photo"
-                  className="w-full h-32 object-cover"
+                  width={200}
+                  height={128}
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                  className="w-full h-32 object-cover bg-slate-100"
                 />
               ) : (
                 <div className="w-full h-32 bg-slate-100 flex items-center justify-center text-[11px] text-[#64748B]">
@@ -1582,7 +1592,10 @@ export const JEAiCheckPage: React.FC = () => {
               <img
                 src={localStorage.getItem("jansetu_je_captured_after") || AFTER_REPAIRED_IMG}
                 alt="After repair live capture"
-                className="w-full h-32 object-cover"
+                width={200}
+                height={128}
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
+                className="w-full h-32 object-cover bg-slate-100"
               />
               <div className="p-2 flex items-center justify-between">
                 <span className="text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#166534]">
@@ -1690,13 +1703,13 @@ export const JEAiCheckPage: React.FC = () => {
               value={remarks}
               onChange={(e) => setRemarks(e.target.value)}
               placeholder="Add material or site notes..."
-              className="w-full rounded border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] leading-[16px] font-normal text-[#0F172A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+              className="w-full rounded border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] leading-[16px] font-normal text-[#0F172A] focus:outline-none focus-visible:ring-2 focus-visible:ring-civic"
             />
           </section>
         </main>
 
         {/* Bottom Sticky Action Bar */}
-        <footer className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-white border-t border-[#E2E8F0] px-4 py-3 flex items-center gap-2 z-20">
+        <footer className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-white border-t border-[#E2E8F0] px-4 py-3 flex items-center gap-2 z-20">
           <Link
             to="/je/camera"
             className="inline-flex items-center justify-center gap-1.5 rounded border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-[#0F172A]"
@@ -1722,7 +1735,7 @@ export const JEAiCheckPage: React.FC = () => {
               type="button"
               disabled={submitting}
               onClick={handleSubmitProof}
-              className="flex-1 inline-flex items-center justify-center gap-2 rounded bg-[#2563EB] px-4 py-2.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white disabled:opacity-60"
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded bg-civic mobile-pressable px-4 py-2.5 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white disabled:opacity-60"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
               <span>{submitting ? "Running AI Verification..." : "Verify with AI & Submit"}</span>
@@ -1758,9 +1771,9 @@ export const JEHistoryProfilePage: React.FC = () => {
   const metrics = profile.metrics30d ?? { resolved: 0, aiPassRate: 100, avgSlaHours: 0 };
 
   return (
-    <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
-      <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#F5F7FA] sm:shadow-sm flex flex-col pb-24">
-        <header className="bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center justify-between gap-3 sticky top-0 z-10">
+    <div className="min-h-[100dvh] w-full bg-canvas text-[#0F172A] antialiased">
+      <div className="mx-auto min-h-[100dvh] w-full max-w-[430px] bg-canvas sm:shadow-sm flex flex-col pb-24">
+        <header className="mobile-glass-header px-4 py-3 flex items-center justify-between gap-3 sticky top-0 z-20">
           <div className="min-w-0">
             <h1 className="text-[16px] leading-[24px] font-semibold text-[#0F172A]">{jeName}</h1>
             <p className="font-mono text-[12px] leading-[16px] font-medium text-[#475569]">
@@ -1776,7 +1789,7 @@ export const JEHistoryProfilePage: React.FC = () => {
         <main className="px-4 pt-4 flex flex-col gap-4">
           <section aria-label="Officer Identity" className="rounded-lg border border-[#E2E8F0] bg-white p-4 flex flex-col gap-3">
             <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-full bg-[#DBEAFE] text-[#1E40AF] flex items-center justify-center text-[14px] font-semibold shrink-0">
+              <div className="h-12 w-12 rounded-full bg-civic-soft text-civic-deep flex items-center justify-center text-[14px] font-semibold shrink-0">
                 <span>{jeName.slice(0, 2).toUpperCase()}</span>
               </div>
               <div className="min-w-0 flex-1">
@@ -1809,7 +1822,7 @@ export const JEHistoryProfilePage: React.FC = () => {
             </div>
             <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 flex flex-col gap-1">
               <span className="text-[12px] font-semibold text-[#475569]">Avg SLA</span>
-              <span className="text-[20px] font-semibold text-[#2563EB] tabular-nums">{metrics.avgSlaHours}h</span>
+              <span className="text-[20px] font-semibold text-civic tabular-nums">{metrics.avgSlaHours}h</span>
             </div>
           </section>
 
@@ -1830,20 +1843,20 @@ export const JEHistoryProfilePage: React.FC = () => {
           </Link>
         </main>
 
-        <nav aria-label="Field JE Navigation" className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-white border-t border-[#E2E8F0] px-2 py-2 grid grid-cols-4 z-20">
-          <Link to="/je/home" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+        <nav aria-label="Field JE Navigation" className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] mobile-glass-tabbar px-2 pt-2 pb-2 grid grid-cols-4 z-30">
+          <Link to="/je/home" className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-ink-muted mobile-pressable">
             <span className="material-symbols-outlined text-[22px]">checklist</span>
             <span className="text-[12px] font-semibold">Tasks</span>
           </Link>
-          <Link to="/je/map" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+          <Link to="/je/map" className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-ink-muted mobile-pressable">
             <span className="material-symbols-outlined text-[22px]">map</span>
             <span className="text-[12px] font-semibold">Map</span>
           </Link>
-          <Link to="/je/history" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+          <Link to="/je/history" className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-ink-muted mobile-pressable">
             <span className="material-symbols-outlined text-[22px]">history</span>
             <span className="text-[12px] font-semibold">History</span>
           </Link>
-          <Link to="/je/profile" aria-current="page" className="flex flex-col items-center justify-center gap-0.5 text-[#2563EB]">
+          <Link to="/je/profile" aria-current="page" className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-civic mobile-pressable">
             <span className="material-symbols-outlined text-[22px]" style={FILL_ICON}>person</span>
             <span className="text-[12px] font-semibold">Profile</span>
           </Link>
@@ -1907,15 +1920,15 @@ export const JEMapPage: React.FC = () => {
     : [16.8742, 74.6191];
 
   return (
-    <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
-      <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#F5F7FA] sm:shadow-sm flex flex-col pb-20">
-        <header className="bg-white border-b border-[#E2E8F0] px-4 py-3">
+    <div className="min-h-[100dvh] w-full bg-canvas text-[#0F172A] antialiased">
+      <div className="mx-auto min-h-[100dvh] w-full max-w-[430px] bg-canvas sm:shadow-sm flex flex-col pb-20">
+        <header className="mobile-glass-header px-4 py-3 sticky top-0 z-20">
           <h1 className="text-[16px] font-semibold text-[#0F172A]">Assigned Tasks Map</h1>
           <p className="text-[12px] text-[#475569]">{mappedTasks.length} active pins assigned to you</p>
         </header>
 
         <main className="flex-1 relative min-h-[540px]">
-          <MapContainer center={center} zoom={13} style={{ width: "100%", height: "560px" }}>
+          <MapContainer center={center} zoom={13} style={{ width: "100%", height: "calc(100dvh - 140px)" }}>
             <TileLayer
               attribution="&copy; OpenStreetMap contributors"
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -1926,7 +1939,7 @@ export const JEMapPage: React.FC = () => {
                 key={t.semanticIssueId}
                 center={[t.lat, t.lng]}
                 radius={10}
-                pathOptions={{ color: "#FFFFFF", weight: 2.5, fillColor: "#2563EB", fillOpacity: 1 }}
+                pathOptions={{ color: "#FFFFFF", weight: 2.5, fillColor: "#0369A1", fillOpacity: 1 }}
                 eventHandlers={{
                   click: () => {
                     localStorage.setItem("jansetu_je_active_issue", t.semanticIssueId);
@@ -1942,20 +1955,20 @@ export const JEMapPage: React.FC = () => {
           </MapContainer>
         </main>
 
-        <nav aria-label="Field JE Navigation" className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-white border-t border-[#E2E8F0] px-2 py-2 grid grid-cols-4 z-20">
-          <Link to="/je/home" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+        <nav aria-label="Field JE Navigation" className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] mobile-glass-tabbar px-2 pt-2 pb-2 grid grid-cols-4 z-30">
+          <Link to="/je/home" className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-ink-muted mobile-pressable">
             <span className="material-symbols-outlined text-[22px]">checklist</span>
             <span className="text-[12px] font-semibold">Tasks</span>
           </Link>
-          <Link to="/je/map" aria-current="page" className="flex flex-col items-center justify-center gap-0.5 text-[#2563EB]">
+          <Link to="/je/map" aria-current="page" className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-civic mobile-pressable">
             <span className="material-symbols-outlined text-[22px]" style={FILL_ICON}>map</span>
             <span className="text-[12px] font-semibold">Map</span>
           </Link>
-          <Link to="/je/history" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+          <Link to="/je/history" className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-ink-muted mobile-pressable">
             <span className="material-symbols-outlined text-[22px]">history</span>
             <span className="text-[12px] font-semibold">History</span>
           </Link>
-          <Link to="/je/profile" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+          <Link to="/je/profile" className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-ink-muted mobile-pressable">
             <span className="material-symbols-outlined text-[22px]">person</span>
             <span className="text-[12px] font-semibold">Profile</span>
           </Link>
@@ -1990,9 +2003,9 @@ export const JEHistoryPage: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
-      <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#F5F7FA] sm:shadow-sm flex flex-col pb-24">
-        <header className="bg-white border-b border-[#E2E8F0] px-4 py-3">
+    <div className="min-h-[100dvh] w-full bg-canvas text-[#0F172A] antialiased">
+      <div className="mx-auto min-h-[100dvh] w-full max-w-[430px] bg-canvas sm:shadow-sm flex flex-col pb-24">
+        <header className="mobile-glass-header px-4 py-3 sticky top-0 z-20">
           <h1 className="text-[16px] font-semibold text-[#0F172A]">Recent Completed Tasks</h1>
           <p className="text-[12px] text-[#475569]">Closed &amp; AI-verified submissions</p>
         </header>
@@ -2021,20 +2034,20 @@ export const JEHistoryPage: React.FC = () => {
           )}
         </main>
 
-        <nav aria-label="Field JE Navigation" className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-white border-t border-[#E2E8F0] px-2 py-2 grid grid-cols-4 z-20">
-          <Link to="/je/home" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+        <nav aria-label="Field JE Navigation" className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] mobile-glass-tabbar px-2 pt-2 pb-2 grid grid-cols-4 z-30">
+          <Link to="/je/home" className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-ink-muted mobile-pressable">
             <span className="material-symbols-outlined text-[22px]">checklist</span>
             <span className="text-[12px] font-semibold">Tasks</span>
           </Link>
-          <Link to="/je/map" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+          <Link to="/je/map" className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-ink-muted mobile-pressable">
             <span className="material-symbols-outlined text-[22px]">map</span>
             <span className="text-[12px] font-semibold">Map</span>
           </Link>
-          <Link to="/je/history" aria-current="page" className="flex flex-col items-center justify-center gap-0.5 text-[#2563EB]">
+          <Link to="/je/history" aria-current="page" className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-civic mobile-pressable">
             <span className="material-symbols-outlined text-[22px]" style={FILL_ICON}>history</span>
             <span className="text-[12px] font-semibold">History</span>
           </Link>
-          <Link to="/je/profile" className="flex flex-col items-center justify-center gap-0.5 text-[#475569]">
+          <Link to="/je/profile" className="flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg text-ink-muted mobile-pressable">
             <span className="material-symbols-outlined text-[22px]">person</span>
             <span className="text-[12px] font-semibold">Profile</span>
           </Link>
@@ -2190,10 +2203,10 @@ export const JEReportSpamPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#F5F7FA] text-[#0F172A] antialiased">
-      <div className="mx-auto min-h-screen w-full max-w-[390px] bg-[#F5F7FA] sm:shadow-sm flex flex-col pb-10">
+    <div className="min-h-[100dvh] w-full bg-canvas text-[#0F172A] antialiased">
+      <div className="mx-auto min-h-[100dvh] w-full max-w-[430px] bg-canvas sm:shadow-sm flex flex-col pb-10">
         <canvas ref={canvasRef} className="hidden" />
-        <header className="bg-white border-b border-[#E2E8F0] px-4 py-3 flex items-center gap-3 sticky top-0 z-10">
+        <header className="mobile-glass-header px-4 py-3 flex items-center gap-3 sticky top-0 z-20">
           <Link
             to="/je/task"
             aria-label="Back to Task"
@@ -2262,7 +2275,7 @@ export const JEReportSpamPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleCaptureProof}
-                    className="w-full rounded-md bg-[#2563EB] py-2 text-[12px] font-semibold text-white"
+                    className="w-full rounded-md bg-civic mobile-pressable py-2 text-[12px] font-semibold text-white"
                   >
                     Capture Live Photo
                   </button>
@@ -2315,7 +2328,7 @@ export const JEReportSpamPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => navigate("/je/task")}
-                      className="flex-1 rounded-md bg-[#2563EB] py-2.5 text-[12px] font-semibold text-white"
+                      className="flex-1 rounded-md bg-civic mobile-pressable py-2.5 text-[12px] font-semibold text-white"
                     >
                       Upload Repair Proof
                     </button>

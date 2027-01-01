@@ -25,6 +25,8 @@ interface PublicScoreboardPageProps {
   onApiError: (msg: string, code?: string, corrId?: string) => void;
 }
 
+const REP_PAGE_SIZE = 20;
+
 const ScoreboardHeatmapLayer: React.FC<{
   points: ScoreboardData["heatmapPoints"];
   center: [number, number];
@@ -51,7 +53,7 @@ const ScoreboardHeatmapLayer: React.FC<{
       radius: 30,
       blur: 22,
       maxZoom: 15,
-      gradient: { 0.3: "#006a61", 0.65: "#f59e0b", 1.0: "#ba1a1a" },
+      gradient: { 0.3: "#0369a1", 0.65: "#f59e0b", 1.0: "#dc2626" },
     });
     layer.addTo(map);
     return () => {
@@ -78,6 +80,7 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
     "slaCompliancePercent" | "citizenApprovalPercent"
   >("slaCompliancePercent");
   const [repQuery, setRepQuery] = useState("");
+  const [repPage, setRepPage] = useState(1);
   const [activeCluster, setActiveCluster] = useState<{
     title: string;
     desc: string;
@@ -94,12 +97,13 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
       .then((res) => {
         if (!active) return;
         setData(res);
+        setRepPage(1);
         const topPoint = res.heatmapPoints[0];
         setActiveCluster(
           topPoint
             ? {
                 title: topPoint.label,
-                desc: `${res.heatmapPoints.length} active hotspots • ${res.districtName}`,
+                desc: `${res.heatmapPoints.length} active hotspots · ${res.districtName}`,
               }
             : {
                 title: res.districtName,
@@ -135,20 +139,21 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
     );
   }, [data, repQuery]);
 
+  useEffect(() => {
+    setRepPage(1);
+  }, [repQuery]);
+
+  const repTotalPages = Math.max(1, Math.ceil(filteredReps.length / REP_PAGE_SIZE));
+  const pagedReps = filteredReps.slice(
+    (repPage - 1) * REP_PAGE_SIZE,
+    repPage * REP_PAGE_SIZE
+  );
+
   const mapCenter: [number, number] =
     districtCode === "SAT" ? [17.9912, 74.4321] : [19.115, 72.855];
 
-  const barPalette = [
-    "bg-primary",
-    "bg-secondary",
-    "bg-on-tertiary-fixed-variant",
-    "bg-surface-tint",
-    "bg-error",
-    "bg-primary-container",
-  ];
-
   return (
-    <div className="bg-surface text-on-surface min-h-screen flex flex-col">
+    <div className="bg-canvas text-ink min-h-[100dvh] flex flex-col">
       <StitchHeader
         variant="stack"
         title="Public Dashboard"
@@ -160,65 +165,53 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
       />
 
       <main className="w-full max-w-5xl mx-auto px-4 pt-20 pb-24 space-y-4">
-        {/* Exact Stitch Header & Live Edge Cache Pill (public_dashboard.png) */}
-        <div className="flex items-center justify-between pt-1">
-          <div className="flex flex-col">
-            <span className="text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div>
+            <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wider">
               Civic Intelligence
             </span>
-            <h2 className="font-heading text-[22px] font-semibold text-on-surface leading-tight">
+            <h2 className="font-heading text-xl sm:text-2xl font-semibold text-ink leading-tight">
               Public Accountability
             </h2>
           </div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed text-[11px] font-semibold shadow-sm">
-            <span className="w-2 h-2 rounded-full bg-on-tertiary-fixed-variant animate-pulse" />
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-card border border-line text-ink-secondary text-[11px] font-semibold">
+            <span className="w-2 h-2 rounded-full bg-tertiary" aria-hidden="true" />
             15s Live Edge Cache
           </span>
         </div>
 
-        {/* Exact Stitch Filter Pills Bar */}
+        {/* Filter Pills */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
           <button
             type="button"
-            onClick={() =>
-              setDistrictCode((d) => (d === "MUM" ? "SAT" : "MUM"))
-            }
-            className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-primary text-on-primary text-xs font-semibold shadow-sm active:scale-95"
+            onClick={() => setDistrictCode((d) => (d === "MUM" ? "SAT" : "MUM"))}
+            className="shrink-0 inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full bg-civic hover:bg-civic-hover text-white text-xs font-semibold mobile-pressable"
           >
-            <span className="material-symbols-outlined text-[16px]">
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
               location_city
             </span>
             <span>
               {data?.districtName ||
                 (districtCode === "MUM" ? "Mumbai (BMC)" : "Satara Rural (ZP)")}
             </span>
-            <span className="material-symbols-outlined text-[16px] opacity-80">
-              expand_more
+            <span className="material-symbols-outlined text-[16px] opacity-85" aria-hidden="true">
+              swap_horiz
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() =>
-              setDistrictCode((d) => (d === "MUM" ? "SAT" : "MUM"))
-            }
-            className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface-container-lowest text-on-surface text-xs font-semibold shadow-sm"
-          >
-            <span className="material-symbols-outlined text-[16px] text-secondary">
+          <span className="shrink-0 inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full bg-card border border-line text-ink text-xs font-medium tabular-nums">
+            <span className="material-symbols-outlined text-[15px] text-civic" aria-hidden="true">
               my_location
             </span>
             <span>
               {data
-                ? `${data.kpis.activeUnresolved} Active • ${data.heatmapPoints.length} Hotspots`
-                : "Loading district telemetry..."}
+                ? `${data.kpis.activeUnresolved} Active · ${data.heatmapPoints.length} Hotspots`
+                : "Loading telemetry..."}
             </span>
-            <span className="material-symbols-outlined text-[16px] text-on-surface-variant">
-              expand_more
-            </span>
-          </button>
+          </span>
 
-          <span className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface-container-lowest text-on-surface text-xs font-semibold shadow-sm">
-            <span className="material-symbols-outlined text-[16px] text-on-surface-variant">
+          <span className="shrink-0 inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full bg-card border border-line text-ink-muted text-xs font-medium">
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
               calendar_today
             </span>
             <span>Last 30 Days</span>
@@ -226,110 +219,81 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
         </div>
 
         {loading || !data ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 animate-pulse">
+          <div className="bg-card rounded-2xl border border-line grid grid-cols-2 lg:grid-cols-4 divide-x divide-line animate-pulse">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-28 rounded-xl bg-surface-container" />
+              <div key={i} className="p-4 space-y-2">
+                <div className="h-3 w-24 rounded bg-subtle" />
+                <div className="h-7 w-16 rounded bg-subtle" />
+              </div>
             ))}
           </div>
         ) : (
           <>
-            {/* Exact Stitch 2x2 Metric Cards Grid (public_dashboard.png) */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="bg-surface-container-lowest rounded-xl p-4 shadow-sm flex flex-col justify-between gap-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-on-surface-variant">
-                    Active Unresolved
-                  </span>
-                  <div className="w-8 h-8 rounded-lg bg-primary-fixed text-on-primary-fixed flex items-center justify-center">
-                    <span className="material-symbols-outlined text-[18px]">
-                      assignment
-                    </span>
-                  </div>
-                </div>
-                <span className="font-heading text-[28px] font-bold text-on-surface tabular-nums">
-                  {data.kpis.activeUnresolved}
-                </span>
-              </div>
-
-              <div className="bg-surface-container-lowest rounded-xl p-4 shadow-sm flex flex-col justify-between gap-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-on-surface-variant">
-                    Tier-4 Escalated
-                  </span>
-                  <div className="w-8 h-8 rounded-lg bg-error-container text-on-error-container flex items-center justify-center">
-                    <span className="material-symbols-outlined text-[18px]">
-                      error
-                    </span>
-                  </div>
-                </div>
-                <span className="font-heading text-[28px] font-bold text-error tabular-nums">
-                  {data.kpis.activeTier4Escalations}
-                </span>
-              </div>
-
-              <div className="bg-surface-container-lowest rounded-xl p-4 shadow-sm flex flex-col justify-between gap-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-on-surface-variant">
-                    AI SLA Compliance
-                  </span>
-                  <div className="w-8 h-8 rounded-lg bg-tertiary-fixed text-on-tertiary-fixed flex items-center justify-center">
-                    <span className="material-symbols-outlined text-[18px]">
-                      engineering
-                    </span>
-                  </div>
-                </div>
-                <span className="font-heading text-[28px] font-bold text-on-tertiary-fixed-variant tabular-nums">
-                  {data.kpis.aiSlaCompliancePercent}%
-                </span>
-              </div>
-
-              <div className="bg-surface-container-lowest rounded-xl p-4 shadow-sm flex flex-col justify-between gap-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-on-surface-variant">
-                    Citizen Closed
-                  </span>
-                  <div className="w-8 h-8 rounded-lg bg-secondary-container text-on-secondary-container flex items-center justify-center">
-                    <span
-                      className="material-symbols-outlined text-[18px]"
-                      style={{ fontVariationSettings: "'FILL' 1" }}
+            {/* Hairline 4-KPI Strip */}
+            <section
+              aria-label="District KPIs"
+              className="bg-card rounded-2xl border border-line shadow-card grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-line overflow-hidden"
+            >
+              {[
+                {
+                  label: "Active Unresolved",
+                  value: data.kpis.activeUnresolved,
+                  color: "text-ink",
+                },
+                {
+                  label: "Tier-4 Escalated",
+                  value: data.kpis.activeTier4Escalations,
+                  color: "text-error",
+                },
+                {
+                  label: "AI SLA Compliance",
+                  value: `${data.kpis.aiSlaCompliancePercent}%`,
+                  color: "text-tertiary",
+                  isZero: data.kpis.aiSlaCompliancePercent === 0,
+                },
+                {
+                  label: "Citizen Closed (>50% Vote)",
+                  value: data.kpis.citizenVerifiedClosed,
+                  color: "text-civic",
+                },
+              ].map((kpi) => {
+                const dim = kpi.isZero || kpi.value === 0;
+                return (
+                  <div key={kpi.label} className="p-4 min-w-0">
+                    <div className="text-xs font-medium text-ink-muted truncate">{kpi.label}</div>
+                    <div
+                      className={`mt-1 font-heading text-2xl font-semibold tabular-nums tracking-tight ${
+                        dim ? "text-ink-dim" : kpi.color
+                      }`}
                     >
-                      check_circle
-                    </span>
+                      {kpi.value}
+                    </div>
                   </div>
-                </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="font-heading text-[28px] font-bold text-secondary tabular-nums">
-                    {data.kpis.citizenVerifiedClosed}
-                  </span>
-                  <span className="text-[11px] font-semibold text-on-secondary-container bg-secondary-container px-1.5 py-0.5 rounded-full">
-                    &gt;50% Vote
-                  </span>
-                </div>
-              </div>
-            </div>
+                );
+              })}
+            </section>
 
-            {/* Interactive Civic Hotspot Heatmap + Department Distribution (50/50 Desktop, Stacked Mobile) */}
+            {/* Hotspot Heatmap + Department SLA League Table */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* Exact Stitch Civic Hotspot Heatmap Card */}
-              <div className="bg-surface-container-lowest rounded-xl p-4 shadow-sm flex flex-col gap-3">
-                <div className="flex items-center justify-between">
+              <div className="bg-card rounded-2xl border border-line p-4 shadow-card flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-heading text-base font-semibold text-on-surface">
+                    <h3 className="font-heading text-base font-semibold text-ink">
                       Civic Hotspot Heatmap
                     </h3>
-                    <p className="text-xs text-on-surface-variant">
-                      CLOSED &amp; DISCARDED issues strictly excluded (FR-5.5)
+                    <p className="text-xs text-ink-muted">
+                      CLOSED &amp; DISCARDED issues excluded
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-low text-primary text-[11px] font-semibold">
-                    <span className="material-symbols-outlined text-[14px]">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-subtle border border-line text-ink-secondary text-[11px] font-semibold">
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                       layers
                     </span>
                     Live
                   </span>
                 </div>
 
-                <div className="relative w-full h-56 rounded-xl overflow-hidden shadow-sm">
+                <div className="relative w-full h-56 rounded-xl overflow-hidden border border-line">
                   <MapContainer
                     center={mapCenter}
                     zoom={12}
@@ -343,7 +307,6 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
                     />
                   </MapContainer>
 
-                  {/* Dynamic Hotspot Quick-Select Chips from Live Backend Data */}
                   {data.heatmapPoints.slice(0, 2).map((pt, idx) => (
                     <button
                       key={`${pt.label}-${idx}`}
@@ -351,56 +314,50 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
                       onClick={() =>
                         setActiveCluster({
                           title: pt.label,
-                          desc: `Severity intensity ${Math.round(pt.intensity * 100)}% • ${data.districtName}`,
+                          desc: `Severity intensity ${Math.round(pt.intensity * 100)}% · ${data.districtName}`,
                         })
                       }
                       className={`absolute ${
                         idx === 0
-                          ? "top-1/3 left-1/4 w-10 h-10 bg-error/25 animate-pulse"
-                          : "top-1/2 left-2/3 w-9 h-9 bg-tertiary-fixed-dim/45"
+                          ? "top-1/3 left-1/4 w-10 h-10 bg-error/25"
+                          : "top-1/2 left-2/3 w-9 h-9 bg-civic/25"
                       } -translate-x-1/2 -translate-y-1/2 z-20 flex items-center justify-center rounded-full`}
                     >
                       <span
                         className={`w-6 h-6 rounded-full ${
-                          idx === 0
-                            ? "bg-error text-on-error"
-                            : "bg-on-tertiary-fixed-variant text-on-tertiary"
-                        } text-[11px] font-bold flex items-center justify-center shadow-md`}
+                          idx === 0 ? "bg-error text-white" : "bg-civic text-white"
+                        } text-[11px] font-semibold flex items-center justify-center shadow-card`}
                       >
                         #{idx + 1}
                       </span>
                     </button>
                   ))}
 
-                  {/* Floating Cluster Info Pill */}
-                  <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 bg-surface-container-lowest/95 backdrop-blur-md rounded-lg px-3 py-2 shadow-md flex items-center justify-between gap-2">
+                  <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 bg-white/92 backdrop-blur-md border border-line rounded-xl px-3 py-2 shadow-float flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span
                         className="material-symbols-outlined text-error text-[18px] shrink-0"
                         style={{ fontVariationSettings: "'FILL' 1" }}
+                        aria-hidden="true"
                       >
                         local_fire_department
                       </span>
                       <div className="flex flex-col min-w-0">
-                        <span className="text-xs font-semibold text-on-surface truncate">
+                        <span className="text-xs font-semibold text-ink truncate">
                           {activeCluster.title}
                         </span>
-                        <span className="text-[11px] text-on-surface-variant truncate">
+                        <span className="text-[11px] text-ink-muted truncate">
                           {activeCluster.desc}
                         </span>
                       </div>
                     </div>
-                    <span className="material-symbols-outlined text-on-surface-variant text-[18px] shrink-0">
-                      chevron_right
-                    </span>
                   </div>
                 </div>
               </div>
 
-              {/* Exact Stitch Department-wise Distribution Horizontal Bar Card */}
-              <div className="bg-surface-container-lowest rounded-xl p-4 shadow-sm flex flex-col gap-3.5">
+              <div className="bg-card rounded-2xl border border-line p-4 shadow-card flex flex-col gap-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-heading text-base font-semibold text-on-surface">
+                  <h3 className="font-heading text-base font-semibold text-ink">
                     Department SLA League Table
                   </h3>
                   <button
@@ -412,7 +369,7 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
                           : "slaCompliancePercent"
                       )
                     }
-                    className="text-[11px] font-semibold text-secondary bg-surface-container-low px-2.5 py-1 rounded-full"
+                    className="min-h-[32px] text-[11px] font-semibold text-civic bg-civic-soft border border-civic-border px-2.5 rounded-full mobile-pressable"
                   >
                     Sort:{" "}
                     {sortBy === "slaCompliancePercent"
@@ -422,29 +379,29 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
                 </div>
 
                 <div className="flex flex-col gap-3">
-                  {sortedTable.map((row, idx) => (
+                  {sortedTable.map((row) => (
                     <div key={row.departmentCode} className="flex flex-col gap-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-medium text-on-surface">
+                      <div className="flex items-center justify-between text-xs gap-2">
+                        <span className="font-medium text-ink truncate">
                           {row.departmentName}
                         </span>
-                        <span className="font-semibold text-on-surface tabular-nums">
+                        <span className="font-mono font-semibold text-ink tabular-nums shrink-0">
                           {row.slaCompliancePercent}% SLA{" "}
-                          <span className="text-secondary font-normal">
+                          <span className="text-civic font-normal">
                             ({row.citizenApprovalPercent}% Vote)
                           </span>
                         </span>
                       </div>
-                      <div className="w-full h-2.5 rounded-full bg-surface-container-low overflow-hidden">
+                      <div className="w-full h-2 rounded-full bg-subtle overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            barPalette[idx % barPalette.length]
-                          }`}
+                          className="h-full rounded-full bg-civic transition-[width] duration-300"
                           style={{ width: `${row.slaCompliancePercent}%` }}
                         />
                       </div>
-                      <div className="flex items-center justify-between text-[11px] text-on-surface-variant">
-                        <span>{row.activeCount} active</span>
+                      <div className="flex items-center justify-between text-[11px] text-ink-muted tabular-nums">
+                        <span className={row.activeCount === 0 ? "text-ink-dim" : undefined}>
+                          {row.activeCount} active
+                        </span>
                         <span>Avg fix: {row.avgResolutionHours}h</span>
                         {row.overdueOrTweetedCount > 0 && (
                           <span className="text-error font-semibold">
@@ -458,33 +415,31 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
               </div>
             </div>
 
-            {/* Recharts Visual SLA Comparison */}
-            <div className="bg-surface-container-lowest rounded-xl p-4 shadow-sm">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="font-heading text-base font-semibold text-on-surface">
+            {/* Recharts SLA Comparison */}
+            <div className="bg-card rounded-2xl border border-line p-4 sm:p-5 shadow-card">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="font-heading text-base font-semibold text-ink">
                   AI SLA vs Citizen Approval Rate (%)
                 </h3>
-                <span className="text-xs text-on-surface-variant">
-                  {data.districtName}
-                </span>
+                <span className="text-xs text-ink-muted">{data.districtName}</span>
               </div>
               <div className="h-52">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={data.departmentTable}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e5eeff" />
-                    <XAxis dataKey="departmentCode" tick={{ fontSize: 11 }} />
-                    <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                    <XAxis dataKey="departmentCode" tick={{ fontSize: 11, fill: "#64748B" }} />
+                    <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "#64748B" }} />
                     <Tooltip />
                     <Bar
                       dataKey="slaCompliancePercent"
                       name="AI SLA %"
-                      fill="#001b2e"
+                      fill="#0369A1"
                       radius={[4, 4, 0, 0]}
                     />
                     <Bar
                       dataKey="citizenApprovalPercent"
                       name="Citizen Vote %"
-                      fill="#006a61"
+                      fill="#047857"
                       radius={[4, 4, 0, 0]}
                     />
                   </BarChart>
@@ -492,35 +447,34 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
               </div>
             </div>
 
-            {/* Exact Stitch Recurring Civic Problems + Representative Scorecard + Tier-4 Tweets */}
+            {/* Recurring Problems + Representative Scorecard + Tier-4 Feed */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* Left: Stitch Recurring Civic Problems + Elected Representative Scorecard */}
               <div className="space-y-4">
                 <div className="flex flex-col gap-2.5">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-heading text-base font-semibold text-on-surface">
+                    <h3 className="font-heading text-base font-semibold text-ink">
                       Recurring Civic Problems
                     </h3>
-                    <span className="text-[11px] font-semibold text-error bg-error-container px-2.5 py-1 rounded-full">
+                    <span className="text-[11px] font-semibold text-on-error-container bg-error-container border border-error/25 px-2.5 py-0.5 rounded-full">
                       High Priority
                     </span>
                   </div>
 
                   {data.recentEscalations[0] ? (
-                    <div className="bg-surface-container-lowest rounded-xl p-4 shadow-sm flex flex-col gap-3">
+                    <div className="bg-card rounded-2xl border border-line p-4 shadow-card flex flex-col gap-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-start gap-2.5 min-w-0">
-                          <div className="w-10 h-10 rounded-xl bg-error-container text-on-error-container flex items-center justify-center shrink-0">
-                            <span className="material-symbols-outlined text-[20px]">
+                          <div className="w-10 h-10 rounded-xl bg-error-container text-error flex items-center justify-center shrink-0">
+                            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                               warning
                             </span>
                           </div>
                           <div className="min-w-0">
-                            <div className="font-heading text-sm font-semibold text-on-surface truncate">
+                            <div className="font-heading text-sm font-semibold text-ink truncate">
                               {data.recentEscalations[0].location}
                             </div>
-                            <div className="text-xs text-on-surface-variant">
-                              {data.recentEscalations[0].departmentName} • Pending{" "}
+                            <div className="text-xs text-ink-muted tabular-nums">
+                              {data.recentEscalations[0].departmentName} · Pending{" "}
                               {data.recentEscalations[0].hoursPending}h (AI SLA{" "}
                               {data.recentEscalations[0].aiHours}h)
                             </div>
@@ -529,22 +483,22 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
                         <button
                           type="button"
                           onClick={() => setIsTracked((v) => !v)}
-                          className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                          className={`shrink-0 inline-flex items-center gap-1 min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors mobile-pressable ${
                             isTracked
-                              ? "bg-secondary text-on-secondary"
-                              : "bg-surface-container-low text-primary"
+                              ? "bg-civic text-white"
+                              : "bg-subtle border border-line text-ink"
                           }`}
                         >
-                          <span className="material-symbols-outlined text-[16px]">
+                          <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                             {isTracked ? "check" : "notifications_active"}
                           </span>
                           <span>{isTracked ? "Tracking" : "Track"}</span>
                         </button>
                       </div>
 
-                      <div className="flex items-center justify-between bg-surface-container-low rounded-lg px-3 py-2 gap-2">
-                        <div className="flex items-center gap-2 text-xs text-on-surface-variant min-w-0">
-                          <span className="material-symbols-outlined text-[16px] text-secondary shrink-0">
+                      <div className="flex items-center justify-between bg-canvas border border-line rounded-xl px-3 py-2 gap-2">
+                        <div className="flex items-center gap-2 text-xs text-ink-muted min-w-0">
+                          <span className="material-symbols-outlined text-[16px] text-civic shrink-0" aria-hidden="true">
                             trending_up
                           </span>
                           <span className="truncate">
@@ -553,22 +507,22 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
                               "@JanSetuOfficial"}
                           </span>
                         </div>
-                        <span className="text-[11px] font-mono font-semibold text-secondary shrink-0">
+                        <span className="text-[11px] font-mono font-semibold text-civic shrink-0 tabular-nums">
                           {data.recentEscalations[0].semanticIssueId}
                         </span>
                       </div>
                     </div>
                   ) : (
-                    <div className="bg-surface-container-lowest rounded-xl p-4 shadow-sm text-xs text-on-surface-variant">
+                    <div className="bg-card rounded-2xl border border-line p-4 shadow-card text-xs text-ink-muted">
                       No active Tier-4 / recurring SLA escalations in {data.districtName}.
                     </div>
                   )}
                 </div>
 
-                {/* Elected Representative Scorecard (FR-5.4) */}
-                <div className="bg-surface-container-lowest rounded-xl p-4 shadow-sm space-y-3">
+                {/* Elected Representative Scorecard */}
+                <div className="bg-card rounded-2xl border border-line p-4 shadow-card space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-heading text-base font-semibold text-on-surface">
+                    <h3 className="font-heading text-base font-semibold text-ink">
                       Elected Representative Scorecard
                     </h3>
                     <input
@@ -576,85 +530,120 @@ export const PublicScoreboardPage: React.FC<PublicScoreboardPageProps> = ({
                       value={repQuery}
                       onChange={(e) => setRepQuery(e.target.value)}
                       placeholder="Search MLA / Ward / GP..."
-                      className="px-3 py-1.5 rounded-lg bg-surface-container-low text-xs focus:outline-none"
+                      className="h-9 px-3 rounded-lg bg-canvas border border-line text-xs text-ink placeholder:text-ink-dim focus:bg-card focus:border-civic focus:outline-none"
                     />
                   </div>
                   <div className="space-y-2">
-                    {filteredReps.map((rep) => (
+                    {pagedReps.map((rep) => (
                       <div
                         key={rep.id}
-                        className="p-3 rounded-lg bg-surface-container-low flex items-center justify-between gap-2"
+                        className="p-3 rounded-xl bg-canvas border border-line flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-on-surface truncate">
+                          <div className="text-xs font-semibold text-ink truncate">
                             {rep.name}
                           </div>
-                          <div className="text-[11px] text-on-surface-variant">
-                            {rep.constituency} •{" "}
-                            <span className="font-mono text-secondary">
-                              {rep.handle}
-                            </span>
+                          <div className="text-[11px] text-ink-muted truncate">
+                            {rep.constituency} ·{" "}
+                            <span className="font-mono text-civic">{rep.handle}</span>
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <div className="text-xs font-bold text-secondary tabular-nums">
+                          <div className="text-xs font-mono font-semibold text-civic tabular-nums">
                             {rep.resolutionRatePercent}% Resolved
                           </div>
-                          <div className="text-[10px] text-on-surface-variant">
+                          <div
+                            className={`text-[10px] font-mono tabular-nums ${
+                              rep.tier4AlertCount === 0 ? "text-ink-dim" : "text-ink-muted"
+                            }`}
+                          >
                             {rep.tier4AlertCount} X Alerts
                           </div>
                         </div>
                       </div>
                     ))}
                   </div>
+                  {repTotalPages > 1 && (
+                    <div className="flex items-center justify-between pt-1 text-xs text-ink-muted">
+                      <span className="tabular-nums">
+                        Page {repPage} of {repTotalPages}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={repPage <= 1}
+                          onClick={() => setRepPage((p) => Math.max(1, p - 1))}
+                          className="min-h-[32px] px-2.5 rounded-lg bg-canvas border border-line text-ink font-medium disabled:opacity-40"
+                        >
+                          Prev
+                        </button>
+                        <button
+                          type="button"
+                          disabled={repPage >= repTotalPages}
+                          onClick={() =>
+                            setRepPage((p) => Math.min(repTotalPages, p + 1))
+                          }
+                          className="min-h-[32px] px-2.5 rounded-lg bg-canvas border border-line text-ink font-medium disabled:opacity-40"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Right: Tier-4 Social Escalation Feed */}
-              <div className="bg-surface-container-lowest rounded-xl p-4 shadow-sm space-y-3">
+              {/* Tier-4 Social Escalation Feed */}
+              <div className="bg-card rounded-2xl border border-line p-4 shadow-card space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-heading text-base font-semibold text-on-surface">
+                  <h3 className="font-heading text-base font-semibold text-ink">
                     Recent Tier-4 Auto-Escalation Feed
                   </h3>
-                  <span className="px-2.5 py-0.5 rounded-full bg-primary text-on-primary text-[10px] font-bold">
+                  <span className="px-2.5 py-0.5 rounded-full bg-ink text-white text-[10px] font-semibold">
                     Twitter / X
                   </span>
                 </div>
 
                 <div className="space-y-3">
-                  {data.recentEscalations.map((post) => (
-                    <div
-                      key={post.semanticIssueId}
-                      className="p-3.5 rounded-xl bg-surface-container-low space-y-2"
-                    >
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-mono font-bold text-primary">
-                          {post.semanticIssueId}
-                        </span>
-                        <a
-                          href={post.tweetUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-secondary font-semibold hover:underline"
-                        >
-                          View Post ↗
-                        </a>
-                      </div>
-                      <p className="text-xs text-on-surface leading-relaxed">
-                        {post.text}
-                      </p>
-                      <div className="flex flex-wrap gap-1">
-                        {post.handlesTagged.map((h) => (
-                          <span
-                            key={h}
-                            className="px-2 py-0.5 rounded bg-surface-container-lowest text-secondary font-mono text-[10px] font-semibold"
-                          >
-                            {h}
+                  {data.recentEscalations.length === 0 ? (
+                    <p className="text-xs text-ink-muted py-4 text-center">
+                      No recent public escalations in this district.
+                    </p>
+                  ) : (
+                    data.recentEscalations.map((post) => (
+                      <div
+                        key={post.semanticIssueId}
+                        className="p-3.5 rounded-xl bg-canvas border border-line space-y-2"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-mono font-semibold text-ink tabular-nums">
+                            {post.semanticIssueId}
                           </span>
-                        ))}
+                          <a
+                            href={post.tweetUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-civic font-semibold hover:underline"
+                          >
+                            View Post ↗
+                          </a>
+                        </div>
+                        <p className="text-xs text-ink-secondary leading-relaxed">
+                          {post.text}
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {post.handlesTagged.map((h) => (
+                            <span
+                              key={h}
+                              className="px-2 py-0.5 rounded bg-card border border-line text-civic font-mono text-[10px] font-medium"
+                            >
+                              {h}
+                            </span>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </div>
             </div>

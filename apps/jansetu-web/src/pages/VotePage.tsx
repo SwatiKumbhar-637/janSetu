@@ -92,7 +92,7 @@ export const VotePage: React.FC<VotePageProps> = ({
   };
 
   return (
-    <div className="bg-surface text-on-surface min-h-screen flex flex-col">
+    <div className="bg-canvas text-ink min-h-[100dvh] flex flex-col">
       <StitchHeader
         variant="stack"
         title="Verify Repair"
@@ -106,23 +106,23 @@ export const VotePage: React.FC<VotePageProps> = ({
       <main className="w-full max-w-2xl mx-auto px-4 pt-20 pb-24 space-y-4">
         {loading || !ballot ? (
           <div className="space-y-4 animate-pulse">
-            <div className="h-20 rounded-xl bg-surface-container" />
-            <div className="h-64 rounded-xl bg-surface-container" />
+            <div className="h-20 rounded-2xl bg-subtle border border-line" />
+            <div className="h-64 rounded-2xl bg-subtle border border-line" />
           </div>
         ) : (
           <>
-            <div className="bg-surface-container-lowest rounded-2xl border border-outline-variant/40 p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div className="bg-card rounded-2xl border border-line p-4 sm:p-5 shadow-card flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1.5 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <SemanticIdBadge semanticId={semanticId} />
                   <StatusBadge status={ballot.votingActive ? "PENDING_CITIZEN_VOTE" : "CLOSED"} />
                 </div>
-                <p className="text-sm font-medium text-on-surface-variant truncate">
+                <p className="text-sm font-medium text-ink-muted truncate">
                   {ballot.location}
                 </p>
               </div>
 
-              <div className="px-3.5 py-2 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs font-semibold text-on-surface tabular-nums">
+              <div className="px-3 py-1.5 rounded-lg bg-canvas border border-line text-xs font-semibold text-ink tabular-nums">
                 {ballot.votingActive && ballot.remainingSeconds > 0
                   ? `Time left: ${formatCountdown(ballot.remainingSeconds)}`
                   : "Voting window closed"}
