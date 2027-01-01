@@ -1228,7 +1228,7 @@ export const JECameraCapturePage: React.FC = () => {
       setValidatingCapture(true);
       try {
         const b64 = dataUrl.split(",")[1] || "";
-        const civic = await jeApi.quickCivicCheck(b64);
+        const civic = await jeApi.quickCivicCheck(b64, "RESOLUTION");
         if (!civic.isCivicIssue) {
           setCaptureReject(
             `Photo discarded (${civic.detectedLabel}): ${civic.reason || "Not a valid outdoor civic site."}`

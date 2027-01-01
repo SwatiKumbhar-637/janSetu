@@ -107,9 +107,9 @@ export const jeApi = {
       { method: "POST", body: JSON.stringify(body) }
     ),
 
-  quickCivicCheck: (imageBase64: string) =>
+  quickCivicCheck: (imageBase64: string, mode: "REPORT" | "RESOLUTION" = "REPORT") =>
     v2Request<{ isCivicIssue: boolean; detectedLabel: string; reason: string }>(
       "/v1/ai/civic-check",
-      { method: "POST", body: JSON.stringify({ imageBase64 }) }
+      { method: "POST", body: JSON.stringify({ imageBase64, mode }) }
     ),
 };

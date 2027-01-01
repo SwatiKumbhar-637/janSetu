@@ -329,7 +329,11 @@ class AiGatewayServiceImpl(IAiGatewayService):
                 detectedLabel="Non-Civic Image",
                 providerUsed="REKOGNITION",
             )
-        vision, provider = self.router.quick_civic_check(jpeg_bytes)
+        vision, provider = (
+            self.router.quick_civic_check(jpeg_bytes, mode=dto.mode)
+            if dto.mode != "REPORT"
+            else self.router.quick_civic_check(jpeg_bytes)
+        )
         return CivicCheckResultDto(
             isCivicIssue=vision.isCivicIssue,
             reason=vision.reason,

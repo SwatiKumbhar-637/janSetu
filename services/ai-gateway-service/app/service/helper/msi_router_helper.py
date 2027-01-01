@@ -539,14 +539,25 @@ class MsiRouterHelper:
         )
         return self._run_structured_vision(prompt, [before_jpeg, live_jpeg], FrameHintVisionSchema)
 
-    def quick_civic_check(self, jpeg_bytes: bytes) -> Tuple[CivicCheckVisionSchema, str]:
-        prompt = (
-            "Quick pre-check for JanSetu India.\n"
-            "Does this camera frame show an outdoor public civic infrastructure issue "
-            "(road/pothole, water leak, open drain/sewer, streetlight/wire, garbage/waste, or public footpath obstruction)?\n"
-            "Return isCivicIssue=false if it is a selfie, portrait/face, indoor room/wall, food, screen/laptop, document, or blank.\n"
-            "Return short JSON: isCivicIssue (bool), detectedLabel (2-3 words), reason (under 12 words)."
-        )
+    def quick_civic_check(
+        self, jpeg_bytes: bytes, mode: str = "REPORT"
+    ) -> Tuple[CivicCheckVisionSchema, str]:
+        if mode == "RESOLUTION":
+            prompt = (
+                "Quick resolution-site pre-check for JanSetu India.\n"
+                "Does this camera frame show an outdoor public civic infrastructure site "
+                "(e.g. a clean/repaired road, street, drain, water pipe, streetlight, park, or public area — even if no defect is visible)?\n"
+                "Return isCivicIssue=false ONLY if it is a selfie, portrait/face, indoor room/wall, food, screen/laptop, document, or blank.\n"
+                "Return short JSON: isCivicIssue (bool), detectedLabel (2-3 words), reason (under 12 words)."
+            )
+        else:
+            prompt = (
+                "Quick pre-check for JanSetu India.\n"
+                "Does this camera frame show an outdoor public civic infrastructure issue "
+                "(road/pothole, water leak, open drain/sewer, streetlight/wire, garbage/waste, or public footpath obstruction)?\n"
+                "Return isCivicIssue=false if it is a selfie, portrait/face, indoor room/wall, food, screen/laptop, document, or blank.\n"
+                "Return short JSON: isCivicIssue (bool), detectedLabel (2-3 words), reason (under 12 words)."
+            )
         return self._run_structured_vision(prompt, [jpeg_bytes], CivicCheckVisionSchema)
 
     def compare_duplicate_candidates(

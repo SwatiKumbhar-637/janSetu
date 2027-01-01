@@ -180,6 +180,7 @@ class FrameHintResultDto(FrameHintVisionSchema):
 
 class CivicCheckRequestDto(BaseModel):
     imageBase64: str
+    mode: Literal["REPORT", "RESOLUTION"] = "REPORT"
 
 
 class CivicCheckVisionSchema(BaseModel):
