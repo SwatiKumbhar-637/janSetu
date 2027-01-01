@@ -10,7 +10,10 @@ import {
   Route,
   Routes,
   useLocation,
+  useNavigationType,
 } from "react-router-dom";
+import { AnimatePresence, MotionConfig } from "motion/react";
+import { CitizenRouteTransition } from "./components/common/MotionPrimitives";
 import { AuthModal } from "./components/auth/AuthModal";
 import {
   LiveCaptureModal,
@@ -183,6 +186,9 @@ export default function App() {
     [user, openAuthModal]
   );
 
+  const navType = useNavigationType();
+  const direction: 1 | -1 = navType === "POP" ? -1 : 1;
+
   // Show bottom 5-tab navigation on Stitch mobile_tab routes
   const showBottomDock =
     location.pathname === "/" ||
@@ -190,19 +196,27 @@ export default function App() {
     location.pathname === "/notifications";
 
   return (
-    <div className="min-h-screen bg-surface text-on-surface">
+    <MotionConfig reducedMotion="user">
+    <div className="min-h-[100dvh] bg-canvas text-ink">
       <RuralOfflineBanner visible={offline} text={t("noNetworkToast")} />
 
       <Suspense
         fallback={
-          <div className="min-h-screen flex items-center justify-center bg-surface">
-            <div className="px-5 py-3 rounded-2xl bg-surface-container-lowest shadow-card text-xs font-bold text-primary animate-pulse">
+          <div className="min-h-[100dvh] flex items-center justify-center bg-canvas">
+            <div className="px-5 py-3 rounded-xl bg-card border border-line shadow-sm text-xs font-semibold text-civic animate-pulse">
               Loading JanSetu...
             </div>
           </div>
         }
       >
-        <Routes>
+        <AnimatePresence mode="wait" initial={false}>
+          <CitizenRouteTransition
+            key={location.pathname}
+            routeKey={location.pathname}
+            direction={direction}
+            isSiblingTab={showBottomDock}
+          >
+            <Routes location={location}>
           <Route
             path="/"
             element={
@@ -291,8 +305,10 @@ export default function App() {
               />
             }
           />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </CitizenRouteTransition>
+        </AnimatePresence>
       </Suspense>
 
       {showBottomDock && (
@@ -345,5 +361,6 @@ export default function App() {
         />
       )}
     </div>
+    </MotionConfig>
   );
 }

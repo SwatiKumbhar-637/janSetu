@@ -3,6 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { OfficeStitchLayout } from "./OfficeStitchLayout";
 import { isApiConfigured } from "../../services/v2ApiClient";
 import { officeApi } from "../../services/officeApi";
+import {
+  Avatar,
+  EmptyState,
+  FilterToolbar,
+  PageHeader,
+  TableSkeleton,
+} from "../../components/ui/Primitives";
 
 interface LiveOfficerRow {
   employeeId: string;
@@ -16,25 +23,65 @@ interface LiveOfficerRow {
   trackingEnabled: boolean;
 }
 
+const PAGE_SIZE = 20;
+
 export const OfficeOfficersPage: React.FC = () => {
   const navigate = useNavigate();
   const [liveItems, setLiveItems] = useState<LiveOfficerRow[] | null>(null);
-  const [kpis, setKpis] = useState<{ total: number; onlineTracking: number; totalActiveCaseload: number } | null>(null);
+  const [kpis, setKpis] = useState<{
+    total: number;
+    onlineTracking: number;
+    totalActiveCaseload: number;
+  } | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [trackingFilter, setTrackingFilter] = useState<"ALL" | "ON" | "OFF">("ALL");
+  const [areaFilter, setAreaFilter] = useState("ALL");
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
-    if (!isApiConfigured()) return;
+    setPage(1);
+  }, [searchQuery, trackingFilter, areaFilter]);
+
+  useEffect(() => {
+    if (!isApiConfigured()) {
+      setLiveItems([]);
+      return;
+    }
     officeApi
       .listOfficers()
       .then((res) => {
-        setLiveItems(res.items as LiveOfficerRow[]);
+        setLiveItems((res.items || []) as LiveOfficerRow[]);
         setKpis({
-          total: res.kpis.total ?? 0,
-          onlineTracking: res.kpis.onlineTracking ?? 0,
-          totalActiveCaseload: res.kpis.totalActiveCaseload ?? 0,
+          total: res.kpis?.total ?? 0,
+          onlineTracking: res.kpis?.onlineTracking ?? 0,
+          totalActiveCaseload: res.kpis?.totalActiveCaseload ?? 0,
         });
       })
-      .catch(() => {});
+      .catch(() => {
+        setLiveItems([]);
+      });
   }, []);
+
+  const allAreas = Array.from(
+    new Set((liveItems || []).flatMap((o) => o.assignedScope || []).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
+
+  const filteredItems = (liveItems || []).filter((o) => {
+    if (trackingFilter === "ON" && !o.trackingEnabled) return false;
+    if (trackingFilter === "OFF" && o.trackingEnabled) return false;
+    if (areaFilter !== "ALL" && !(o.assignedScope || []).includes(areaFilter)) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return `${o.fullName} ${o.employeeId} ${o.designation} ${o.officialEmail}`
+      .toLowerCase()
+      .includes(q);
+  });
+
+  const onlineCount = (liveItems || []).filter((o) => o.trackingEnabled).length;
+  const offlineCount = (liveItems || []).length - onlineCount;
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedItems = filteredItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   return (
     <OfficeStitchLayout
@@ -42,532 +89,316 @@ export const OfficeOfficersPage: React.FC = () => {
       breadcrumbParent="Office Head"
       breadcrumbCurrent="Field Officers"
     >
-      {/* Main Workspace */}
-      <main className="p-gutter-xl flex flex-col gap-gutter-lg">
-        {/* Page Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="font-headline text-headline-lg text-on-surface tabular-nums">
-              Field Officers ({kpis ? kpis.total : 8})
-            </h1>
-            <p className="font-body text-body-md text-on-surface-variant">
-              Manage Junior Engineers (FIELD_JE) under your office jurisdiction
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate("/office/officers/new")}
-            className="inline-flex items-center gap-2 rounded bg-primary px-4 py-2 font-label text-label-lg text-on-primary hover:opacity-95 shrink-0"
-          >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              add
-            </span>
-            <span>Add Field JE</span>
-          </button>
-        </div>
+      <main className="max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5 min-w-0">
+        <PageHeader
+          title="Field Officers"
+          subtitle="Manage Junior Engineers (FIELD_JE), territory scopes, and live tracking status."
+          actions={
+            <button
+              type="button"
+              onClick={() => navigate("/office/officers/new")}
+              className="civic-btn-primary"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                add
+              </span>
+              Add Field JE
+            </button>
+          }
+        />
 
-        {/* 3 Compact Summary Cards */}
-        <section className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-lg items-stretch">
-          <article className="rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-lg flex flex-col gap-1">
-            <span className="font-label text-label-md text-on-surface-variant">
-              Total Field JEs
-            </span>
-            <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-              {kpis ? kpis.total : 8}
-            </span>
-          </article>
-          <article className="rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-lg flex flex-col gap-1">
-            <span className="font-label text-label-md text-on-surface-variant">
-              Online / Active Tracking
-            </span>
-            <span className="font-headline text-headline-lg text-on-success-container tabular-nums">
-              {kpis ? kpis.onlineTracking : 5}
-            </span>
-          </article>
-          <article className="rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-lg flex flex-col gap-1">
-            <span className="font-label text-label-md text-on-surface-variant">
-              Total Active Caseload
-            </span>
-            <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-              {kpis ? kpis.totalActiveCaseload : 24}
-            </span>
-          </article>
+        {/* 3-Column Hairline KPI Strip */}
+        <section
+          aria-label="Field Officer Metrics"
+          className="civic-card grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-line overflow-hidden"
+        >
+          <div className="px-4 py-3.5">
+            <div className="text-xs font-medium text-ink-muted">Total Field JEs</div>
+            <div
+              className={`mt-1 font-display text-xl font-semibold tabular-nums ${
+                (kpis?.total ?? 0) === 0 ? "text-ink-dim" : "text-ink"
+              }`}
+            >
+              {kpis ? kpis.total : 0}
+            </div>
+          </div>
+          <div className="px-4 py-3.5">
+            <div className="text-xs font-medium text-ink-muted">Online / Active Tracking</div>
+            <div
+              className={`mt-1 font-display text-xl font-semibold tabular-nums ${
+                (kpis?.onlineTracking ?? 0) === 0 ? "text-ink-dim" : "text-success"
+              }`}
+            >
+              {kpis ? kpis.onlineTracking : 0}
+            </div>
+          </div>
+          <div className="px-4 py-3.5">
+            <div className="text-xs font-medium text-ink-muted">Total Active Caseload</div>
+            <div
+              className={`mt-1 font-display text-xl font-semibold tabular-nums ${
+                (kpis?.totalActiveCaseload ?? 0) === 0 ? "text-ink-dim" : "text-civic"
+              }`}
+            >
+              {kpis ? kpis.totalActiveCaseload : 0}
+            </div>
+          </div>
         </section>
 
-        {/* Search + Filter Bar */}
-        <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-md flex flex-wrap items-center gap-gutter-md">
-          <div className="relative flex-1 min-w-[200px]">
-            <span
-              className="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
+        {/* Single Flattened Toolbar */}
+        <FilterToolbar<"ALL" | "ON" | "OFF">
+          tabs={[
+            { id: "ALL", label: "All", count: (liveItems || []).length },
+            { id: "ON", label: "Online", count: onlineCount },
+            { id: "OFF", label: "Offline", count: offlineCount },
+          ]}
+          activeTab={trackingFilter}
+          onTabChange={setTrackingFilter}
+          filters={
+            <select
+              aria-label="Assigned Area"
+              value={areaFilter}
+              onChange={(e) => setAreaFilter(e.target.value)}
+              className="rounded-md border border-line bg-card px-2.5 py-1.5 text-xs text-ink focus:border-civic focus:outline-none focus-visible:ring-2 focus-visible:ring-civic/20"
             >
-              search
-            </span>
-            <input
-              type="search"
-              placeholder="Search by officer name or employee ID..."
-              aria-label="Search officers"
-              className="w-full rounded border border-outline-variant bg-surface-container-low pl-9 pr-3 py-1.5 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:bg-surface-container-lowest focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            />
-          </div>
-          <select
-            aria-label="Tracking Status"
-            className="w-full sm:w-auto rounded border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <option>Tracking Status: All</option>
-            <option>Online</option>
-            <option>Offline</option>
-          </select>
-          <select
-            aria-label="Assigned Area"
-            className="w-full sm:w-auto rounded border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <option>Assigned Area: All</option>
-            <option>Budhagaon CT</option>
-            <option>Kupwad</option>
-            <option>Miraj Rural</option>
-            <option>Bedag</option>
-          </select>
-        </div>
+              <option value="ALL">All Areas</option>
+              {allAreas.map((area) => (
+                <option key={area} value={area}>
+                  {area}
+                </option>
+              ))}
+            </select>
+          }
+          actions={
+            <div className="relative w-full sm:w-64">
+              <span
+                className="material-symbols-outlined text-[16px] text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              >
+                search
+              </span>
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search name, ID, email…"
+                aria-label="Search officers"
+                className="w-full rounded-md border border-line bg-canvas pl-8 pr-3 py-1.5 text-xs text-ink placeholder:text-ink-dim focus:border-civic focus:bg-card focus:outline-none focus-visible:ring-2 focus-visible:ring-civic/20"
+              />
+            </div>
+          }
+        />
 
-        {/* Officers Data Table */}
-        <div className="w-full overflow-x-auto rounded-lg border border-outline-variant bg-surface-container-lowest">
-          <table className="w-full min-w-[960px] border-collapse text-left">
-            <thead className="border-b border-outline-variant bg-surface-container-low">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  Officer
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  Employee ID
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  Designation
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  Mobile
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  Assigned Scope
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  Active Issues
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  AI Pass Rate
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  Live Tracking
-                </th>
-                <th scope="col" className="px-4 py-3 text-right font-label text-label-md text-on-surface-variant">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-outline-variant">
-              {liveItems ? (
-                liveItems.length === 0 ? (
+        {/* Officers Table */}
+        <div className="civic-card overflow-hidden">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[880px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-line bg-subtle/60">
+                  <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Officer
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Role &amp; Contact
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Assigned Scope
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Active Issues
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    AI Pass Rate
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Tracking
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Action
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {liveItems === null ? (
+                  <TableSkeleton rows={5} columns={7} />
+                ) : paginatedItems.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-4 py-8 text-center font-body text-body-md text-on-surface-variant">
-                      No Field JEs added yet. Click "+ Add Field JE" to create one.
+                    <td colSpan={7} className="p-0">
+                      <EmptyState
+                        icon="engineering"
+                        title={
+                          liveItems.length === 0
+                            ? "No Field JEs added yet"
+                            : "No matching Field JEs"
+                        }
+                        description={
+                          liveItems.length === 0
+                            ? "Add a Junior Engineer to assign field inspections and track live repairs."
+                            : "Try clearing your search or area filter."
+                        }
+                        action={
+                          liveItems.length === 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => navigate("/office/officers/new")}
+                              className="civic-btn-primary"
+                            >
+                              Add Field JE
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSearchQuery("");
+                                setTrackingFilter("ALL");
+                                setAreaFilter("ALL");
+                              }}
+                              className="civic-btn-secondary"
+                            >
+                              Reset Filters
+                            </button>
+                          )
+                        }
+                      />
                     </td>
                   </tr>
                 ) : (
-                  liveItems.map((o) => (
-                    <tr key={o.employeeId} className="hover:bg-surface-container-low">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2.5">
-                          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-container font-label text-label-md text-on-primary-container">
-                            {o.fullName.slice(0, 2).toUpperCase()}
-                          </span>
-                          <div>
-                            <div className="font-title text-title-md text-on-surface">{o.fullName}</div>
-                            <div className="font-body text-body-sm text-on-surface-variant">{o.officialEmail}</div>
+                  paginatedItems.map((o) => {
+                    const scopes = o.assignedScope || [];
+                    const visibleScopes = scopes.slice(0, 3);
+                    const overflowCount = Math.max(0, scopes.length - visibleScopes.length);
+                    return (
+                      <tr
+                        key={o.employeeId}
+                        className="hover:bg-subtle/50 transition-colors duration-150"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Avatar name={o.fullName} size="sm" />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-sm font-medium text-ink truncate">
+                                  {o.fullName}
+                                </span>
+                                <span className="font-mono text-[11px] text-ink-muted shrink-0">
+                                  {o.employeeId}
+                                </span>
+                              </div>
+                              <div className="text-xs text-ink-muted truncate">
+                                {o.officialEmail}
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 font-mono text-mono-sm text-on-surface whitespace-nowrap">{o.employeeId}</td>
-                      <td className="px-4 py-3 font-body text-body-md text-on-surface">{o.designation}</td>
-                      <td className="px-4 py-3 font-body text-body-md text-on-surface-variant tabular-nums whitespace-nowrap">{o.mobileNumber}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-1">
-                          {(o.assignedScope || []).map((s) => (
-                            <span key={s} className="rounded-full bg-primary-container px-2 py-0.5 font-label text-label-sm text-on-primary-container">
-                              {s}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="text-xs font-medium text-ink-secondary">
+                            {o.designation}
+                          </div>
+                          <div className="text-xs font-mono text-ink-muted tabular-nums mt-0.5">
+                            {o.mobileNumber || "—"}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          {scopes.length === 0 ? (
+                            <span className="text-xs text-ink-dim">Unassigned</span>
+                          ) : (
+                            <div className="flex flex-wrap gap-1">
+                              {visibleScopes.map((s) => (
+                                <span
+                                  key={s}
+                                  className="px-2 py-0.5 rounded bg-subtle border border-line text-[11px] font-medium text-ink-secondary"
+                                >
+                                  {s}
+                                </span>
+                              ))}
+                              {overflowCount > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-subtle text-[11px] font-mono text-ink-muted">
+                                  +{overflowCount}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
+                          <span
+                            className={
+                              o.activeIssuesCount > 0
+                                ? "font-semibold text-ink"
+                                : "text-ink-dim"
+                            }
+                          >
+                            {o.activeIssuesCount}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
+                          <span
+                            className={
+                              o.aiPassRate > 0
+                                ? "font-medium text-success"
+                                : "text-ink-dim"
+                            }
+                          >
+                            {o.aiPassRate > 0 ? `${o.aiPassRate}%` : "—"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium">
+                            <span
+                              aria-hidden="true"
+                              className={`w-2 h-2 rounded-full ${
+                                o.trackingEnabled ? "bg-success" : "bg-ink-dim"
+                              }`}
+                            />
+                            <span className={o.trackingEnabled ? "text-ink" : "text-ink-muted"}>
+                              {o.trackingEnabled ? "Online" : "Offline"}
                             </span>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 font-title text-title-md text-on-surface tabular-nums">{o.activeIssuesCount}</td>
-                      <td className="px-4 py-3 font-label text-label-md text-on-success-container tabular-nums">{o.aiPassRate}%</td>
-                      <td className="px-4 py-3">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary-container px-2.5 py-0.5 font-label text-label-sm text-on-secondary-container">
-                          <span className={`inline-block h-2 w-2 rounded-full ${o.trackingEnabled ? "bg-success" : "bg-outline"}`} />
-                          {o.trackingEnabled ? "On" : "Off"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/office/officers/${o.employeeId}`)}
-                          className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1 font-label text-label-sm text-on-surface hover:bg-surface-container-low"
-                        >
-                          View
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )
-              ) : (
-                <>
-              {/* Row 1 */}
-              <tr className="hover:bg-surface-container-low">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-container font-label text-label-md text-on-primary-container">
-                      AK
-                    </span>
-                    <div>
-                      <div className="font-title text-title-md text-on-surface">Amit Kulkarni</div>
-                      <div className="font-body text-body-sm text-on-surface-variant">
-                        amit.kulkarni@maharashtra.gov.in
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-4 py-3 font-mono text-mono-sm text-on-surface whitespace-nowrap">
-                  MH-SAN-JE-042
-                </td>
-                <td className="px-4 py-3 font-body text-body-md text-on-surface">
-                  Junior Engineer - Roads
-                </td>
-                <td className="px-4 py-3 font-body text-body-md text-on-surface-variant tabular-nums whitespace-nowrap">
-                  +91 98XXXXXX45
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex flex-wrap gap-1">
-                    <span className="rounded-full bg-primary-container px-2 py-0.5 font-label text-label-sm text-on-primary-container">
-                      Budhagaon CT
-                    </span>
-                    <span className="rounded-full bg-secondary-container px-2 py-0.5 font-label text-label-sm text-on-secondary-container">
-                      Kupwad
-                    </span>
-                  </div>
-                </td>
-                <td className="px-4 py-3 font-title text-title-md text-on-surface tabular-nums">
-                  5
-                </td>
-                <td className="px-4 py-3 font-label text-label-md text-on-success-container tabular-nums">
-                  94%
-                </td>
-                <td className="px-4 py-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-success-container px-2.5 py-0.5 font-label text-label-sm text-on-success-container">
-                    <span className="inline-block h-2 w-2 rounded-full bg-success" />
-                    On
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <div className="inline-flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => navigate("/office/officers/MH-SAN-JE-042")}
-                      className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1 font-label text-label-sm text-on-surface hover:bg-surface-container-low"
-                    >
-                      View
-                    </button>
-                  </div>
-                </td>
-              </tr>
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/office/officers/${o.employeeId}`)}
+                            className="civic-btn-secondary !py-1 !px-2.5 !text-xs"
+                          >
+                            View
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
 
-              {/* Row 2 */}
-              <tr className="hover:bg-surface-container-low">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary-container font-label text-label-md text-on-secondary-container">
-                      AP
-                    </span>
-                    <div>
-                      <div className="font-title text-title-md text-on-surface">A. Patil</div>
-                      <div className="font-body text-body-sm text-on-surface-variant">
-                        a.patil@maharashtra.gov.in
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-4 py-3 font-mono text-mono-sm text-on-surface whitespace-nowrap">
-                  JE-MIR-04
-                </td>
-                <td className="px-4 py-3 font-body text-body-md text-on-surface">
-                  Junior Engineer - Roads
-                </td>
-                <td className="px-4 py-3 font-body text-body-md text-on-surface-variant tabular-nums whitespace-nowrap">
-                  +91 97XXXXXX12
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex flex-wrap gap-1">
-                    <span className="rounded-full bg-primary-container px-2 py-0.5 font-label text-label-sm text-on-primary-container">
-                      Kupwad
-                    </span>
-                    <span className="rounded-full bg-secondary-container px-2 py-0.5 font-label text-label-sm text-on-secondary-container">
-                      Bedag
-                    </span>
-                  </div>
-                </td>
-                <td className="px-4 py-3 font-title text-title-md text-on-surface tabular-nums">
-                  4
-                </td>
-                <td className="px-4 py-3 font-label text-label-md text-on-success-container tabular-nums">
-                  92%
-                </td>
-                <td className="px-4 py-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-success-container px-2.5 py-0.5 font-label text-label-sm text-on-success-container">
-                    <span className="inline-block h-2 w-2 rounded-full bg-success" />
-                    On
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <div className="inline-flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => navigate("/office/officers/JE-MIR-04")}
-                      className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1 font-label text-label-sm text-on-surface hover:bg-surface-container-low"
-                    >
-                      View
-                    </button>
-                  </div>
-                </td>
-              </tr>
-
-              {/* Row 3 */}
-              <tr className="hover:bg-surface-container-low">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-warning-container font-label text-label-md text-on-warning-container">
-                      RD
-                    </span>
-                    <div>
-                      <div className="font-title text-title-md text-on-surface">R. Deshmukh</div>
-                      <div className="font-body text-body-sm text-on-surface-variant">
-                        r.deshmukh@maharashtra.gov.in
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-4 py-3 font-mono text-mono-sm text-on-surface whitespace-nowrap">
-                  JE-MIR-07
-                </td>
-                <td className="px-4 py-3 font-body text-body-md text-on-surface">
-                  Junior Engineer - Culverts
-                </td>
-                <td className="px-4 py-3 font-body text-body-md text-on-surface-variant tabular-nums whitespace-nowrap">
-                  +91 99XXXXXX88
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex flex-wrap gap-1">
-                    <span className="rounded-full bg-primary-container px-2 py-0.5 font-label text-label-sm text-on-primary-container">
-                      Wanlesswadi
-                    </span>
-                  </div>
-                </td>
-                <td className="px-4 py-3 font-title text-title-md text-on-surface tabular-nums">
-                  6
-                </td>
-                <td className="px-4 py-3 font-label text-label-md text-on-warning-container tabular-nums">
-                  86%
-                </td>
-                <td className="px-4 py-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-success-container px-2.5 py-0.5 font-label text-label-sm text-on-success-container">
-                    <span className="inline-block h-2 w-2 rounded-full bg-success" />
-                    On
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <div className="inline-flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => navigate("/office/officers/JE-MIR-07")}
-                      className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1 font-label text-label-sm text-on-surface hover:bg-surface-container-low"
-                    >
-                      View
-                    </button>
-                  </div>
-                </td>
-              </tr>
-
-              {/* Row 4 */}
-              <tr className="hover:bg-surface-container-low">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary-container font-label text-label-md text-on-secondary-container">
-                      VJ
-                    </span>
-                    <div>
-                      <div className="font-title text-title-md text-on-surface">V. Jadhav</div>
-                      <div className="font-body text-body-sm text-on-surface-variant">
-                        v.jadhav@maharashtra.gov.in
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-4 py-3 font-mono text-mono-sm text-on-surface whitespace-nowrap">
-                  JE-MIR-12
-                </td>
-                <td className="px-4 py-3 font-body text-body-md text-on-surface">
-                  Junior Engineer - Roads
-                </td>
-                <td className="px-4 py-3 font-body text-body-md text-on-surface-variant tabular-nums whitespace-nowrap">
-                  +91 94XXXXXX31
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex flex-wrap gap-1">
-                    <span className="rounded-full bg-primary-container px-2 py-0.5 font-label text-label-sm text-on-primary-container">
-                      Bedag
-                    </span>
-                    <span className="rounded-full bg-secondary-container px-2 py-0.5 font-label text-label-sm text-on-secondary-container">
-                      Miraj Rural
-                    </span>
-                  </div>
-                </td>
-                <td className="px-4 py-3 font-title text-title-md text-on-surface tabular-nums">
-                  3
-                </td>
-                <td className="px-4 py-3 font-label text-label-md text-on-success-container tabular-nums">
-                  95%
-                </td>
-                <td className="px-4 py-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-success-container px-2.5 py-0.5 font-label text-label-sm text-on-success-container">
-                    <span className="inline-block h-2 w-2 rounded-full bg-success" />
-                    On
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <div className="inline-flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => navigate("/office/officers/JE-MIR-12")}
-                      className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1 font-label text-label-sm text-on-surface hover:bg-surface-container-low"
-                    >
-                      View
-                    </button>
-                  </div>
-                </td>
-              </tr>
-
-              {/* Row 5 */}
-              <tr className="hover:bg-surface-container-low">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary-container font-label text-label-md text-on-secondary-container">
-                      RP
-                    </span>
-                    <div>
-                      <div className="font-title text-title-md text-on-surface">R. Pawar</div>
-                      <div className="font-body text-body-sm text-on-surface-variant">
-                        r.pawar@maharashtra.gov.in
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-4 py-3 font-mono text-mono-sm text-on-surface whitespace-nowrap">
-                  JE-MIR-15
-                </td>
-                <td className="px-4 py-3 font-body text-body-md text-on-surface">
-                  Junior Engineer - Drainage
-                </td>
-                <td className="px-4 py-3 font-body text-body-md text-on-surface-variant tabular-nums whitespace-nowrap">
-                  +91 96XXXXXX09
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex flex-wrap gap-1">
-                    <span className="rounded-full bg-primary-container px-2 py-0.5 font-label text-label-sm text-on-primary-container">
-                      Miraj Rural
-                    </span>
-                  </div>
-                </td>
-                <td className="px-4 py-3 font-title text-title-md text-on-surface tabular-nums">
-                  4
-                </td>
-                <td className="px-4 py-3 font-label text-label-md text-on-warning-container tabular-nums">
-                  83%
-                </td>
-                <td className="px-4 py-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary-container px-2.5 py-0.5 font-label text-label-sm text-on-secondary-container">
-                    <span className="inline-block h-2 w-2 rounded-full bg-outline" />
-                    Off
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <div className="inline-flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => navigate("/office/officers/JE-MIR-15")}
-                      className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1 font-label text-label-sm text-on-surface hover:bg-surface-container-low"
-                    >
-                      View
-                    </button>
-                  </div>
-                </td>
-              </tr>
-
-              {/* Row 6 */}
-              <tr className="hover:bg-surface-container-low">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary-container font-label text-label-md text-on-secondary-container">
-                      SM
-                    </span>
-                    <div>
-                      <div className="font-title text-title-md text-on-surface">S. Mane</div>
-                      <div className="font-body text-body-sm text-on-surface-variant">
-                        s.mane@maharashtra.gov.in
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-4 py-3 font-mono text-mono-sm text-on-surface whitespace-nowrap">
-                  JE-MIR-19
-                </td>
-                <td className="px-4 py-3 font-body text-body-md text-on-surface">
-                  Junior Engineer - Roads
-                </td>
-                <td className="px-4 py-3 font-body text-body-md text-on-surface-variant tabular-nums whitespace-nowrap">
-                  +91 95XXXXXX67
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex flex-wrap gap-1">
-                    <span className="rounded-full bg-primary-container px-2 py-0.5 font-label text-label-sm text-on-primary-container">
-                      Budhagaon CT
-                    </span>
-                  </div>
-                </td>
-                <td className="px-4 py-3 font-title text-title-md text-on-surface tabular-nums">
-                  2
-                </td>
-                <td className="px-4 py-3 font-label text-label-md text-on-success-container tabular-nums">
-                  96%
-                </td>
-                <td className="px-4 py-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary-container px-2.5 py-0.5 font-label text-label-sm text-on-secondary-container">
-                    <span className="inline-block h-2 w-2 rounded-full bg-outline" />
-                    Off
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <div className="inline-flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => navigate("/office/officers/JE-MIR-19")}
-                      className="rounded border border-outline-variant bg-surface-container-lowest px-2.5 py-1 font-label text-label-sm text-on-surface hover:bg-surface-container-low"
-                    >
-                      View
-                    </button>
-                  </div>
-                </td>
-              </tr>
-                </>
-              )}
-            </tbody>
-          </table>
+          {totalPages > 1 && (
+            <div className="px-4 py-2.5 border-t border-line bg-subtle/40 flex items-center justify-between text-xs text-ink-muted tabular-nums">
+              <span>
+                Showing {(safePage - 1) * PAGE_SIZE + 1}–
+                {Math.min(safePage * PAGE_SIZE, filteredItems.length)} of {filteredItems.length} officers
+              </span>
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="civic-btn-secondary !py-1 !px-2.5 !text-xs disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <span className="px-2 font-mono text-[11px] text-ink-secondary">
+                  {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="civic-btn-secondary !py-1 !px-2.5 !text-xs disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </main>
     </OfficeStitchLayout>

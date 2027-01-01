@@ -3,24 +3,26 @@ import { useNavigate } from "react-router-dom";
 import { OfficeStitchLayout } from "./OfficeStitchLayout";
 import { isApiConfigured } from "../../services/v2ApiClient";
 import { officeApi } from "../../services/officeApi";
+import { ActionPill, PageHeader } from "../../components/ui/Primitives";
 
 export const OfficeAddOfficerPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [officeMeta, setOfficeMeta] = useState({
-    departmentName: "Roads & Bridges (RD)",
-    officeName: "Miraj Block Panchayat Samiti - Roads Cell (RD_SAN_MIR)",
-    state: "Maharashtra (MH)",
-    district: "Sangli (SAN)",
-    areaType: "BOTH (Urban + Rural)",
-    officeHeadName: "Pravin Shinde (BDO)",
+    departmentName: "Loading...",
+    officeName: "Loading...",
+    state: "—",
+    district: "—",
+    areaType: "—",
+    officeHeadName: "—",
   });
+  const [availableAreas, setAvailableAreas] = useState<string[]>([]);
 
-  const [fullName, setFullName] = useState("Amit Kulkarni");
-  const [designation, setDesignation] = useState("Junior Engineer - Roads");
-  const [employeeId, setEmployeeId] = useState("MH-SAN-JE-042");
-  const [officialEmail, setOfficialEmail] = useState("amit.kulkarni@maharashtra.gov.in");
-  const [mobileNumber, setMobileNumber] = useState("+91 98XXXXXX45");
+  const [fullName, setFullName] = useState("");
+  const [designation, setDesignation] = useState("");
+  const [employeeId, setEmployeeId] = useState("");
+  const [officialEmail, setOfficialEmail] = useState("");
+  const [mobileNumber, setMobileNumber] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -37,14 +39,23 @@ export const OfficeAddOfficerPage: React.FC = () => {
           areaType: res.office.areaType,
           officeHeadName: res.office.officeHeadName,
         });
+        const areas = (res.office as { villagesOrCitiesCovered?: string[] }).villagesOrCitiesCovered;
+        if (Array.isArray(areas) && areas.length > 0) {
+          setAvailableAreas(areas);
+        }
       })
       .catch(() => {
-        // Keep default display values if not authenticated yet
+        setErrorMsg("Unable to load office metadata.");
       });
   }, []);
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     setErrorMsg("");
+    if (!fullName.trim() || !employeeId.trim() || !officialEmail.trim()) {
+      setErrorMsg("Full name, Employee ID, and official email are required.");
+      return;
+    }
     if (!isApiConfigured()) {
       navigate("/office/officers");
       return;
@@ -52,13 +63,13 @@ export const OfficeAddOfficerPage: React.FC = () => {
     setSubmitting(true);
     try {
       await officeApi.createOfficer({
-        fullName,
-        designation,
-        employeeId,
+        fullName: fullName.trim(),
+        designation: designation.trim() || "Junior Engineer",
+        employeeId: employeeId.trim(),
         role: "FIELD_JE",
-        officialEmail,
-        mobileNumber,
-        assignedScope: ["Budhagaon (CT)", "Kupwad"],
+        officialEmail: officialEmail.trim(),
+        mobileNumber: mobileNumber.trim(),
+        assignedScope: availableAreas,
         trackingEnabled: true,
       });
       navigate("/office/officers");
@@ -69,6 +80,9 @@ export const OfficeAddOfficerPage: React.FC = () => {
     }
   };
 
+  const inputClass =
+    "w-full h-10 rounded-lg border border-line bg-card px-3 text-sm text-ink placeholder:text-ink-dim focus:border-civic focus:outline-none focus:ring-2 focus:ring-civic-soft transition-colors";
+
   return (
     <OfficeStitchLayout
       activeNav="officers"
@@ -76,82 +90,87 @@ export const OfficeAddOfficerPage: React.FC = () => {
       breadcrumbParentTo="/office/officers"
       breadcrumbCurrent="Add New Field JE"
     >
-      {/* Centered Form Card */}
-      <main className="p-gutter-xl flex justify-center">
-        <div className="w-full max-w-[840px] rounded-lg border border-outline-variant bg-surface-container-lowest p-4 sm:p-gutter-xl flex flex-col gap-gutter-xl">
-          <div className="border-b border-outline-variant pb-gutter-md">
-            <h1 className="font-headline text-headline-md text-on-surface">
-              Add Field JE / Sub-Officer
-            </h1>
-            <p className="font-body text-body-sm text-on-surface-variant">
-              Register a Junior Engineer under your office jurisdiction and send an OTP onboarding
-              invite.
-            </p>
-          </div>
+      <main className="p-4 sm:p-6 max-w-[880px] w-full mx-auto space-y-5">
+        <PageHeader
+          title="Add Field JE / Sub-Officer"
+          subtitle="Register a Junior Engineer under your office jurisdiction and send an OTP onboarding invite."
+        />
 
+        <form onSubmit={handleSubmit} className="civic-card p-5 sm:p-6 space-y-6">
           {/* 1. Auto-Fetched Department & Office Data */}
-          <section className="rounded-lg border border-outline-variant bg-primary-container/25 p-gutter-lg flex flex-col gap-gutter-md">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <h2 className="font-title text-title-md text-on-surface">
-                Auto-Fetched Department &amp; Office Data
+          <section className="rounded-lg border border-line bg-canvas p-4 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-sm font-semibold text-ink">
+                Auto-Fetched Department &amp; Office Context
               </h2>
-              <span className="inline-flex items-center gap-1 rounded-full bg-surface-container-lowest border border-outline-variant px-2.5 py-0.5 font-label text-label-sm text-on-surface-variant">
-                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+              <ActionPill tone="neutral" dot={false}>
+                <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
                   lock
                 </span>
-                <span>Read-only</span>
-              </span>
+                Read-only
+              </ActionPill>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
               <div>
-                <p className="font-label text-label-sm text-on-surface-variant">Department</p>
-                <p className="font-body text-body-md text-on-surface">{officeMeta.departmentName}</p>
+                <p className="text-xs text-ink-muted">Department</p>
+                <p className="font-medium text-ink mt-0.5 break-words">{officeMeta.departmentName}</p>
               </div>
               <div className="sm:col-span-2">
-                <p className="font-label text-label-sm text-on-surface-variant">Office Name</p>
-                <p className="font-body text-body-md text-on-surface">{officeMeta.officeName}</p>
+                <p className="text-xs text-ink-muted">Office Name</p>
+                <p className="font-medium text-ink mt-0.5 break-words">{officeMeta.officeName}</p>
               </div>
               <div>
-                <p className="font-label text-label-sm text-on-surface-variant">State</p>
-                <p className="font-body text-body-md text-on-surface">{officeMeta.state}</p>
+                <p className="text-xs text-ink-muted">State</p>
+                <p className={`mt-0.5 ${officeMeta.state === "—" ? "text-ink-dim" : "font-medium text-ink"}`}>
+                  {officeMeta.state}
+                </p>
               </div>
               <div>
-                <p className="font-label text-label-sm text-on-surface-variant">District</p>
-                <p className="font-body text-body-md text-on-surface">{officeMeta.district}</p>
+                <p className="text-xs text-ink-muted">District</p>
+                <p className={`mt-0.5 ${officeMeta.district === "—" ? "text-ink-dim" : "font-medium text-ink"}`}>
+                  {officeMeta.district}
+                </p>
               </div>
               <div>
-                <p className="font-label text-label-sm text-on-surface-variant">Area Type</p>
-                <p className="font-body text-body-md text-on-surface">{officeMeta.areaType}</p>
+                <p className="text-xs text-ink-muted">Area Type</p>
+                <p className={`mt-0.5 ${officeMeta.areaType === "—" ? "text-ink-dim" : "font-medium text-ink"}`}>
+                  {officeMeta.areaType}
+                </p>
               </div>
-              <div className="sm:col-span-3">
-                <p className="font-label text-label-sm text-on-surface-variant">Office Head</p>
-                <p className="font-body text-body-md text-on-surface">{officeMeta.officeHeadName}</p>
+              <div className="sm:col-span-3 pt-2 border-t border-line">
+                <p className="text-xs text-ink-muted">Office Head</p>
+                <p className={`mt-0.5 ${officeMeta.officeHeadName === "—" ? "text-ink-dim" : "font-medium text-ink"}`}>
+                  {officeMeta.officeHeadName}
+                </p>
               </div>
             </div>
           </section>
 
           {/* 2. Field JE Details */}
-          <section className="flex flex-col gap-gutter-lg">
-            <h2 className="font-title text-title-lg text-on-surface">Field JE Details</h2>
+          <section className="space-y-4">
+            <h2 className="font-display text-base font-semibold text-ink">Field JE Details</h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-lg">
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="je-name" className="font-label text-label-md text-on-surface">
-                  Full Name
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label htmlFor="je-name" className="block text-xs font-medium text-ink-secondary">
+                  Full Name <span className="text-danger">*</span>
                 </label>
                 <input
                   id="je-name"
                   type="text"
+                  required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  placeholder="e.g. Rajesh Kulkarni"
+                  className={inputClass}
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
+
+              <div className="space-y-1.5">
                 <label
                   htmlFor="je-designation"
-                  className="font-label text-label-md text-on-surface"
+                  className="block text-xs font-medium text-ink-secondary"
                 >
                   Designation
                 </label>
@@ -160,88 +179,98 @@ export const OfficeAddOfficerPage: React.FC = () => {
                   type="text"
                   value={designation}
                   onChange={(e) => setDesignation(e.target.value)}
-                  className="w-full rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  placeholder="Junior Engineer"
+                  className={inputClass}
                 />
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="je-empid" className="font-label text-label-md text-on-surface">
-                  Employee ID
+              <div className="space-y-1.5">
+                <label htmlFor="je-empid" className="block text-xs font-medium text-ink-secondary">
+                  Employee ID <span className="text-danger">*</span>
                 </label>
                 <input
                   id="je-empid"
                   type="text"
+                  required
                   value={employeeId}
                   onChange={(e) => setEmployeeId(e.target.value)}
-                  className="w-full rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 font-mono text-mono-md text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  placeholder="JE-MH-2041"
+                  className={`${inputClass} font-mono tabular-nums`}
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="je-role" className="font-label text-label-md text-on-surface">
+
+              <div className="space-y-1.5">
+                <label htmlFor="je-role" className="block text-xs font-medium text-ink-secondary">
                   Role
                 </label>
-                <select
-                  id="je-role"
-                  defaultValue="FIELD_JE"
-                  className="w-full rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  <option>FIELD_JE</option>
-                  <option>SUB_ENGINEER</option>
+                <select id="je-role" defaultValue="FIELD_JE" className={inputClass}>
+                  <option value="FIELD_JE">FIELD_JE</option>
+                  <option value="SUB_ENGINEER">SUB_ENGINEER</option>
                 </select>
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="je-email" className="font-label text-label-md text-on-surface">
-                  Official Email
+              <div className="space-y-1.5">
+                <label htmlFor="je-email" className="block text-xs font-medium text-ink-secondary">
+                  Official Email <span className="text-danger">*</span>
                 </label>
                 <input
                   id="je-email"
                   type="email"
+                  required
                   value={officialEmail}
                   onChange={(e) => setOfficialEmail(e.target.value)}
-                  className="w-full rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  placeholder="je.ward@gov.in"
+                  className={inputClass}
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="je-mobile" className="font-label text-label-md text-on-surface">
+
+              <div className="space-y-1.5">
+                <label htmlFor="je-mobile" className="block text-xs font-medium text-ink-secondary">
                   Mobile Number (OTP)
                 </label>
                 <input
                   id="je-mobile"
                   type="tel"
+                  inputMode="tel"
                   value={mobileNumber}
                   onChange={(e) => setMobileNumber(e.target.value)}
-                  className="w-full rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 font-body text-body-md text-on-surface tabular-nums focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  placeholder="+91 98XXXXXXXX"
+                  className={`${inputClass} tabular-nums`}
                 />
               </div>
             </div>
           </section>
 
           {errorMsg && (
-            <p className="rounded border border-error bg-error-container/40 px-3 py-2 font-body text-body-sm text-on-error-container">
-              {errorMsg}
-            </p>
+            <div
+              role="alert"
+              className="rounded-lg border border-danger-border bg-danger-soft px-3.5 py-2.5 text-xs text-danger-dark flex items-start gap-2"
+            >
+              <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5" aria-hidden="true">
+                error
+              </span>
+              <span>{errorMsg}</span>
+            </div>
           )}
 
           {/* 3. Footer Actions */}
-          <div className="border-t border-outline-variant pt-gutter-lg flex flex-wrap items-center justify-end gap-gutter-md">
+          <div className="border-t border-line pt-4 flex flex-wrap items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={() => navigate("/office/officers")}
-              className="rounded border border-outline-variant bg-surface-container-lowest px-4 py-2 font-label text-label-lg text-on-surface hover:bg-surface-container-low"
+              className="civic-btn-secondary"
             >
               Cancel
             </button>
             <button
-              type="button"
+              type="submit"
               disabled={submitting}
-              onClick={handleSubmit}
-              className="rounded bg-primary px-5 py-2 font-label text-label-lg text-on-primary hover:opacity-95 disabled:opacity-60"
+              className="civic-btn-primary disabled:opacity-60"
             >
               {submitting ? "Creating..." : "Create Field JE & Send OTP Invite"}
             </button>
           </div>
-        </div>
+        </form>
       </main>
     </OfficeStitchLayout>
   );

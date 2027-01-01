@@ -3,11 +3,55 @@ import { useNavigate } from "react-router-dom";
 import { OfficeStitchLayout } from "./OfficeStitchLayout";
 import { isApiConfigured } from "../../services/v2ApiClient";
 import { officeApi, OfficeDashboardRes } from "../../services/officeApi";
+import {
+  ActionPill,
+  EmptyState,
+  KpiStrip,
+  PageHeader,
+  TableSkeleton,
+  ToastBanner,
+} from "../../components/ui/Primitives";
+
+function formatStatusLabel(status: string): string {
+  return status.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function renderIssueStatus(status: string) {
+  if (status === "REPORTED") {
+    return <ActionPill tone="pending">Reported</ActionPill>;
+  }
+  if (status === "BLOCKED_DEPENDENCY" || status === "REOPENED") {
+    return <ActionPill tone="critical">{formatStatusLabel(status)}</ActionPill>;
+  }
+  if (status === "PENDING_CITIZEN_VOTE") {
+    return <ActionPill tone="ai-flagged">Pending Vote</ActionPill>;
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
+      <span
+        aria-hidden="true"
+        className={`w-1.5 h-1.5 rounded-full ${
+          status === "CLOSED_AI_VERIFIED" || status === "CLOSED"
+            ? "bg-success"
+            : "bg-civic"
+        }`}
+      />
+      {formatStatusLabel(status)}
+    </span>
+  );
+}
 
 export const OfficeDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [liveData, setLiveData] = useState<OfficeDashboardRes | null>(null);
   const [loadError, setLoadError] = useState<string>("");
+  const [ackingId, setAckingId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(null), 2600);
+  };
 
   const loadDashboard = () => {
     if (!isApiConfigured()) return;
@@ -26,11 +70,15 @@ export const OfficeDashboardPage: React.FC = () => {
 
   const handleAcknowledge = async (id: string) => {
     if (isApiConfigured()) {
+      setAckingId(id);
       try {
         await officeApi.acknowledgeIssue(id);
+        showToast(`Issue ${id} acknowledged.`);
         loadDashboard();
       } catch (err) {
         setLoadError(err instanceof Error ? err.message : "Failed to acknowledge issue.");
+      } finally {
+        setAckingId(null);
       }
     } else {
       navigate(`/office/issues/${id}`);
@@ -38,16 +86,19 @@ export const OfficeDashboardPage: React.FC = () => {
   };
 
   const kpis = liveData?.kpis || {
-    openReported: 12,
-    inProgress: 9,
-    aiClosed30d: 48,
-    pendingVoteDispute: 3,
-    slaBreachRisk: 2,
+    openReported: 0,
+    inProgress: 0,
+    aiClosed30d: 0,
+    pendingVoteDispute: 0,
+    slaBreachRisk: 0,
   };
 
   const profileLabel = liveData?.office?.officeHeadName
     ? `${liveData.office.officeHeadName} • Office Head`
-    : "Pravin Shinde • BDO - Office Head";
+    : "Office Head";
+
+  const officeTitle = liveData?.office?.officeName || "Office Overview";
+  const priorityQueue = liveData?.priorityQueue || [];
 
   return (
     <OfficeStitchLayout
@@ -57,326 +108,211 @@ export const OfficeDashboardPage: React.FC = () => {
       profileLabel={profileLabel}
       showHeaderSearch
     >
-      {/* Main Operational Workspace */}
-      <main className="p-gutter-xl flex flex-col gap-gutter-xl">
-        {loadError && (
-          <div className="rounded-lg border border-error bg-error-container/50 px-4 py-3 font-body text-body-sm text-on-error-container">
-            {loadError}
-          </div>
-        )}
-        {/* 1. Row of 4 KPI Cards */}
-        <section
-          aria-label="Key Performance Indicators"
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-lg items-stretch"
-        >
-          <article className="h-full rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-lg flex flex-col justify-between gap-gutter-sm">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-label text-label-md text-on-surface-variant">
-                Open / Reported
-              </span>
-              <span className="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">
-                assignment
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-                {kpis.openReported}
-              </span>
-              <span className="font-label text-label-md text-primary">+2 today</span>
-            </div>
-          </article>
-
-          <article className="h-full rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-lg flex flex-col justify-between gap-gutter-sm">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-label text-label-md text-on-surface-variant">
-                In Progress
-              </span>
-              <span
-                className="material-symbols-outlined text-[18px] text-on-surface-variant"
-                aria-hidden="true"
+      <main className="max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5 min-w-0">
+        <PageHeader
+          title={officeTitle}
+          subtitle="Live triage queue, SLA risk monitor, and Junior Engineer dispatch."
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={() => navigate("/office/officers")}
+                className="civic-btn-secondary"
               >
-                construction
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-                {kpis.inProgress}
-              </span>
-              <span className="font-body text-body-sm text-on-surface-variant">On track</span>
-            </div>
-          </article>
-
-          <article className="h-full rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-lg flex flex-col justify-between gap-gutter-sm">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-label text-label-md text-on-surface-variant">
-                Pending Vote / Dispute
-              </span>
-              <span className="material-symbols-outlined text-[18px] text-ai-info" aria-hidden="true">
-                how_to_vote
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-                {kpis.pendingVoteDispute}
-              </span>
-              <span className="font-label text-label-md text-ai-info">Requires attention</span>
-            </div>
-          </article>
-
-          <article className="h-full rounded-lg border border-error bg-error-container/40 p-gutter-lg flex flex-col justify-between gap-gutter-sm">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-label text-label-md text-on-error-container">
-                SLA Breach Risk
-              </span>
-              <span className="material-symbols-outlined text-[18px] text-error" aria-hidden="true">
-                warning
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-headline text-headline-lg text-on-error-container tabular-nums">
-                {kpis.slaBreachRisk}
-              </span>
-              <span className="font-label text-label-md text-on-error-container">
-                Overdue / critical
-              </span>
-            </div>
-          </article>
-        </section>
-
-        {/* 2. Priority Issues Requiring Triage */}
-        <section className="grid grid-cols-12 gap-gutter-xl items-stretch">
-          <div className="col-span-12 rounded-lg border border-outline-variant bg-surface-container-lowest flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between gap-4 border-b border-outline-variant px-4 sm:px-gutter-xl py-gutter-lg">
-              <div>
-                <h2 className="font-title text-title-lg text-on-surface">
-                  Priority Issues Requiring Triage
-                </h2>
-              </div>
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  engineering
+                </span>
+                Field JEs
+              </button>
               <button
                 type="button"
                 onClick={() => navigate("/office/issues")}
-                className="inline-flex items-center gap-1.5 rounded border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-label text-label-md text-on-surface hover:bg-surface-container-low transition-colors duration-state-change shrink-0"
+                className="civic-btn-primary"
               >
                 <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                  filter_list
+                  assignment
                 </span>
-                <span>Filter</span>
+                Full Issues Queue
               </button>
-            </div>
+            </>
+          }
+        />
 
-            <div className="w-full overflow-x-auto">
-              <table className="w-full min-w-[720px] border-collapse text-left">
-                <thead className="border-b border-outline-variant bg-surface-container-low">
+        {loadError && (
+          <div
+            role="alert"
+            className="rounded-lg border border-danger-border bg-danger-soft px-4 py-3 flex items-center justify-between gap-3 text-xs text-danger-dark"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">
+                error
+              </span>
+              <span className="truncate">{loadError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={loadDashboard}
+              className="px-2.5 py-1 rounded bg-card border border-danger-border text-danger-dark font-medium hover:bg-danger-soft shrink-0"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {/* Hairline KPI Strip */}
+        <section aria-label="Key Performance Indicators">
+          <KpiStrip
+            items={[
+              {
+                label: "Open / Reported",
+                value: kpis.openReported,
+                hint: "Awaiting triage",
+                tone: kpis.openReported > 0 ? "civic" : "default",
+              },
+              {
+                label: "In Progress",
+                value: kpis.inProgress,
+                hint: "Assigned to JE",
+                tone: "default",
+              },
+              {
+                label: "Pending Vote / Dispute",
+                value: kpis.pendingVoteDispute,
+                hint: "Needs review",
+                tone: kpis.pendingVoteDispute > 0 ? "warning" : "default",
+              },
+              {
+                label: "SLA Breach Risk",
+                value: kpis.slaBreachRisk,
+                hint: "Overdue / critical",
+                tone: kpis.slaBreachRisk > 0 ? "danger" : "default",
+              },
+            ]}
+          />
+        </section>
+
+        {/* Priority Triage Queue */}
+        <section className="civic-card overflow-hidden">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-line flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-display text-sm font-semibold text-ink">
+                Priority Issues Requiring Triage
+              </h2>
+              <p className="text-xs text-ink-muted mt-0.5 tabular-nums">
+                {liveData ? `${priorityQueue.length} active items ordered by SLA urgency` : "Syncing live office queue…"}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate("/office/issues")}
+              className="civic-btn-secondary shrink-0"
+            >
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                filter_list
+              </span>
+              Filter Queue
+            </button>
+          </div>
+
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[760px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-line bg-subtle/60">
+                  <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Issue &amp; Location
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Track
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Status
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    SLA Deadline
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Action
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {!liveData && !loadError ? (
+                  <TableSkeleton rows={5} columns={5} />
+                ) : priorityQueue.length === 0 ? (
                   <tr>
-                    <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                      Issue ID
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                      Category
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                      Village/City
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                      Track
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                      Status
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                      SLA
-                    </th>
-                    <th scope="col" className="px-4 py-3 text-right font-label text-label-md text-on-surface-variant">
-                      Action
-                    </th>
+                    <td colSpan={5} className="p-0">
+                      <EmptyState
+                        icon="task_alt"
+                        title="No open issues in this office"
+                        description="All reported civic issues for your jurisdiction are cleared or handled."
+                      />
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-outline-variant">
-                  {liveData ? (
-                    liveData.priorityQueue.length === 0 ? (
-                      <tr>
-                        <td colSpan={7} className="px-4 py-6 text-center font-body text-body-md text-on-surface-variant">
-                          No open issues in this office yet.
-                        </td>
-                      </tr>
-                    ) : (
-                      liveData.priorityQueue.map((item) => (
-                        <tr
-                          key={item.semanticIssueId}
-                          className="hover:bg-surface-container-low transition-colors duration-state-change"
-                        >
-                          <td className="px-4 py-3 font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
+                ) : (
+                  priorityQueue.map((item) => (
+                    <tr
+                      key={item.semanticIssueId}
+                      className="hover:bg-subtle/50 transition-colors duration-150"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="text-sm font-medium text-ink leading-snug">
+                          {item.category}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-2 text-xs text-ink-muted">
+                          <span className="font-mono text-[11px] tabular-nums text-civic">
                             {item.semanticIssueId}
-                          </td>
-                          <td className="px-4 py-3 font-body text-body-md text-on-surface">
-                            {item.category}
-                          </td>
-                          <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                            {item.villageOrCity || "—"}
-                          </td>
-                          <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                            {item.executionTrack || "Routine"}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="inline-flex items-center rounded-full bg-primary-container px-2.5 py-0.5 font-label text-label-sm text-on-primary-container">
-                              {item.status}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 font-body text-body-md text-on-surface tabular-nums whitespace-nowrap">
-                            {item.slaDeadlineAt ? new Date(item.slaDeadlineAt).toLocaleDateString() : "24h"}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="inline-flex items-center gap-2">
-                              {item.status === "REPORTED" && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleAcknowledge(item.semanticIssueId)}
-                                  className="rounded border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-label text-label-md text-on-surface hover:bg-surface-container-low"
-                                >
-                                  Acknowledge
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => navigate(`/office/issues/${item.semanticIssueId}`)}
-                                className="rounded bg-primary px-3 py-1.5 font-label text-label-md text-on-primary hover:opacity-95"
-                              >
-                                {item.assignedJeId ? "Open" : "Assign JE"}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))
-                    )
-                  ) : (
-                    <>
-                  <tr className="hover:bg-surface-container-low transition-colors duration-state-change">
-                    <td className="px-4 py-3 font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
-                      RD-SAN-0142
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface">Pothole</td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      Budhagaon CT
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      Routine
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center rounded-full bg-primary-container px-2.5 py-0.5 font-label text-label-sm text-on-primary-container">
-                        REPORTED
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface tabular-nums whitespace-nowrap">
-                      4h 15m
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => navigate("/office/issues/RD-SAN-0142")}
-                        className="rounded border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-label text-label-md text-on-surface hover:bg-surface-container-low"
-                      >
-                        Acknowledge
-                      </button>
-                    </td>
-                  </tr>
-
-                  <tr className="hover:bg-surface-container-low transition-colors duration-state-change">
-                    <td className="px-4 py-3 font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
-                      RD-SAN-0139
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface">Culvert</td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      Kupwad
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      DLP
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center rounded-full bg-ai-info-container px-2.5 py-0.5 font-label text-label-sm text-on-ai-info-container">
-                        WORK_ASSIGNED
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface tabular-nums whitespace-nowrap">
-                      1d 6h
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => navigate("/office/issues/RD-SAN-0139")}
-                        className="rounded bg-primary px-3 py-1.5 font-label text-label-md text-on-primary hover:opacity-95"
-                      >
-                        Assign JE
-                      </button>
-                    </td>
-                  </tr>
-
-                  <tr className="hover:bg-surface-container-low transition-colors duration-state-change">
-                    <td className="px-4 py-3 font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
-                      RD-SAN-0136
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface">Drainage</td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      Miraj Rural
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      Estimate
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center rounded-full bg-warning-container px-2.5 py-0.5 font-label text-label-sm text-on-warning-container">
-                        BLOCKED_DEPENDENCY
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface tabular-nums whitespace-nowrap">
-                      14h 30m
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => navigate("/office/issues/RD-SAN-0136")}
-                        className="rounded border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-label text-label-md text-on-surface hover:bg-surface-container-low"
-                      >
-                        Acknowledge
-                      </button>
-                    </td>
-                  </tr>
-
-                  <tr className="hover:bg-surface-container-low transition-colors duration-state-change">
-                    <td className="px-4 py-3 font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
-                      RD-SAN-0131
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface">Pothole</td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      Kupwad
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      Routine
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center rounded-full bg-error-container px-2.5 py-0.5 font-label text-label-sm text-on-error-container">
-                        AI_REJECTED
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-label text-label-lg text-error tabular-nums whitespace-nowrap">
-                      1h 50m
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => navigate("/office/issues/RD-SAN-0131")}
-                        className="rounded bg-primary px-3 py-1.5 font-label text-label-md text-on-primary hover:opacity-95"
-                      >
-                        Assign JE
-                      </button>
-                    </td>
-                  </tr>
-                    </>
-                  )}
-                </tbody>
-              </table>
-            </div>
+                          </span>
+                          <span aria-hidden="true" className="text-ink-dim">•</span>
+                          <span className={item.villageOrCity ? "text-ink-muted" : "text-ink-dim"}>
+                            {item.villageOrCity || "Location unspecified"}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-ink-secondary whitespace-nowrap">
+                        {item.executionTrack || "Routine"}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {renderIssueStatus(item.status)}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-ink-secondary tabular-nums whitespace-nowrap">
+                        {item.slaDeadlineAt
+                          ? new Date(item.slaDeadlineAt).toLocaleDateString()
+                          : "24h"}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          {item.status === "REPORTED" && (
+                            <button
+                              type="button"
+                              disabled={ackingId === item.semanticIssueId}
+                              onClick={() => handleAcknowledge(item.semanticIssueId)}
+                              className="civic-btn-secondary !py-1 !px-2.5 !text-xs disabled:opacity-50"
+                            >
+                              {ackingId === item.semanticIssueId ? "Saving…" : "Acknowledge"}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/office/issues/${item.semanticIssueId}`)}
+                            className={
+                              item.assignedJeId
+                                ? "civic-btn-secondary !py-1 !px-2.5 !text-xs"
+                                : "civic-btn-primary !py-1 !px-2.5 !text-xs"
+                            }
+                          >
+                            {item.assignedJeId ? "Open" : "Assign JE"}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </section>
       </main>
+      <ToastBanner message={toast} />
     </OfficeStitchLayout>
   );
 };

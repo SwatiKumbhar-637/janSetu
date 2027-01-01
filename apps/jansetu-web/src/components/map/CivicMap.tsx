@@ -4,8 +4,36 @@ import "leaflet.markercluster";
 import "leaflet.heat";
 import { Circle, MapContainer, TileLayer, useMap } from "react-leaflet";
 import { CIVIC_CATEGORIES } from "../../constants/categories";
+import type { SearchedPlace } from "../../services/geocodeApi";
 import type { GeoJsonPinFeature, Locale } from "../../types/api";
 import { useTranslator } from "../../i18n/translations";
+
+const CIVIC_PRECISION_BLUE = "#0369A1";
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function hasAreaOrLineGeometry(geojson: GeoJSON.Geometry | null): boolean {
+  if (!geojson) return false;
+  if (
+    geojson.type === "Polygon" ||
+    geojson.type === "MultiPolygon" ||
+    geojson.type === "LineString" ||
+    geojson.type === "MultiLineString"
+  ) {
+    return true;
+  }
+  if (geojson.type === "GeometryCollection") {
+    return geojson.geometries.some((g) => hasAreaOrLineGeometry(g));
+  }
+  return false;
+}
 
 interface CivicMapProps {
   pins: GeoJsonPinFeature[];
@@ -22,6 +50,7 @@ interface CivicMapProps {
   onRecenterGps: () => void;
   onOpenReport: () => void;
   focusCoords?: [number, number] | null;
+  selectedPlace?: SearchedPlace | null;
   previewBottomOffsetClass?: string;
 }
 
@@ -182,28 +211,146 @@ const HeatmapLayer: React.FC<{ pins: GeoJsonPinFeature[]; visible: boolean }> = 
   return null;
 };
 
+const SearchedPlaceLayer: React.FC<{
+  selectedPlace?: SearchedPlace | null;
+}> = ({ selectedPlace }) => {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!selectedPlace) return;
+
+    const group = L.layerGroup().addTo(map);
+    const fitOptions: L.FitBoundsOptions = {
+      paddingTopLeft: [28, 118],
+      paddingBottomRight: [28, 44],
+      maxZoom: 17,
+      animate: true,
+      duration: 0.7,
+    };
+
+    if (selectedPlace.geojson && hasAreaOrLineGeometry(selectedPlace.geojson)) {
+      const geoLayer = L.geoJSON(selectedPlace.geojson, {
+        style: {
+          color: CIVIC_PRECISION_BLUE,
+          weight: 3,
+          opacity: 0.95,
+          fillColor: CIVIC_PRECISION_BLUE,
+          fillOpacity: 0.16,
+          lineJoin: "round",
+          lineCap: "round",
+        },
+        interactive: false,
+      }).addTo(group);
+
+      const bounds = geoLayer.getBounds();
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, fitOptions);
+      } else {
+        map.flyTo([selectedPlace.lat, selectedPlace.lng], 15, { duration: 0.7 });
+      }
+    } else {
+      const bbox = selectedPlace.boundingBox;
+      const hasBboxExtent =
+        bbox !== null &&
+        (Math.abs(bbox[1] - bbox[0]) > 0.0001 ||
+          Math.abs(bbox[3] - bbox[2]) > 0.0001);
+
+      if (bbox && hasBboxExtent) {
+        const rectBounds: L.LatLngBoundsExpression = [
+          [bbox[0], bbox[2]],
+          [bbox[1], bbox[3]],
+        ];
+        L.rectangle(rectBounds, {
+          color: CIVIC_PRECISION_BLUE,
+          weight: 2.5,
+          opacity: 0.9,
+          dashArray: "6 4",
+          fillColor: CIVIC_PRECISION_BLUE,
+          fillOpacity: 0.12,
+          interactive: false,
+        }).addTo(group);
+      }
+
+      const safeLabel = escapeHtml(selectedPlace.name);
+      const pinIcon = L.divIcon({
+        html: `<div style="position:relative;display:flex;flex-direction:column;align-items:center;pointer-events:none;">
+          <div style="background:rgba(255,255,255,0.96);color:${CIVIC_PRECISION_BLUE};border:1.5px solid ${CIVIC_PRECISION_BLUE};border-radius:9999px;padding:3px 10px;font-size:12px;font-weight:700;font-family:'Inter',sans-serif;white-space:nowrap;box-shadow:0 4px 12px rgba(3,105,161,0.22);margin-bottom:5px;">${safeLabel}</div>
+          <div style="width:16px;height:16px;border-radius:9999px;background:${CIVIC_PRECISION_BLUE};border:3px solid #ffffff;box-shadow:0 3px 10px rgba(3,105,161,0.45);"></div>
+        </div>`,
+        className: "jansetu-searched-place-pin",
+        iconSize: [160, 48],
+        iconAnchor: [80, 40],
+      });
+
+      L.marker([selectedPlace.lat, selectedPlace.lng], {
+        icon: pinIcon,
+        interactive: false,
+        zIndexOffset: 450,
+      }).addTo(group);
+
+      if (
+        bbox &&
+        (Math.abs(bbox[1] - bbox[0]) > 0.0002 ||
+          Math.abs(bbox[3] - bbox[2]) > 0.0002)
+      ) {
+        map.fitBounds(
+          [
+            [bbox[0], bbox[2]],
+            [bbox[1], bbox[3]],
+          ],
+          fitOptions
+        );
+      } else {
+        map.flyTo([selectedPlace.lat, selectedPlace.lng], 16, { duration: 0.7 });
+      }
+    }
+
+    return () => {
+      map.removeLayer(group);
+    };
+  }, [map, selectedPlace]);
+
+  return null;
+};
+
 const MapController: React.FC<{
   focusCoords?: [number, number] | null;
+  hasSelectedPlace: boolean;
   recenterSignal: number;
   userLat: number;
   userLng: number;
-}> = ({ focusCoords, recenterSignal, userLat, userLng }) => {
+}> = ({ focusCoords, hasSelectedPlace, recenterSignal, userLat, userLng }) => {
   const map = useMap();
-  const initialMount = useRef(true);
+  const lastRecenterRef = useRef(0);
+  const lastCoordsRef = useRef<[number, number]>([userLat, userLng]);
 
+  // Fly to selected issue pin
   useEffect(() => {
     if (focusCoords) {
-      map.flyTo(focusCoords, 15, { duration: 0.7 });
+      map.flyTo(focusCoords, 14, { duration: 0.7 });
     }
   }, [focusCoords, map]);
 
+  // Explicit recenter button click -> always fly straight to live GPS
   useEffect(() => {
-    if (initialMount.current) {
-      initialMount.current = false;
-      return;
+    if (recenterSignal > lastRecenterRef.current) {
+      lastRecenterRef.current = recenterSignal;
+      map.flyTo([userLat, userLng], 15, { duration: 0.65 });
     }
-    map.flyTo([userLat, userLng], 15, { duration: 0.65 });
   }, [recenterSignal, map, userLat, userLng]);
+
+  // Follow initial live GPS lock only when user is NOT browsing a searched place
+  useEffect(() => {
+    const [prevLat, prevLng] = lastCoordsRef.current;
+    const moved =
+      Math.abs(userLat - prevLat) > 0.0005 || Math.abs(userLng - prevLng) > 0.0005;
+    if (moved) {
+      lastCoordsRef.current = [userLat, userLng];
+      if (!focusCoords && !hasSelectedPlace) {
+        map.flyTo([userLat, userLng], 15, { duration: 0.65 });
+      }
+    }
+  }, [userLat, userLng, focusCoords, hasSelectedPlace, map]);
 
   return null;
 };
@@ -243,6 +390,7 @@ export const CivicMap: React.FC<CivicMapProps> = ({
   onRecenterGps,
   onOpenReport,
   focusCoords,
+  selectedPlace,
   previewBottomOffsetClass = "bottom-[236px]",
 }) => {
   const t = useTranslator(locale);
@@ -300,8 +448,11 @@ export const CivicMap: React.FC<CivicMapProps> = ({
 
         <HeatmapLayer pins={pins} visible={showHeatmap} />
 
+        <SearchedPlaceLayer selectedPlace={selectedPlace} />
+
         <MapController
           focusCoords={focusCoords}
+          hasSelectedPlace={Boolean(selectedPlace)}
           recenterSignal={recenterSignal}
           userLat={userLat}
           userLng={userLng}

@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { extractApiError } from "../../config/apiClient";
 import {
   sendCitizenOtp,
   verifyCitizenOtp,
 } from "../../services/authApi";
 import type { AuthTokenResponse, AuthUser, Locale } from "../../types/api";
+import { DraggableSheet } from "../common/MotionPrimitives";
 
 interface AuthModalProps {
   open: boolean;
@@ -38,6 +39,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [demoHint, setDemoHint] = useState<string | null>(null);
+  const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
 
   useEffect(() => {
     setErrorMsg(null);
@@ -52,7 +54,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     return () => window.clearInterval(t);
   }, [resendTimer]);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,6 +76,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setDemoHint(`Demo OTP: ${res.demoOtpHint}`);
         setOtpDigits(res.demoOtpHint.split(""));
       }
+      window.setTimeout(() => otpRefs.current[0]?.focus(), 50);
     } catch (err) {
       setErrorMsg(extractApiError(err).message);
     } finally {
@@ -98,29 +108,59 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     next[idx] = digit;
     setOtpDigits(next);
     if (digit && idx < 5) {
-      document.getElementById(`otp-box-${idx + 1}`)?.focus();
+      otpRefs.current[idx + 1]?.focus();
     }
   };
 
+  const handleOtpKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Backspace" && !otpDigits[idx] && idx > 0) {
+      otpRefs.current[idx - 1]?.focus();
+    }
+  };
+
+  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+    if (!pasted) return;
+    e.preventDefault();
+    const next = ["", "", "", "", "", ""];
+    pasted.split("").forEach((ch, i) => {
+      next[i] = ch;
+    });
+    setOtpDigits(next);
+    otpRefs.current[Math.min(pasted.length, 5)]?.focus();
+  };
+
   return (
-    <div className="fixed inset-0 z-[60] bg-primary/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
-      <div className="w-full max-w-[440px] max-h-[92vh] overflow-y-auto bg-surface-container-lowest rounded-t-3xl sm:rounded-3xl shadow-float border border-outline-variant/40">
+    <DraggableSheet
+      open={open}
+      onClose={onClose}
+      zIndexClass="z-[60]"
+      maxWidthClass="max-w-[440px]"
+      ariaLabel="JanSetu Sign In"
+    >
+      <div className="overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,0px)]">
+        {/* Grab handle on mobile (drag down to dismiss) */}
+        <div className="sm:hidden flex justify-center pt-2.5 cursor-grab active:cursor-grabbing">
+          <span className="w-10 h-1 rounded-full bg-line-strong" aria-hidden="true" />
+        </div>
+
         {/* Top Bar */}
-        <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-surface-container flex items-center justify-between gap-2">
-          <h2 className="font-heading text-lg font-bold text-primary">
+        <div className="px-4 sm:px-5 pt-3.5 pb-3 border-b border-line flex items-center justify-between gap-2">
+          <h2 className="font-heading text-lg font-semibold text-ink tracking-tight">
             JanSetu Sign In
           </h2>
           <div className="flex items-center gap-2">
-            <div className="inline-flex rounded-full bg-surface-container-low p-0.5">
+            <div className="inline-flex rounded-full bg-subtle border border-line p-0.5">
               {(["en", "hi", "mr"] as Locale[]).map((loc) => (
                 <button
                   key={loc}
                   type="button"
                   onClick={() => onLocaleChange(loc)}
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${locale === loc
-                    ? "bg-primary text-on-primary"
-                    : "text-on-surface-variant"
-                    }`}
+                  className={`min-h-[32px] px-2.5 rounded-full text-[11px] font-semibold transition-colors ${
+                    locale === loc
+                      ? "bg-civic text-white"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
                 >
                   {loc === "en" ? "EN" : loc === "hi" ? "हिं" : "मर"}
                 </button>
@@ -130,9 +170,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close login modal"
-              className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low"
+              className="w-11 h-11 rounded-full flex items-center justify-center text-ink-muted hover:bg-subtle mobile-pressable"
             >
-              <span className="material-symbols-outlined text-[20px]">
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 close
               </span>
             </button>
@@ -140,145 +180,160 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         <div className="p-5 space-y-4">
-          {/* Active Session Summary Card when signed in */}
           {currentUser && (
-            <div className="p-3.5 rounded-xl bg-surface-container-low flex items-center justify-between gap-2">
-              <div className="text-xs">
-                <div className="font-bold text-primary">
+            <div className="p-3.5 rounded-xl bg-canvas border border-line flex items-center justify-between gap-2">
+              <div className="text-xs min-w-0">
+                <div className="font-semibold text-ink truncate">
                   {currentUser.name || "Citizen Account"}
                 </div>
                 {currentUser.role !== "CITIZEN" && (
-                  <div className="text-[11px] text-secondary font-semibold">
+                  <div className="text-[11px] text-civic font-medium truncate">
                     {currentUser.designation || currentUser.role}
                     {currentUser.departmentCode
-                      ? ` • ${currentUser.departmentCode}`
+                      ? ` · ${currentUser.departmentCode}`
                       : ""}
                   </div>
                 )}
               </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  className="px-3 py-1.5 rounded-lg bg-error-container text-on-error-container text-xs font-semibold"
-                >
-                  Logout
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="min-h-[36px] px-3 rounded-lg bg-error-container text-on-error-container text-xs font-semibold mobile-pressable shrink-0"
+              >
+                Logout
+              </button>
             </div>
           )}
 
           {reasonBanner && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-primary-fixed text-on-primary-fixed text-xs font-medium flex items-center gap-2">
-              <span className="material-symbols-outlined text-[18px]">info</span>
+            <div className="px-3.5 py-2.5 rounded-xl bg-civic-soft border border-civic-border text-civic-deep text-xs font-medium flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
+                info
+              </span>
               <span>{reasonBanner}</span>
             </div>
           )}
 
           {errorMsg && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-error-container text-on-error-container text-xs font-semibold">
+            <div
+              role="alert"
+              className="px-3.5 py-2.5 rounded-xl bg-error-container border border-error/30 text-on-error-container text-xs font-medium"
+            >
               {errorMsg}
             </div>
           )}
 
           <div className="space-y-4">
-              {!sessionToken ? (
-                <form onSubmit={handleSendOtp} className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-on-surface mb-1.5">
-                      Indian Mobile Number
-                    </label>
-                    <div className="flex items-center rounded-xl border border-outline-variant bg-surface-container-lowest overflow-hidden focus-within:ring-2 focus-within:ring-secondary">
-                      <span className="px-3.5 py-3 bg-surface-container-low border-r border-outline-variant/50 font-mono text-sm font-bold text-primary">
-                        +91
-                      </span>
-                      <input
-                        type="tel"
-                        maxLength={10}
-                        value={phoneDigits}
-                        onChange={(e) =>
-                          setPhoneDigits(e.target.value.replace(/\D/g, ""))
-                        }
-                        placeholder="Enter 10-digit number"
-                        className="w-full px-3.5 py-3 font-mono text-sm text-on-surface focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={loading || phoneDigits.length < 10}
-                    className="w-full min-h-[48px] rounded-xl bg-secondary hover:bg-on-secondary-fixed-variant disabled:opacity-50 text-on-secondary font-semibold text-sm"
+            {!sessionToken ? (
+              <form onSubmit={handleSendOtp} className="space-y-3.5">
+                <div>
+                  <label
+                    htmlFor="citizen-phone"
+                    className="block text-xs font-semibold text-ink-secondary mb-1.5"
                   >
-                    {loading ? "Sending OTP..." : "Send OTP via SMS"}
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handleVerifyOtp} className="space-y-3.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-on-surface-variant">
-                      Sent to{" "}
-                      <strong className="font-mono text-on-surface">
-                        +91 {phoneDigits}
-                      </strong>
+                    Indian Mobile Number
+                  </label>
+                  <div className="flex items-center rounded-xl border border-line bg-card overflow-hidden focus-within:border-civic focus-within:ring-2 focus-within:ring-civic-soft">
+                    <span className="px-3.5 py-3 bg-subtle border-r border-line font-mono text-sm font-semibold text-ink tabular-nums">
+                      +91
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setSessionToken(null)}
-                      className="text-secondary font-semibold hover:underline"
-                    >
-                      Change
-                    </button>
+                    <input
+                      id="citizen-phone"
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      maxLength={10}
+                      value={phoneDigits}
+                      onChange={(e) =>
+                        setPhoneDigits(e.target.value.replace(/\D/g, ""))
+                      }
+                      placeholder="Enter 10-digit number"
+                      className="w-full px-3.5 py-3 font-mono text-sm text-ink placeholder:text-ink-dim focus:outline-none tabular-nums"
+                    />
                   </div>
-
-                  {demoHint && (
-                    <div className="text-xs font-mono text-on-secondary-container bg-secondary-container/50 px-3 py-1.5 rounded-lg">
-                      {demoHint}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-6 gap-2">
-                    {otpDigits.map((digit, i) => (
-                      <input
-                        key={i}
-                        id={`otp-box-${i}`}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={1}
-                        value={digit}
-                        onChange={(e) => handleOtpChar(i, e.target.value)}
-                        className="h-12 text-center font-mono text-lg font-bold rounded-xl border border-outline-variant bg-surface-container-low focus:bg-surface-container-lowest focus:ring-2 focus:ring-secondary focus:outline-none"
-                      />
-                    ))}
-                  </div>
-
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading || phoneDigits.length < 10}
+                  className="w-full min-h-[48px] rounded-xl bg-civic hover:bg-civic-hover disabled:opacity-50 text-white font-semibold text-sm mobile-pressable"
+                >
+                  {loading ? "Sending OTP..." : "Send OTP via SMS"}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleVerifyOtp} className="space-y-3.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-ink-muted">
+                    Sent to{" "}
+                    <strong className="font-mono text-ink tabular-nums">
+                      +91 {phoneDigits}
+                    </strong>
+                  </span>
                   <button
-                    type="submit"
-                    disabled={loading || otpDigits.join("").length !== 6}
-                    className="w-full min-h-[48px] rounded-xl bg-secondary hover:bg-on-secondary-fixed-variant disabled:opacity-50 text-on-secondary font-semibold text-sm"
+                    type="button"
+                    onClick={() => setSessionToken(null)}
+                    className="text-civic font-semibold hover:underline min-h-[32px] px-1"
                   >
-                    {loading ? "Verifying..." : "Verify & Continue"}
+                    Change
                   </button>
+                </div>
 
-                  <div className="flex items-center justify-between text-xs text-on-surface-variant">
-                    <span>
-                      {resendTimer > 0
-                        ? `Resend OTP in ${resendTimer}s`
-                        : "Didn't receive SMS?"}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={resendTimer > 0}
-                      onClick={handleSendOtp}
-                      className="font-semibold text-secondary disabled:opacity-40"
-                    >
-                      Resend OTP
-                    </button>
+                {demoHint && (
+                  <div className="text-xs font-mono text-civic-deep bg-civic-soft border border-civic-border px-3 py-2 rounded-lg tabular-nums">
+                    {demoHint}
                   </div>
-                </form>
-              )}
-            </div>
+                )}
+
+                <div className="grid grid-cols-6 gap-2">
+                  {otpDigits.map((digit, i) => (
+                    <input
+                      key={i}
+                      ref={(el) => {
+                        otpRefs.current[i] = el;
+                      }}
+                      id={`otp-box-${i}`}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete={i === 0 ? "one-time-code" : "off"}
+                      maxLength={1}
+                      value={digit}
+                      aria-label={`OTP digit ${i + 1}`}
+                      onChange={(e) => handleOtpChar(i, e.target.value)}
+                      onKeyDown={(e) => handleOtpKeyDown(i, e)}
+                      onPaste={handleOtpPaste}
+                      className="h-12 text-center font-mono text-lg font-semibold text-ink tabular-nums rounded-xl border border-line bg-canvas focus:bg-card focus:border-civic focus:ring-2 focus:ring-civic-soft focus:outline-none"
+                    />
+                  ))}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading || otpDigits.join("").length !== 6}
+                  className="w-full min-h-[48px] rounded-xl bg-civic hover:bg-civic-hover disabled:opacity-50 text-white font-semibold text-sm mobile-pressable"
+                >
+                  {loading ? "Verifying..." : "Verify & Continue"}
+                </button>
+
+                <div className="flex items-center justify-between text-xs text-ink-muted">
+                  <span className="tabular-nums">
+                    {resendTimer > 0
+                      ? `Resend OTP in ${resendTimer}s`
+                      : "Didn't receive SMS?"}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={resendTimer > 0}
+                    onClick={handleSendOtp}
+                    className="font-semibold text-civic disabled:opacity-40 min-h-[36px] px-1"
+                  >
+                    Resend OTP
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </DraggableSheet>
   );
 };

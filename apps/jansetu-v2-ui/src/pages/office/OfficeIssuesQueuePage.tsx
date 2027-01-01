@@ -1,8 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { OfficeStitchLayout } from "./OfficeStitchLayout";
-import { isApiConfigured } from "../../services/v2ApiClient";
+import { downloadCsvFile, isApiConfigured } from "../../services/v2ApiClient";
 import { officeApi } from "../../services/officeApi";
+import {
+  ActionPill,
+  EmptyState,
+  FilterToolbar,
+  PageHeader,
+  TableSkeleton,
+} from "../../components/ui/Primitives";
 
 interface QueueIssueItem {
   semanticIssueId: string;
@@ -19,13 +26,44 @@ interface QueueIssueItem {
 
 const STATUS_TABS = [
   { key: "ALL", label: "All" },
-  { key: "REPORTED", label: "Reported" },
+  { key: "REPORTED", label: "Reported", alert: true },
   { key: "ACKNOWLEDGED", label: "Acknowledged" },
-  { key: "WORK_ASSIGNED", label: "Work Assigned" },
-  { key: "BLOCKED_DEPENDENCY", label: "Blocked Dependency" },
+  { key: "WORK_ASSIGNED", label: "Assigned" },
+  { key: "BLOCKED_DEPENDENCY", label: "Blocked", alert: true },
   { key: "CLOSED_AI_VERIFIED", label: "AI Closed" },
-  { key: "REOPENED", label: "Reopened" },
-];
+  { key: "REOPENED", label: "Reopened", alert: true },
+] as const;
+
+const PAGE_SIZE = 20;
+
+function formatStatusLabel(status: string): string {
+  return status.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function renderStatusCell(status: string) {
+  if (status === "REPORTED") {
+    return <ActionPill tone="pending">Reported</ActionPill>;
+  }
+  if (status === "BLOCKED_DEPENDENCY" || status === "REOPENED") {
+    return <ActionPill tone="critical">{formatStatusLabel(status)}</ActionPill>;
+  }
+  if (status === "PENDING_CITIZEN_VOTE") {
+    return <ActionPill tone="ai-flagged">Pending Vote</ActionPill>;
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary whitespace-nowrap">
+      <span
+        aria-hidden="true"
+        className={`w-1.5 h-1.5 rounded-full ${
+          status === "CLOSED_AI_VERIFIED" || status === "CLOSED"
+            ? "bg-success"
+            : "bg-civic"
+        }`}
+      />
+      {formatStatusLabel(status)}
+    </span>
+  );
+}
 
 export const OfficeIssuesQueuePage: React.FC = () => {
   const navigate = useNavigate();
@@ -34,6 +72,11 @@ export const OfficeIssuesQueuePage: React.FC = () => {
   const [items, setItems] = useState<QueueIssueItem[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeStatus, searchQuery]);
 
   useEffect(() => {
     if (!isApiConfigured()) return;
@@ -54,6 +97,27 @@ export const OfficeIssuesQueuePage: React.FC = () => {
   }, [activeStatus, searchQuery]);
 
   const totalCount = counts.ALL ?? items.length;
+  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedItems = items.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const handleExport = () => {
+    if (items.length === 0) return;
+    downloadCsvFile(
+      `office-issues-${activeStatus.toLowerCase()}.csv`,
+      ["Issue ID", "Category", "Area", "Track", "Status", "Assigned JE", "SLA Deadline", "Supporters"],
+      items.map((item) => [
+        item.semanticIssueId,
+        item.title || item.category,
+        item.villageOrCity || "",
+        item.executionTrack || "",
+        item.status,
+        item.assignedJeName || item.assignedJeId || "Unassigned",
+        item.slaDeadlineAt || "",
+        item.supportersCount ?? 0,
+      ])
+    );
+  };
 
   return (
     <OfficeStitchLayout
@@ -61,174 +125,212 @@ export const OfficeIssuesQueuePage: React.FC = () => {
       breadcrumbParent="Office Head"
       breadcrumbCurrent="Issues Queue"
     >
-      <main className="p-gutter-xl flex flex-col gap-gutter-lg">
-        {/* Page Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 className="font-headline text-headline-lg text-on-surface tabular-nums">
-            Issues Queue ({totalCount})
-          </h1>
-          <div className="flex items-center gap-gutter-md">
+      <main className="max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 space-y-4 min-w-0">
+        <PageHeader
+          title="Issues Queue"
+          subtitle={`${totalCount.toLocaleString()} total issues across your office jurisdiction.`}
+          actions={
             <button
               type="button"
-              className="inline-flex items-center gap-2 rounded border border-outline-variant bg-surface-container-lowest px-4 py-2 font-label text-label-lg text-on-surface hover:bg-surface-container-low"
+              disabled={items.length === 0}
+              onClick={handleExport}
+              className="civic-btn-secondary disabled:opacity-50"
             >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 download
               </span>
-              <span>Export CSV</span>
+              Export CSV
             </button>
-          </div>
-        </div>
+          }
+        />
 
-        {/* Horizontal Status Tabs */}
-        <div className="border-b border-outline-variant flex items-center gap-6 lg:gap-gutter-xl overflow-x-auto">
-          {STATUS_TABS.map((tab) => {
-            const isActive = activeStatus === tab.key;
-            const count = counts[tab.key] ?? 0;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setActiveStatus(tab.key)}
-                className={`border-b-2 pb-3 font-label text-label-lg whitespace-nowrap ${
-                  isActive
-                    ? "border-primary text-primary"
-                    : "border-transparent text-on-surface-variant hover:text-on-surface"
-                }`}
+        {/* Single Flattened Toolbar */}
+        <FilterToolbar
+          tabs={STATUS_TABS.map((t) => ({
+            id: t.key,
+            label: t.label,
+            count: counts[t.key] ?? 0,
+            alert: "alert" in t ? t.alert : false,
+          }))}
+          activeTab={activeStatus}
+          onTabChange={setActiveStatus}
+          actions={
+            <div className="relative w-full sm:w-64">
+              <span
+                className="material-symbols-outlined text-[16px] text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
               >
-                {tab.label} ({count})
-              </button>
-            );
-          })}
-        </div>
+                search
+              </span>
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search ID, title, village…"
+                aria-label="Search issues"
+                className="w-full rounded-md border border-line bg-canvas pl-8 pr-3 py-1.5 text-xs text-ink placeholder:text-ink-dim focus:border-civic focus:bg-card focus:outline-none focus-visible:ring-2 focus-visible:ring-civic/20"
+              />
+            </div>
+          }
+        />
 
-        {/* Filter Toolbar */}
-        <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-gutter-md flex flex-wrap items-center gap-gutter-md">
-          <div className="relative flex-1 min-w-[200px]">
-            <span
-              className="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            >
-              search
-            </span>
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search ID, title, village..."
-              aria-label="Search issues"
-              className="w-full rounded border border-outline-variant bg-surface-container-low pl-9 pr-3 py-1.5 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:bg-surface-container-lowest focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            />
-          </div>
-        </div>
-
-        {/* Data Table */}
-        <div className="w-full overflow-x-auto rounded-lg border border-outline-variant bg-surface-container-lowest">
-          <table className="w-full min-w-[920px] border-collapse text-left">
-            <thead className="border-b border-outline-variant bg-surface-container-low">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  Issue ID
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  Title &amp; Location
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  Category
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  Track
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  Status
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  Assigned JE
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  SLA
-                </th>
-                <th scope="col" className="px-4 py-3 font-label text-label-md text-on-surface-variant">
-                  Support
-                </th>
-                <th scope="col" className="px-4 py-3 text-right font-label text-label-md text-on-surface-variant">
-                  Action
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-outline-variant">
-              {loading ? (
-                <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center font-body text-body-md text-on-surface-variant">
-                    Loading issues...
-                  </td>
+        {/* Issues Data Table */}
+        <div className="civic-card overflow-hidden">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[880px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-line bg-subtle/60">
+                  <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Issue &amp; Location
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Track
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Status
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Assigned JE
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    SLA
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Support
+                  </th>
+                  <th scope="col" className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Action
+                  </th>
                 </tr>
-              ) : items.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center font-body text-body-md text-on-surface-variant">
-                    No issues found. Seed an office &amp; issues via POST /dev/seed-office.
-                  </td>
-                </tr>
-              ) : (
-                items.map((item) => (
-                  <tr
-                    key={item.semanticIssueId}
-                    className="hover:bg-surface-container-low transition-colors duration-state-change"
-                  >
-                    <td className="px-4 py-3 font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
-                      {item.semanticIssueId}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-title text-title-md text-on-surface">
-                        {item.title || item.category}
-                      </div>
-                      <div className="font-body text-body-sm text-on-surface-variant">
-                        {item.villageOrCity || "—"}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface">
-                      {item.category}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center rounded bg-secondary-container px-2 py-0.5 font-label text-label-sm text-on-secondary-container">
-                        {item.executionTrack || "Routine"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center rounded-full bg-primary-container px-2.5 py-0.5 font-label text-label-sm text-on-primary-container">
-                        {item.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant whitespace-nowrap">
-                      {item.assignedJeName || item.assignedJeId || "Unassigned"}
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface tabular-nums whitespace-nowrap">
-                      {item.slaDeadlineAt ? new Date(item.slaDeadlineAt).toLocaleDateString() : "24h"}
-                    </td>
-                    <td className="px-4 py-3 font-label text-label-md text-primary tabular-nums whitespace-nowrap">
-                      +{item.supportersCount ?? 1}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/office/issues/${item.semanticIssueId}`)}
-                        className="rounded border border-outline-variant bg-surface-container-lowest px-3 py-1 font-label text-label-md text-on-surface hover:bg-surface-container-low"
-                      >
-                        Open
-                      </button>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {loading ? (
+                  <TableSkeleton rows={6} columns={7} />
+                ) : paginatedItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-0">
+                      <EmptyState
+                        icon="assignment_turned_in"
+                        title="No matching issues"
+                        description={
+                          searchQuery || activeStatus !== "ALL"
+                            ? "Try switching status tabs or clearing your search filter."
+                            : "No issues have been reported to this office yet."
+                        }
+                        action={
+                          searchQuery || activeStatus !== "ALL" ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveStatus("ALL");
+                                setSearchQuery("");
+                              }}
+                              className="civic-btn-secondary"
+                            >
+                              Reset Filters
+                            </button>
+                          ) : undefined
+                        }
+                      />
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ) : (
+                  paginatedItems.map((item) => {
+                    const supporters = item.supportersCount ?? 0;
+                    const assignee = item.assignedJeName || item.assignedJeId;
+                    return (
+                      <tr
+                        key={item.semanticIssueId}
+                        className="hover:bg-subtle/50 transition-colors duration-150"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="text-sm font-medium text-ink leading-snug">
+                            {item.title || item.category}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
+                            <span className="font-mono text-[11px] tabular-nums text-civic">
+                              {item.semanticIssueId}
+                            </span>
+                            <span aria-hidden="true" className="text-ink-dim">•</span>
+                            <span>{item.category}</span>
+                            {item.villageOrCity && (
+                              <>
+                                <span aria-hidden="true" className="text-ink-dim">•</span>
+                                <span>{item.villageOrCity}</span>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded bg-subtle border border-line text-[11px] font-medium text-ink-secondary">
+                            {item.executionTrack || "Routine"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          {renderStatusCell(item.status)}
+                        </td>
+                        <td className="px-4 py-3 text-xs whitespace-nowrap">
+                          <span className={assignee ? "text-ink-secondary font-medium" : "text-ink-dim"}>
+                            {assignee || "Unassigned"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs text-ink-secondary tabular-nums whitespace-nowrap">
+                          {item.slaDeadlineAt
+                            ? new Date(item.slaDeadlineAt).toLocaleDateString()
+                            : "24h"}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums whitespace-nowrap">
+                          <span className={supporters > 0 ? "font-medium text-civic" : "text-ink-dim"}>
+                            {supporters > 0 ? `+${supporters}` : "0"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/office/issues/${item.semanticIssueId}`)}
+                            className="civic-btn-secondary !py-1 !px-2.5 !text-xs"
+                          >
+                            Open
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
 
-        {/* Bottom Count Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-          <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
-            Showing {items.length} of {totalCount} issues
-          </p>
+          {/* Pagination Footer */}
+          <div className="px-4 py-2.5 border-t border-line bg-subtle/40 flex flex-wrap items-center justify-between gap-3 text-xs text-ink-muted tabular-nums">
+            <span>
+              Showing {items.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
+              {Math.min(safePage * PAGE_SIZE, items.length)} of {items.length} filtered ({totalCount} total)
+            </span>
+            {totalPages > 1 && (
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="civic-btn-secondary !py-1 !px-2.5 !text-xs disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <span className="px-2 font-mono text-[11px] text-ink-secondary">
+                  {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="civic-btn-secondary !py-1 !px-2.5 !text-xs disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </main>
     </OfficeStitchLayout>

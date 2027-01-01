@@ -11,6 +11,8 @@ interface NotificationsPageProps {
   onOpenAuth: (reason?: string, tab?: "CITIZEN" | "OFFICER") => void;
 }
 
+const PAGE_SIZE = 20;
+
 export const NotificationsPage: React.FC<NotificationsPageProps> = ({
   locale,
   onLocaleChange,
@@ -19,6 +21,7 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
 }) => {
   const navigate = useNavigate();
   const [filter, setFilter] = useState<"all" | "action" | "updates">("all");
+  const [page, setPage] = useState(1);
   const [markedRead, setMarkedRead] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [pins, setPins] = useState<GeoJsonPinFeature[]>([]);
@@ -52,6 +55,10 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    setPage(1);
+  }, [filter]);
+
   const triggerToast = (msg: string) => {
     setToastMsg(msg);
     window.setTimeout(() => setToastMsg(null), 2400);
@@ -71,49 +78,49 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
       statusLabel: isVote
         ? "Action Needed"
         : isReopened
-        ? "Reopened"
-        : isWork
-        ? "In Progress"
-        : "Routed",
+          ? "Reopened"
+          : isWork
+            ? "In Progress"
+            : "Routed",
       dotColor: isVote
-        ? "bg-secondary"
+        ? "bg-civic"
         : isReopened
-        ? "bg-error"
-        : isWork
-        ? "bg-on-tertiary-container"
-        : "bg-surface-tint",
+          ? "bg-error"
+          : isWork
+            ? "bg-tertiary"
+            : "bg-ink-dim",
       badgeTextColor: isVote
-        ? "text-secondary"
+        ? "text-civic"
         : isReopened
-        ? "text-error"
-        : isWork
-        ? "text-on-tertiary-fixed-variant"
-        : "text-surface-tint",
+          ? "text-error"
+          : isWork
+            ? "text-tertiary"
+            : "text-ink-muted",
       iconBg: isVote
-        ? "bg-secondary-container"
+        ? "bg-civic-soft"
         : isReopened
-        ? "bg-error-container"
-        : isWork
-        ? "bg-tertiary-fixed"
-        : "bg-primary-fixed",
+          ? "bg-error-container"
+          : isWork
+            ? "bg-tertiary-fixed"
+            : "bg-subtle",
       iconColor: isVote
-        ? "text-on-secondary-container"
+        ? "text-civic-deep"
         : isReopened
-        ? "text-on-error-container"
-        : isWork
-        ? "text-on-tertiary-fixed-variant"
-        : "text-on-primary-fixed-variant",
+          ? "text-on-error-container"
+          : isWork
+            ? "text-on-tertiary-fixed-variant"
+            : "text-ink-secondary",
       icon: isVote
         ? "verified"
         : isReopened
-        ? "replay"
-        : isWork
-        ? "engineering"
-        : "alt_route",
+          ? "replay"
+          : isWork
+            ? "engineering"
+            : "alt_route",
       time: new Date(p.createdAt).toLocaleDateString(),
       title: isVote
         ? `Resolution Evidence Uploaded for ${p.semanticIssueId}`
-        : `${p.subcategory} • ${p.semanticIssueId}`,
+        : `${p.subcategory} · ${p.semanticIssueId}`,
       body: isVote
         ? `Verify repair at ${p.reportedAddress} and cast your democratic vote.`
         : `Assigned to ${p.responsibleOffice} (${p.reportedAddress}).`,
@@ -123,13 +130,14 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
   });
 
   const actionCount = notifications.filter((n) => n.category === "action").length;
-
   const visibleCards = notifications.filter((n) =>
     filter === "all" ? true : n.category === filter
   );
+  const totalPages = Math.max(1, Math.ceil(visibleCards.length / PAGE_SIZE));
+  const pagedCards = visibleCards.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
-    <div className="bg-surface text-on-surface min-h-screen flex flex-col">
+    <div className="bg-canvas text-ink min-h-[100dvh] flex flex-col">
       <StitchHeader
         variant="tab"
         title="JanSetu"
@@ -141,7 +149,6 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
       />
 
       <main className="w-full max-w-2xl mx-auto px-4 pt-20 pb-24 space-y-4">
-        {/* Exact Stitch Filter Tabs + Mark Read */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {[
@@ -153,10 +160,10 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
                 key={f.id}
                 type="button"
                 onClick={() => setFilter(f.id as "all" | "action" | "updates")}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
+                className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors mobile-pressable tabular-nums ${
                   filter === f.id
-                    ? "bg-primary text-on-primary"
-                    : "bg-surface-container text-on-surface-variant"
+                    ? "bg-ink text-white"
+                    : "bg-card border border-line text-ink-secondary hover:text-ink"
                 }`}
               >
                 {f.label}
@@ -170,114 +177,142 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
               setMarkedRead(true);
               triggerToast("All notifications marked as read");
             }}
-            className="flex items-center gap-1 text-secondary text-xs font-semibold shrink-0 py-1.5 px-2 rounded-lg hover:bg-secondary-container/40"
+            className="flex items-center gap-1 text-civic text-xs font-semibold shrink-0 min-h-[36px] px-2.5 rounded-lg hover:bg-civic-soft/50 mobile-pressable"
           >
-            <span className="material-symbols-outlined text-[18px]">
+            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
               done_all
             </span>
             <span>Mark read</span>
           </button>
         </div>
 
-        {/* Notification Cards */}
         <div className="flex flex-col gap-3">
           {loading ? (
-            <div className="rounded-xl bg-surface-container-lowest p-6 text-center text-xs text-on-surface-variant">
-              Loading notifications...
+            <div className="space-y-3 animate-pulse">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-24 rounded-2xl bg-subtle border border-line" />
+              ))}
             </div>
-          ) : visibleCards.length === 0 ? (
-            <div className="rounded-xl bg-surface-container-lowest p-6 text-center space-y-1">
-              <p className="text-sm font-semibold text-on-surface">
-                No notifications yet
-              </p>
-              <p className="text-xs text-on-surface-variant">
+          ) : pagedCards.length === 0 ? (
+            <div className="rounded-2xl bg-card border border-line p-6 text-center space-y-1 shadow-card">
+              <p className="text-sm font-semibold text-ink">No notifications yet</p>
+              <p className="text-xs text-ink-muted">
                 Updates on issues you report or follow will appear here.
               </p>
             </div>
           ) : (
-            visibleCards.map((card) => (
-            <article
-              key={card.id}
-              onClick={() => navigate(`/issue/${card.semanticId}`)}
-              className={`rounded-xl p-4 flex gap-3 items-start cursor-pointer transition-all ${
-                markedRead
-                  ? "bg-surface-container-low shadow-sm"
-                  : card.isVerifyAction
-                  ? "bg-surface-container-lowest shadow-md"
-                  : "bg-surface-container-lowest shadow-sm"
-              }`}
-            >
-              <div
-                className={`w-10 h-10 rounded-full ${card.iconBg} flex items-center justify-center shrink-0 mt-0.5`}
-              >
-                <span
-                  className={`material-symbols-outlined text-[20px] ${card.iconColor}`}
-                  style={
-                    card.isVerifyAction
-                      ? { fontVariationSettings: "'FILL' 1" }
-                      : undefined
-                  }
+            <>
+              {pagedCards.map((card) => (
+                <article
+                  key={card.id}
+                  onClick={() => navigate(`/issue/${card.semanticId}`)}
+                  className={`rounded-2xl border p-4 flex gap-3 items-start cursor-pointer transition-colors mobile-pressable ${
+                    markedRead
+                      ? "bg-canvas border-line"
+                      : card.isVerifyAction
+                        ? "bg-card border-civic-border shadow-card"
+                        : "bg-card border-line shadow-card"
+                  }`}
                 >
-                  {card.icon}
-                </span>
-              </div>
-
-              <div className="flex flex-col flex-1 min-w-0 gap-1">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-full ${card.iconBg} flex items-center justify-center shrink-0 mt-0.5`}
+                  >
                     <span
-                      className={`w-2 h-2 rounded-full ${card.dotColor} shrink-0`}
-                    />
-                    <span
-                      className={`text-[11px] font-semibold uppercase tracking-wide ${card.badgeTextColor}`}
+                      className={`material-symbols-outlined text-[20px] ${card.iconColor}`}
+                      style={
+                        card.isVerifyAction
+                          ? { fontVariationSettings: "'FILL' 1" }
+                          : undefined
+                      }
+                      aria-hidden="true"
                     >
-                      {card.statusLabel}
+                      {card.icon}
                     </span>
                   </div>
-                  <span className="text-[11px] text-on-surface-variant shrink-0">
-                    {card.time}
+
+                  <div className="flex flex-col flex-1 min-w-0 gap-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`w-2 h-2 rounded-full ${card.dotColor} shrink-0`}
+                          aria-hidden="true"
+                        />
+                        <span
+                          className={`text-[11px] font-semibold uppercase tracking-wide ${card.badgeTextColor}`}
+                        >
+                          {card.statusLabel}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-mono text-ink-dim shrink-0 tabular-nums">
+                        {card.time}
+                      </span>
+                    </div>
+
+                    <h3 className="font-heading text-sm sm:text-base font-semibold text-ink leading-snug">
+                      {card.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-ink-muted">{card.body}</p>
+
+                    {card.isVerifyAction && (
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/vote/${card.semanticId}`);
+                          }}
+                          className="inline-flex items-center gap-1.5 bg-civic hover:bg-civic-hover text-white min-h-[38px] px-4 rounded-lg text-xs font-semibold transition-colors mobile-pressable"
+                        >
+                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            fact_check
+                          </span>
+                          <span>Verify Now</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </article>
+              ))}
+
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between pt-2 text-xs text-ink-muted">
+                  <span className="tabular-nums">
+                    Page {page} of {totalPages}
                   </span>
-                </div>
-
-                <h3 className="font-heading text-base font-semibold text-on-surface leading-snug">
-                  {card.title}
-                </h3>
-                <p className="text-sm text-on-surface-variant">{card.body}</p>
-
-                {card.isVerifyAction && (
-                  <div className="pt-2">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        navigate(`/vote/${card.semanticId}`);
-                      }}
-                      className="inline-flex items-center gap-1.5 bg-secondary text-on-secondary px-4 py-2 rounded-lg text-xs font-semibold shadow-sm hover:bg-on-secondary-fixed-variant transition-colors"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="min-h-[36px] px-3 rounded-lg bg-card border border-line text-ink font-medium disabled:opacity-40"
                     >
-                      <span className="material-symbols-outlined text-[16px]">
-                        fact_check
-                      </span>
-                      <span>Verify Now</span>
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      className="min-h-[36px] px-3 rounded-lg bg-card border border-line text-ink font-medium disabled:opacity-40"
+                    >
+                      Next
                     </button>
                   </div>
-                )}
-              </div>
-            </article>
-            ))
+                </div>
+              )}
+            </>
           )}
 
-          {/* You're all caught up footer card */}
-          <div className="mt-2 bg-surface-container-low rounded-xl p-4 flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-secondary/15 text-secondary flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[22px]">
+          <div className="mt-2 bg-card border border-line rounded-2xl p-4 flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-full bg-civic-soft text-civic flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 check
               </span>
             </div>
             <div className="flex flex-col min-w-0">
-              <span className="text-sm font-semibold text-on-surface">
+              <span className="text-sm font-semibold text-ink">
                 You&apos;re all caught up
               </span>
-              <span className="text-xs text-on-surface-variant">
+              <span className="text-xs text-ink-muted">
                 We&apos;ll send SMS &amp; PWA alerts whenever your local civic office updates your tickets.
               </span>
             </div>
@@ -286,7 +321,11 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
       </main>
 
       {toastMsg && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-primary text-on-primary px-4 py-2 rounded-full shadow-lg text-xs font-semibold whitespace-nowrap">
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-ink text-white px-4 py-2 rounded-full shadow-float text-xs font-semibold whitespace-nowrap"
+        >
           {toastMsg}
         </div>
       )}

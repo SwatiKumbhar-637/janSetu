@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { OfficeStitchLayout } from "./OfficeStitchLayout";
 import { isApiConfigured } from "../../services/v2ApiClient";
 import { officeApi } from "../../services/officeApi";
+import { ActionPill, Avatar, ToastBanner } from "../../components/ui/Primitives";
 
 interface TimelineEntry {
   status: string;
@@ -70,9 +71,13 @@ const STATUS_ORDER: Record<string, number> = {
   REOPENED: 3,
 };
 
+function formatStatusLabel(status: string): string {
+  return status.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export const OfficeIssueDetailPage: React.FC = () => {
   const navigate = useNavigate();
-  const { issueId = "RD-SAN-0142" } = useParams<{ issueId: string }>();
+  const { issueId = "" } = useParams<{ issueId: string }>();
   const [detail, setDetail] = useState<IssueDetailData | null>(null);
   const [officers, setOfficers] = useState<OfficerOption[]>([]);
   const [selectedJeId, setSelectedJeId] = useState("");
@@ -80,6 +85,17 @@ export const OfficeIssueDetailPage: React.FC = () => {
   const [busyAction, setBusyAction] = useState(false);
   const [actionMsg, setActionMsg] = useState("");
   const [actionIsError, setActionIsError] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Clean modal for BLOCKED_DEPENDENCY (replaces browser window.prompt)
+  const [blockModalOpen, setBlockModalOpen] = useState(false);
+  const [blockingOfficeId, setBlockingOfficeId] = useState("");
+  const [blockerReason, setBlockerReason] = useState("");
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(null), 2600);
+  };
 
   const loadAll = useCallback(() => {
     if (!isApiConfigured()) return;
@@ -110,6 +126,7 @@ export const OfficeIssueDetailPage: React.FC = () => {
     try {
       await officeApi.acknowledgeIssue(issueId);
       setActionMsg("Issue acknowledged.");
+      showToast(`Issue ${issueId} acknowledged.`);
       loadAll();
     } catch (err) {
       setActionIsError(true);
@@ -126,6 +143,7 @@ export const OfficeIssueDetailPage: React.FC = () => {
     try {
       await officeApi.assignIssues([issueId], selectedJeId);
       setActionMsg(`Assigned ${issueId} to ${selectedJeId}.`);
+      showToast(`Assigned to ${selectedJeId}.`);
       loadAll();
     } catch (err) {
       setActionIsError(true);
@@ -135,23 +153,31 @@ export const OfficeIssueDetailPage: React.FC = () => {
     }
   };
 
-  const handleBlockDep = async () => {
+  const handleOpenBlockModal = () => {
     if (!isApiConfigured()) {
       navigate("/office/transfers");
       return;
     }
-    const blockingOfficeId = window.prompt("Enter blocking Office ID (e.g. WS_SAN_MIR):", "WS_SAN_MIR");
-    if (!blockingOfficeId) return;
-    const blockerReason = window.prompt("Enter blocker reason:", "Underground pipe leak preventing repair") || "Blocked by external dept";
+    setBlockingOfficeId("");
+    setBlockerReason("");
+    setBlockModalOpen(true);
+  };
+
+  const handleSubmitBlockDep = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetOffice = blockingOfficeId.trim();
+    if (!targetOffice) return;
     setBusyAction(true);
     setActionIsError(false);
     try {
       await officeApi.blockDependency(issueId, {
-        blockingOfficeId,
-        blockingDeptCode: blockingOfficeId.split("_")[0] || "WS",
-        blockerReason,
+        blockingOfficeId: targetOffice,
+        blockingDeptCode: targetOffice.split("_")[0] || "WS",
+        blockerReason: blockerReason.trim() || "Blocked by prerequisite department",
       });
-      setActionMsg(`Marked ${issueId} as BLOCKED_DEPENDENCY (waiting on ${blockingOfficeId}).`);
+      setBlockModalOpen(false);
+      setActionMsg(`Marked ${issueId} as BLOCKED_DEPENDENCY (waiting on ${targetOffice}).`);
+      showToast(`Dependency logged on ${targetOffice}.`);
       loadAll();
     } catch (err) {
       setActionIsError(true);
@@ -169,7 +195,9 @@ export const OfficeIssueDetailPage: React.FC = () => {
     {
       num: 1,
       title: "Reported",
-      desc: issue ? `${new Date(issue.createdAt).toLocaleString()} • Citizen live camera` : "Citizen live camera",
+      desc: issue
+        ? `${new Date(issue.createdAt).toLocaleString()} • Citizen live camera`
+        : "Citizen live camera",
       done: currentStep >= 1,
       active: currentStep === 1,
     },
@@ -198,8 +226,8 @@ export const OfficeIssueDetailPage: React.FC = () => {
         issue?.status === "BLOCKED_DEPENDENCY"
           ? "SLA paused waiting on prerequisite office"
           : issue?.status === "WORK_IN_PROGRESS"
-          ? "Field JE work in progress"
-          : issue?.executionTrack || "Awaiting Field JE execution",
+            ? "Field JE work in progress"
+            : issue?.executionTrack || "Awaiting Field JE execution",
       done: currentStep >= 4 && issue?.status !== "BLOCKED_DEPENDENCY",
       active: issue?.status === "BLOCKED_DEPENDENCY",
     },
@@ -221,6 +249,15 @@ export const OfficeIssueDetailPage: React.FC = () => {
     },
   ];
 
+  const statusTone =
+    issue?.status === "BLOCKED_DEPENDENCY" || issue?.status === "REOPENED"
+      ? "critical"
+      : issue?.status === "REPORTED"
+        ? "pending"
+        : issue?.status === "PENDING_CITIZEN_VOTE"
+          ? "ai-flagged"
+          : "neutral";
+
   return (
     <OfficeStitchLayout
       activeNav="issues"
@@ -229,184 +266,246 @@ export const OfficeIssueDetailPage: React.FC = () => {
       breadcrumbCurrent={issueId}
       breadcrumbCurrentMono
     >
-      <main className="p-gutter-xl grid grid-cols-12 gap-gutter-xl items-start">
+      <main className="max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-12 gap-5 items-start min-w-0">
         {/* Left Column */}
-        <div className="col-span-12 lg:col-span-8 flex flex-col gap-gutter-lg min-w-0">
+        <div className="col-span-12 lg:col-span-8 flex flex-col gap-5 min-w-0">
           {/* 1. Header Card */}
-          <section className="rounded-lg border border-outline-variant bg-surface-container-lowest p-4 sm:p-gutter-xl flex flex-col gap-gutter-md">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="font-headline text-headline-md text-on-surface">
-                {issueId} • {issue?.title || (loading ? "Loading..." : "Civic Issue")}
-              </h1>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center rounded-full bg-primary-container px-2.5 py-0.5 font-label text-label-sm text-on-primary-container">
-                  {issue?.status || "REPORTED"}
+          <section className="civic-card p-5 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs font-medium text-civic bg-civic-soft border border-civic-border px-2 py-0.5 rounded tabular-nums">
+                    {issueId}
+                  </span>
+                  <ActionPill tone={statusTone}>
+                    {formatStatusLabel(issue?.status || "REPORTED")}
+                  </ActionPill>
+                  {issue?.executionTrack && (
+                    <span className="px-2 py-0.5 rounded bg-subtle border border-line text-[11px] font-medium text-ink-secondary">
+                      {issue.executionTrack}
+                    </span>
+                  )}
+                  {issue?.priority && (
+                    <ActionPill
+                      tone={issue.priority === "CRITICAL" ? "critical" : "pending"}
+                      dot={false}
+                    >
+                      {issue.priority}
+                    </ActionPill>
+                  )}
+                </div>
+                <h1 className="font-display text-lg sm:text-xl font-semibold tracking-tight text-ink">
+                  {issue?.title || (loading ? "Loading issue…" : issue?.category || "Civic Issue")}
+                </h1>
+              </div>
+
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-civic-soft border border-civic-border text-xs font-medium text-civic-deep tabular-nums shrink-0">
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                  thumb_up
                 </span>
-                {issue?.executionTrack && (
-                  <span className="inline-flex items-center rounded-full bg-secondary-container px-2.5 py-0.5 font-label text-label-sm text-on-secondary-container">
-                    {issue.executionTrack}
-                  </span>
-                )}
-                {issue?.priority && (
-                  <span className="inline-flex items-center rounded-full bg-error-container px-2.5 py-0.5 font-label text-label-sm text-on-error-container">
-                    Priority: {issue.priority}
-                  </span>
-                )}
+                +{issue?.supportersCount ?? 1} Citizens
               </div>
             </div>
-            <p className="font-body text-body-md text-on-surface-variant">
-              {issue?.villageOrCity || "—"} • Office:{" "}
-              <span className="font-mono text-mono-sm">{issue?.officeId || "—"}</span> • GPS:{" "}
-              <span className="font-mono text-mono-sm tabular-nums">
-                {issue ? `${issue.beforeLat}, ${issue.beforeLng}` : "—"}
-              </span>{" "}
-              • Category: {issue?.category || "—"} •{" "}
-              <span className="font-label text-label-md text-primary">
-                +{issue?.supportersCount ?? 1} Citizen Support
+
+            <div className="pt-2.5 border-t border-line flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-muted">
+              <span>
+                Area: <strong className="font-medium text-ink-secondary">{issue?.villageOrCity || "—"}</strong>
               </span>
-            </p>
+              <span>
+                Category: <strong className="font-medium text-ink-secondary">{issue?.category || "—"}</strong>
+              </span>
+              <span>
+                Office:{" "}
+                <span className="font-mono text-ink-secondary">{issue?.officeId || "—"}</span>
+              </span>
+              <span>
+                GPS:{" "}
+                <span className="font-mono text-ink-secondary tabular-nums">
+                  {issue ? `${issue.beforeLat}, ${issue.beforeLng}` : "—"}
+                </span>
+              </span>
+            </div>
           </section>
 
           {/* 2. Before & After Evidence Card */}
-          <section className="rounded-lg border border-outline-variant bg-surface-container-lowest p-4 sm:p-gutter-xl flex flex-col gap-gutter-md">
-            <h2 className="font-title text-title-lg text-on-surface">
-              Before &amp; After Evidence
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-lg">
-              <figure className="relative overflow-hidden rounded border border-outline-variant">
+          <section className="civic-card p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-sm font-semibold text-ink">
+                Before &amp; After Evidence
+              </h2>
+              {issue?.aiVerificationResult && (
+                <ActionPill tone="ai-flagged">
+                  AI: {issue.aiVerificationResult.decision}
+                </ActionPill>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <figure className="relative overflow-hidden rounded-lg border border-line bg-subtle">
                 <img
                   src={detail?.beforePhotoUrl || FALLBACK_BEFORE}
                   alt="Before photo"
+                  width={600}
+                  height={224}
+                  decoding="async"
+                  onError={(e) => {
+                    e.currentTarget.src = FALLBACK_BEFORE;
+                  }}
                   className="h-56 w-full object-cover"
                 />
-                <figcaption className="absolute bottom-2 left-2 right-2 rounded bg-sidebar/90 px-3 py-1.5 font-label text-label-sm text-on-sidebar">
-                  Before (Citizen Live) •{" "}
-                  {issue ? new Date(issue.createdAt).toLocaleDateString() : "—"}
+                <figcaption className="absolute bottom-2 left-2 right-2 rounded-md bg-ink/85 backdrop-blur-[2px] px-3 py-1.5 text-[11px] font-medium text-white flex items-center justify-between">
+                  <span>Before (Citizen Live)</span>
+                  <span className="font-mono tabular-nums text-white/80">
+                    {issue ? new Date(issue.createdAt).toLocaleDateString() : "—"}
+                  </span>
                 </figcaption>
               </figure>
+
               {detail?.afterPhotoUrl ? (
-                <figure className="relative overflow-hidden rounded border border-success">
+                <figure className="relative overflow-hidden rounded-lg border border-success-border bg-subtle">
                   <img
                     src={detail.afterPhotoUrl}
                     alt="After repair proof"
+                    width={600}
+                    height={224}
+                    decoding="async"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
                     className="h-56 w-full object-cover"
                   />
-                  <figcaption className="absolute bottom-2 left-2 right-2 rounded bg-sidebar/90 px-3 py-1.5 font-label text-label-sm text-on-sidebar flex items-center justify-between gap-1">
-                    <span>
-                      After ({issue?.aiVerificationResult?.distanceMeters ?? 0}m from pin)
+                  <figcaption className="absolute bottom-2 left-2 right-2 rounded-md bg-ink/85 backdrop-blur-[2px] px-3 py-1.5 text-[11px] font-medium text-white flex items-center justify-between gap-2">
+                    <span className="font-mono tabular-nums">
+                      After • {issue?.aiVerificationResult?.distanceMeters ?? 0}m from pin
                     </span>
-                    <span className="rounded-full bg-success-container px-2 py-0.5 text-on-success-container">
+                    <span className="px-1.5 py-0.5 rounded bg-success text-white text-[10px]">
                       {issue?.aiVerificationResult?.decision || "Submitted"}
                     </span>
                   </figcaption>
                 </figure>
               ) : (
-                <div className="h-56 rounded border border-dashed border-outline-variant bg-surface-container-low flex flex-col items-center justify-center p-4 text-center">
-                  <span className="material-symbols-outlined text-[28px] text-on-surface-variant mb-1">
+                <div className="h-56 rounded-lg border border-dashed border-line-strong bg-subtle/50 flex flex-col items-center justify-center p-4 text-center">
+                  <span
+                    className="material-symbols-outlined text-[24px] text-ink-muted mb-1.5"
+                    aria-hidden="true"
+                  >
                     photo_camera
                   </span>
-                  <p className="font-label text-label-md text-on-surface">
-                    Awaiting Live After Photo
-                  </p>
-                  <p className="font-body text-body-sm text-on-surface-variant">
-                    Field JE must capture live proof within ≤30m of pin
+                  <p className="text-xs font-semibold text-ink">Awaiting Live After Photo</p>
+                  <p className="text-xs text-ink-muted mt-0.5 max-w-[220px]">
+                    Field JE must capture geofenced proof within ≤30m of pin.
                   </p>
                 </div>
               )}
             </div>
           </section>
 
-          {/* 3. Live Resolution Timeline */}
-          <section className="rounded-lg border border-outline-variant bg-surface-container-lowest p-4 sm:p-gutter-xl flex flex-col gap-gutter-lg">
+          {/* 3. Resolution Timeline */}
+          <section className="civic-card p-5 space-y-4">
             <div className="flex items-center justify-between gap-4">
-              <h2 className="font-title text-title-lg text-on-surface">Resolution Timeline</h2>
-              <span className="inline-flex items-center rounded-full bg-secondary-container px-3 py-1 font-label text-label-sm text-on-secondary-container tabular-nums">
-                Step {currentStep} of 6
+              <h2 className="font-display text-sm font-semibold text-ink">Resolution Timeline</h2>
+              <span className="font-mono text-xs text-ink-muted bg-subtle border border-line px-2 py-0.5 rounded tabular-nums">
+                Step {currentStep} / 6
               </span>
             </div>
 
             <ol className="flex flex-col">
               {steps.map((step, idx) => (
-                <li key={step.num} className={`relative flex gap-3.5 ${idx < steps.length - 1 ? "pb-5" : ""}`}>
+                <li
+                  key={step.num}
+                  className={`relative flex gap-3.5 ${idx < steps.length - 1 ? "pb-4" : ""}`}
+                >
                   {idx < steps.length - 1 && (
                     <span
-                      className={`absolute left-3 top-7 bottom-0 w-0.5 ${
-                        step.done ? "bg-success" : "bg-outline-variant"
+                      className={`absolute left-[13px] top-7 bottom-0 w-0.5 ${
+                        step.done ? "bg-success" : "bg-line"
                       }`}
                       aria-hidden="true"
                     />
                   )}
                   {step.done ? (
-                    <span className="relative z-10 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-success text-on-primary">
-                      <span className="material-symbols-outlined text-[16px]">check</span>
+                    <span className="relative z-10 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-success text-white">
+                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                        check
+                      </span>
                     </span>
                   ) : step.active ? (
-                    <span className="relative z-10 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-warning-container">
-                      <span className="h-2.5 w-2.5 rounded-full bg-on-surface" />
+                    <span className="relative z-10 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-civic-soft border-2 border-civic">
+                      <span className="h-2 w-2 rounded-full bg-civic" />
                     </span>
                   ) : (
-                    <span className="relative z-10 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary-container font-label text-label-sm text-on-surface-variant tabular-nums">
+                    <span className="relative z-10 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-subtle border border-line font-mono text-[11px] text-ink-muted tabular-nums">
                       {step.num}
                     </span>
                   )}
-                  <div className="flex flex-col gap-0.5 pt-0.5">
-                    <span className={`font-title text-title-md ${step.done || step.active ? "text-on-surface" : "text-on-surface-variant"}`}>
+                  <div className="flex flex-col gap-0.5 pt-0.5 min-w-0">
+                    <span
+                      className={`text-sm font-medium ${
+                        step.done || step.active ? "text-ink" : "text-ink-muted"
+                      }`}
+                    >
                       {step.title}
                     </span>
-                    <span className="font-body text-body-sm text-on-surface-variant">{step.desc}</span>
+                    <span className="text-xs text-ink-muted">{step.desc}</span>
                   </div>
                 </li>
               ))}
             </ol>
 
             {timeline.length > 0 && (
-              <div className="border-t border-outline-variant pt-4 flex flex-col gap-2">
-                <h3 className="font-label text-label-md text-on-surface-variant">
+              <div className="border-t border-line pt-4 space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                   Activity Log ({timeline.length})
                 </h3>
-                {timeline.map((ev, i) => (
-                  <div key={i} className="rounded border border-outline-variant bg-surface-container-low px-3 py-2 text-body-sm">
-                    <span className="font-mono text-mono-sm font-medium text-on-surface">{ev.status}</span>{" "}
-                    <span className="text-on-surface-variant">
-                      • {new Date(ev.timestamp).toLocaleString()} • {ev.actor}
-                      {ev.note ? ` — ${ev.note}` : ""}
-                    </span>
-                  </div>
-                ))}
+                <div className="space-y-1.5">
+                  {timeline.map((ev, i) => (
+                    <div
+                      key={i}
+                      className="rounded-md border border-line bg-subtle/50 px-3 py-2 text-xs text-ink-secondary"
+                    >
+                      <span className="font-mono font-medium text-ink">{ev.status}</span>{" "}
+                      <span className="text-ink-muted">
+                        • {new Date(ev.timestamp).toLocaleString()} • {ev.actor}
+                        {ev.note ? ` — ${ev.note}` : ""}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </section>
         </div>
 
         {/* Right Column */}
-        <div className="col-span-12 lg:col-span-4 flex flex-col gap-gutter-lg min-w-0">
+        <div className="col-span-12 lg:col-span-4 flex flex-col gap-5 min-w-0 lg:sticky lg:top-20">
           {/* 1. Office Head Triage & Actions */}
-          <section className="rounded-lg border border-outline-variant bg-surface-container-lowest p-4 sm:p-gutter-xl flex flex-col gap-gutter-md">
-            <h2 className="font-title text-title-lg text-on-surface">
+          <section className="civic-card p-5 space-y-4">
+            <h2 className="font-display text-sm font-semibold text-ink">
               Office Head Triage &amp; Actions
             </h2>
 
             {actionMsg && (
               <p
-                className={`rounded border px-3 py-2 font-body text-body-sm ${
+                role="status"
+                className={`rounded-md border px-3 py-2 text-xs ${
                   actionIsError
-                    ? "border-error bg-error-container/50 text-on-error-container"
-                    : "border-primary bg-primary-container/30 text-on-surface"
+                    ? "border-danger-border bg-danger-soft text-danger-dark"
+                    : "border-civic-border bg-civic-soft text-civic-deep"
                 }`}
               >
                 {actionMsg}
               </p>
             )}
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="assigned-je" className="font-label text-label-md text-on-surface-variant">
+            <div className="space-y-1.5">
+              <label htmlFor="assigned-je" className="block text-xs font-medium text-ink-secondary">
                 Assigned Junior Engineer
               </label>
               <select
                 id="assigned-je"
                 value={selectedJeId}
                 onChange={(e) => setSelectedJeId(e.target.value)}
-                className="w-full rounded border border-outline-variant bg-surface-container-lowest px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:outline-none"
+                className="w-full rounded-md border border-line bg-card px-3 py-2 text-xs text-ink focus:border-civic focus:outline-none focus-visible:ring-2 focus-visible:ring-civic/20"
               >
                 {officers.length === 0 ? (
                   <option value="">No Field JEs added yet</option>
@@ -420,13 +519,13 @@ export const OfficeIssueDetailPage: React.FC = () => {
               </select>
             </div>
 
-            <div className="flex flex-col gap-gutter-sm pt-1">
+            <div className="flex flex-col gap-2 pt-1">
               {issue?.status === "REPORTED" && (
                 <button
                   type="button"
                   disabled={busyAction}
                   onClick={handleAcknowledge}
-                  className="w-full rounded border border-primary bg-surface-container-lowest px-4 py-2 font-label text-label-lg text-primary hover:bg-primary-container/20 disabled:opacity-50"
+                  className="civic-btn-secondary w-full justify-center !border-civic !text-civic hover:!bg-civic-soft disabled:opacity-50"
                 >
                   Acknowledge Issue
                 </button>
@@ -435,36 +534,35 @@ export const OfficeIssueDetailPage: React.FC = () => {
                 type="button"
                 disabled={busyAction || !selectedJeId}
                 onClick={handleAssign}
-                className="w-full rounded bg-primary px-4 py-2 font-label text-label-lg text-on-primary hover:opacity-95 disabled:opacity-50"
+                className="civic-btn-primary w-full justify-center disabled:opacity-50"
               >
-                {busyAction ? "Updating..." : "Assign / Reassign Field JE"}
+                {busyAction ? "Updating…" : "Assign / Reassign Field JE"}
               </button>
               <button
                 type="button"
                 disabled={busyAction}
-                onClick={handleBlockDep}
-                className="w-full rounded border border-outline-variant bg-surface-container-lowest px-4 py-2 font-label text-label-lg text-on-surface hover:bg-surface-container-low disabled:opacity-50"
+                onClick={handleOpenBlockModal}
+                className="civic-btn-secondary w-full justify-center disabled:opacity-50"
               >
-                Mark BLOCKED_DEPENDENCY
+                Mark Blocked Dependency
               </button>
             </div>
           </section>
 
           {/* 2. Live JE Tracking Card */}
-          <section className="rounded-lg border border-outline-variant bg-surface-container-lowest p-4 sm:p-gutter-xl flex flex-col gap-gutter-md">
-            <h2 className="font-title text-title-lg text-on-surface">Live JE Tracking</h2>
+          <section className="civic-card p-5 space-y-3">
+            <h2 className="font-display text-sm font-semibold text-ink">Live JE Tracking</h2>
             {issue?.assignedJeId ? (
               <div className="flex items-center gap-3">
-                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-container font-label text-label-lg text-on-primary-container">
-                  {(issue.assignedJeName || issue.assignedJeId).slice(0, 2).toUpperCase()}
-                </span>
+                <Avatar name={issue.assignedJeName || issue.assignedJeId} size="md" />
                 <div className="min-w-0">
-                  <p className="font-title text-title-md text-on-surface">
-                    {issue.assignedJeName || issue.assignedJeId} ({issue.assignedJeId})
+                  <p className="text-sm font-medium text-ink truncate">
+                    {issue.assignedJeName || issue.assignedJeId}
                   </p>
-                  <p className="font-body text-body-sm text-on-success-container flex items-center gap-1.5">
+                  <p className="font-mono text-[11px] text-ink-muted">{issue.assignedJeId}</p>
+                  <p className="mt-1 text-xs text-success flex items-center gap-1.5">
                     <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-success" />
-                    <span>
+                    <span className="truncate">
                       {detail?.assignedJe?.lastPingAt
                         ? `Last seen ${new Date(detail.assignedJe.lastPingAt).toLocaleTimeString()}`
                         : "Assigned • Live tracking active"}
@@ -473,13 +571,84 @@ export const OfficeIssueDetailPage: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <p className="font-body text-body-sm text-on-surface-variant">
-                No Field JE assigned to this issue yet. Add a Field JE under Field Officers and assign above.
+              <p className="text-xs text-ink-muted leading-relaxed">
+                No Field JE assigned yet. Add a Field JE under Field Officers and assign above.
               </p>
             )}
           </section>
         </div>
       </main>
+
+      {/* Block Dependency Modal */}
+      {blockModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 backdrop-blur-[1px] p-4"
+        >
+          <form
+            onSubmit={handleSubmitBlockDep}
+            className="w-full max-w-md civic-card shadow-popover p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-base font-semibold text-ink">
+                Mark Blocked Dependency
+              </h2>
+              <button
+                type="button"
+                onClick={() => setBlockModalOpen(false)}
+                aria-label="Close modal"
+                className="p-1 rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
+              >
+                <span className="material-symbols-outlined text-[18px]">close</span>
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-ink-secondary mb-1">
+                Blocking Office ID
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. WS_PUN_01"
+                value={blockingOfficeId}
+                onChange={(e) => setBlockingOfficeId(e.target.value)}
+                className="w-full px-3 py-2 bg-card border border-line rounded-md font-mono text-xs text-ink focus:outline-none focus:border-civic focus-visible:ring-2 focus-visible:ring-civic/20"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-ink-secondary mb-1">
+                Blocker Reason
+              </label>
+              <textarea
+                rows={3}
+                placeholder="Explain prerequisite work required before this office can proceed…"
+                value={blockerReason}
+                onChange={(e) => setBlockerReason(e.target.value)}
+                className="w-full px-3 py-2 bg-card border border-line rounded-md text-xs text-ink focus:outline-none focus:border-civic focus-visible:ring-2 focus-visible:ring-civic/20"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-line">
+              <button
+                type="button"
+                onClick={() => setBlockModalOpen(false)}
+                className="civic-btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busyAction || !blockingOfficeId.trim()}
+                className="civic-btn-primary disabled:opacity-50"
+              >
+                {busyAction ? "Saving…" : "Confirm Dependency"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <ToastBanner message={toast} />
     </OfficeStitchLayout>
   );
 };

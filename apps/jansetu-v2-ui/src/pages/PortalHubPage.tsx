@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+﻿import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -9,7 +9,6 @@ import {
   MapPin,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   Users,
 } from "lucide-react";
 import {
@@ -36,10 +35,10 @@ const INDIA_NODES: IndiaNode[] = [
   { id: "JAI", label: "Jaipur", sub: "Rajasthan Node", x: 132, y: 156 },
   { id: "LKO", label: "Lucknow", sub: "UP Civic Grid", x: 205, y: 154 },
   { id: "MUC", label: "Mumbai", sub: "State Command (MUC / MUS)", x: 102, y: 244, active: true },
-  { id: "PUN", label: "Pune", sub: "Active Test District (PUN)", x: 118, y: 258, active: true },
-  { id: "SAT", label: "Satara", sub: "Active Test District (SAT)", x: 116, y: 274, active: true },
-  { id: "SAN", label: "Sangli", sub: "Active Test District (SAN)", x: 126, y: 286, active: true },
-  { id: "KOL", label: "Kolhapur", sub: "Active Test District (KOL)", x: 114, y: 294, active: true },
+  { id: "PUN", label: "Pune", sub: "Active Pilot District (PUN)", x: 118, y: 258, active: true },
+  { id: "SAT", label: "Satara", sub: "Active Pilot District (SAT)", x: 116, y: 274, active: true },
+  { id: "SAN", label: "Sangli", sub: "Active Pilot District (SAN)", x: 126, y: 286, active: true },
+  { id: "KOL", label: "Kolhapur", sub: "Active Pilot District (KOL)", x: 114, y: 294, active: true },
   { id: "HYD", label: "Hyderabad", sub: "Telangana Node", x: 175, y: 278 },
   { id: "BLR", label: "Bengaluru", sub: "Karnataka Node", x: 155, y: 332 },
 ];
@@ -53,25 +52,25 @@ const ROLE_OPTIONS: Array<{
   {
     id: "DEPT_HEAD",
     label: "Dept Head",
-    shortDesc: "Manage district offices & escalations",
+    shortDesc: "District offices & escalations",
     icon: Building2,
   },
   {
     id: "OFFICE_HEAD",
     label: "Office Head",
-    shortDesc: "Assign JEs & resolve civic issues",
+    shortDesc: "Assign JEs & resolve issues",
     icon: Landmark,
   },
   {
     id: "ADMIN",
     label: "State Admin",
-    shortDesc: "Departments, AI oversight & SLA",
+    shortDesc: "Departments, AI monitor & SLA",
     icon: ShieldCheck,
   },
   {
     id: "JE",
     label: "Field JE",
-    shortDesc: "Field inspection & repair proof",
+    shortDesc: "Site inspection & repair proof",
     icon: Smartphone,
   },
 ];
@@ -274,120 +273,117 @@ export const PortalHubPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col">
-      {/* Tricolor hairline */}
-      <div className="h-1 w-full bg-gradient-to-r from-[#FF9933] via-white to-[#138808]" />
+    <div className="min-h-[100dvh] bg-canvas text-ink flex flex-col">
+      {/* Subtle 2px National Civic Hairline */}
+      <div className="h-0.5 w-full flex" aria-hidden="true">
+        <div className="flex-1 bg-[#EA580C]/80" />
+        <div className="flex-1 bg-card" />
+        <div className="flex-1 bg-[#047857]/80" />
+      </div>
 
-      {/* Header */}
-      <header className="bg-white/90 backdrop-blur border-b border-slate-200 sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#0F172A] text-white font-bold flex items-center justify-center text-sm shadow-sm">
-              JS
+      {/* Crisp Header */}
+      <header className="bg-card/95 backdrop-blur-sm border-b border-line sticky top-0 z-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-md bg-civic text-white flex items-center justify-center shrink-0">
+              <span
+                className="material-symbols-outlined"
+                aria-hidden="true"
+                style={{ fontSize: 18, fontVariationSettings: "'FILL' 1, 'wght' 500" }}
+              >
+                account_balance
+              </span>
             </div>
-            <div>
+            <div className="min-w-0 leading-tight">
               <div className="flex items-center gap-2">
-                <span className="text-base font-bold tracking-tight text-slate-900">
+                <span className="font-display text-[15px] font-bold tracking-tight text-ink">
                   JanSetu
                 </span>
-                <span className="text-xs font-semibold text-[#FF9933] hidden sm:inline">
-                  • जनसेतु
+                <span className="text-xs font-medium text-ink-muted hidden sm:inline">
+                  जनसेतु
                 </span>
               </div>
-              <p className="text-xs text-slate-500 hidden sm:block">
-                Citizen-to-Government Civic Governance Bridge
+              <p className="text-[11px] text-ink-muted hidden sm:block truncate">
+                Maharashtra Civic Operations &amp; SLA Bridge
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-medium text-emerald-700">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              Maharashtra Pilot Live · 6 Districts
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
+              <span className="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true" />
+              Maharashtra Pilot · 6 Districts
             </span>
             <a
               href={CITIZEN_APP_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+              className="civic-btn-secondary h-8 !px-3"
             >
               <span>Citizen App</span>
-              <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
+              <ExternalLink className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
             </a>
           </div>
         </div>
       </header>
 
-      {/* Main Split Section */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        {/* Left: Creative India Civic Map & Story */}
+      {/* Main Split Workspace */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+        {/* Left: Editorial Headline + Light Architectural Civic Network Map */}
         <section className="lg:col-span-7 flex flex-col gap-6">
           <div className="space-y-3">
-            <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-xs font-semibold text-blue-700 w-fit">
-              <Sparkles className="w-3.5 h-3.5" />
-              AI-Verified Civic Infrastructure Platform
+            <div className="inline-flex items-center gap-2 text-xs font-mono font-medium uppercase tracking-wider text-civic">
+              <span className="w-1.5 h-1.5 rounded-full bg-civic" aria-hidden="true" />
+              Civic Governance Infrastructure
             </div>
-            <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-slate-900 leading-[1.15]">
-              One Bridge Between{" "}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#059669]">
-                Every Citizen &amp; Civic Office
-              </span>
+            <h1 className="font-display text-3xl sm:text-4xl lg:text-[40px] font-bold tracking-tight text-ink leading-[1.12]">
+              One accountable bridge between{" "}
+              <span className="text-civic">citizens and civic offices.</span>
             </h1>
-            <p className="text-sm sm:text-base text-slate-600 max-w-2xl leading-relaxed">
-              Citizens report geo-tagged civic issues with instant AI verification.
-              Departments route work across State, District, Taluka, and Village/Ward
-              offices with transparent SLA tracking.
+            <p className="text-sm sm:text-[15px] text-ink-secondary max-w-xl leading-relaxed">
+              Citizens file geo-tagged infrastructure reports with instant AI verification.
+              Departments route work across State, District, Taluka, and Ward offices with
+              enforced SLA tracking.
             </p>
           </div>
 
-          {/* Interactive India Civic Network Map Card */}
-          <div className="relative rounded-2xl bg-gradient-to-br from-[#0B162C] via-[#10203F] to-[#0F172A] text-white p-5 sm:p-6 shadow-xl overflow-hidden border border-slate-800">
-            {/* Subtle radial glow */}
-            <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-blue-500/15 blur-3xl pointer-events-none" />
-            <div className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
-
-            <div className="relative grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
-              {/* SVG Map of India */}
+          {/* Light Architectural India Civic Network Card */}
+          <div
+            className="civic-card p-5 sm:p-6 overflow-hidden relative"
+            style={{
+              backgroundImage: "radial-gradient(#e2e8f0 1px, transparent 1px)",
+              backgroundSize: "18px 18px",
+            }}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center relative">
+              {/* SVG Map of India — Light Cartographic Precision */}
               <div className="md:col-span-7 flex justify-center">
                 <svg
                   viewBox="0 0 360 400"
-                  className="w-full max-w-[300px] sm:max-w-[330px] h-auto drop-shadow-[0_12px_30px_rgba(37,99,235,0.25)]"
+                  className="w-full max-w-[290px] sm:max-w-[310px] h-auto"
                   role="img"
                   aria-label="JanSetu India Civic Network Map"
                 >
-                  <defs>
-                    <linearGradient id="indiaFill" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#1E3A8A" stopOpacity="0.85" />
-                      <stop offset="55%" stopColor="#1E293B" stopOpacity="0.92" />
-                      <stop offset="100%" stopColor="#0F172A" stopOpacity="0.95" />
-                    </linearGradient>
-                    <linearGradient id="mhHighlight" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.45" />
-                      <stop offset="100%" stopColor="#10B981" stopOpacity="0.35" />
-                    </linearGradient>
-                  </defs>
-
                   {/* Stylized India Silhouette */}
                   <path
                     d="M158 26 L178 36 L195 44 L190 62 L208 78 L216 94 L204 108 L224 122 L248 134 L274 140 L292 128 L314 134 L328 152 L318 172 L298 186 L292 204 L278 194 L268 176 L248 178 L244 202 L226 226 L204 248 L192 276 L178 308 L166 342 L152 372 L140 374 L132 348 L120 322 L106 290 L98 256 L84 236 L62 224 L54 204 L72 190 L66 172 L86 154 L106 138 L120 118 L136 96 L136 74 L148 54 L146 36 Z"
-                    fill="url(#indiaFill)"
-                    stroke="#60A5FA"
-                    strokeOpacity="0.45"
-                    strokeWidth="1.75"
+                    fill="#F1F5F9"
+                    stroke="#CBD5E1"
+                    strokeWidth="1.5"
                     strokeLinejoin="round"
                   />
 
                   {/* Maharashtra Pilot Corridor Highlight */}
                   <path
                     d="M96 232 L142 228 L174 242 L162 274 L132 296 L108 292 L98 256 Z"
-                    fill="url(#mhHighlight)"
-                    stroke="#34D399"
-                    strokeOpacity="0.6"
-                    strokeWidth="1.2"
+                    fill="#E0F2FE"
+                    stroke="#0369A1"
+                    strokeOpacity="0.65"
+                    strokeWidth="1.25"
                   />
 
-                  {/* Network connection lines */}
-                  <g stroke="#60A5FA" strokeOpacity="0.28" strokeWidth="1" strokeDasharray="3 3">
+                  {/* Network Routing Lines */}
+                  <g stroke="#0369A1" strokeOpacity="0.25" strokeWidth="1" strokeDasharray="3 3">
                     <line x1="162" y1="122" x2="102" y2="244" />
                     <line x1="102" y1="244" x2="118" y2="258" />
                     <line x1="118" y1="258" x2="126" y2="286" />
@@ -406,21 +402,21 @@ export const PortalHubPage: React.FC = () => {
                         onMouseEnter={() => setHoveredNode(node)}
                         onClick={() => setHoveredNode(node)}
                       >
-                        {node.active && (
+                        {(node.active || isSelected) && (
                           <circle
                             cx={node.x}
                             cy={node.y}
-                            r={isSelected ? 11 : 8}
-                            fill={isSelected ? "#34D399" : "#60A5FA"}
-                            fillOpacity="0.22"
+                            r={isSelected ? 11 : 7}
+                            fill={isSelected ? "#0369A1" : "#047857"}
+                            fillOpacity="0.16"
                           />
                         )}
                         <circle
                           cx={node.x}
                           cy={node.y}
-                          r={isSelected ? 5 : node.active ? 4 : 3}
-                          fill={node.active ? "#34D399" : "#93C5FD"}
-                          stroke="#0F172A"
+                          r={isSelected ? 5 : node.active ? 3.8 : 2.8}
+                          fill={isSelected ? "#0369A1" : node.active ? "#047857" : "#94A3B8"}
+                          stroke="#FFFFFF"
                           strokeWidth="1.5"
                         />
                       </g>
@@ -430,39 +426,58 @@ export const PortalHubPage: React.FC = () => {
               </div>
 
               {/* Right Map Info Panel */}
-              <div className="md:col-span-5 flex flex-col gap-4">
-                <div className="rounded-xl bg-white/10 backdrop-blur border border-white/15 p-3.5">
+              <div className="md:col-span-5 flex flex-col gap-3">
+                <div className="rounded-lg bg-card border border-line p-3.5 shadow-card">
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-[11px] uppercase tracking-wider font-semibold text-emerald-300">
+                    <span
+                      className={`font-mono text-[10px] uppercase tracking-wider font-semibold ${
+                        hoveredNode.active ? "text-success" : "text-ink-muted"
+                      }`}
+                    >
                       {hoveredNode.active ? "Active Pilot Node" : "National Grid Node"}
                     </span>
-                    <MapPin className="w-3.5 h-3.5 text-emerald-300" />
+                    <MapPin
+                      className={`w-3.5 h-3.5 ${
+                        hoveredNode.active ? "text-civic" : "text-ink-muted"
+                      }`}
+                      aria-hidden="true"
+                    />
                   </div>
-                  <div className="text-base font-bold text-white">{hoveredNode.label}</div>
-                  <div className="text-xs text-slate-300 mt-0.5">{hoveredNode.sub}</div>
+                  <div className="font-display text-base font-semibold text-ink">
+                    {hoveredNode.label}
+                  </div>
+                  <div className="text-xs text-ink-muted mt-0.5">{hoveredNode.sub}</div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="rounded-xl bg-white/5 border border-white/10 p-3">
-                    <div className="text-lg font-bold text-white">15</div>
-                    <div className="text-[11px] text-slate-300">Civic Departments</div>
+                <div className="rounded-lg bg-card border border-line grid grid-cols-2 divide-x divide-y divide-line overflow-hidden">
+                  <div className="p-3">
+                    <div className="font-display text-lg font-semibold text-ink tabular-nums">
+                      15
+                    </div>
+                    <div className="text-[11px] text-ink-muted">Departments</div>
                   </div>
-                  <div className="rounded-xl bg-white/5 border border-white/10 p-3">
-                    <div className="text-lg font-bold text-emerald-300">90+</div>
-                    <div className="text-[11px] text-slate-300">Mapped Offices</div>
+                  <div className="p-3">
+                    <div className="font-display text-lg font-semibold text-civic tabular-nums">
+                      90+
+                    </div>
+                    <div className="text-[11px] text-ink-muted">Mapped Offices</div>
                   </div>
-                  <div className="rounded-xl bg-white/5 border border-white/10 p-3">
-                    <div className="text-lg font-bold text-blue-300">6</div>
-                    <div className="text-[11px] text-slate-300">Pilot Districts</div>
+                  <div className="p-3">
+                    <div className="font-display text-lg font-semibold text-ink tabular-nums">
+                      6
+                    </div>
+                    <div className="text-[11px] text-ink-muted">Pilot Districts</div>
                   </div>
-                  <div className="rounded-xl bg-white/5 border border-white/10 p-3">
-                    <div className="text-lg font-bold text-amber-300">AI</div>
-                    <div className="text-[11px] text-slate-300">Gate &amp; SLA Audit</div>
+                  <div className="p-3">
+                    <div className="font-display text-lg font-semibold text-success tabular-nums">
+                      24/7
+                    </div>
+                    <div className="text-[11px] text-ink-muted">AI SLA Audit</div>
                   </div>
                 </div>
 
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Hover or tap nodes on the India map to inspect active civic corridors.
+                <p className="text-[11px] text-ink-muted leading-relaxed">
+                  Hover or tap any corridor node to inspect active Maharashtra routing coverage.
                 </p>
               </div>
             </div>
@@ -471,10 +486,10 @@ export const PortalHubPage: React.FC = () => {
 
         {/* Right: Unified Citizen & Departmental Sign-In Card */}
         <section className="lg:col-span-5">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-lg p-6 sm:p-7">
-            {/* Top Mode Switcher: Citizen vs Department */}
+          <div className="civic-card p-6 sm:p-7">
+            {/* Mode Switcher */}
             <div
-              className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 border border-slate-200 mb-6"
+              className="grid grid-cols-2 p-1 rounded-lg bg-subtle border border-line mb-6"
               role="tablist"
               aria-label="Portal Access Mode"
             >
@@ -487,13 +502,13 @@ export const PortalHubPage: React.FC = () => {
                   setErrorMsg(null);
                   setInfoMsg(null);
                 }}
-                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-semibold transition ${
+                className={`flex items-center justify-center gap-2 py-2 px-3 rounded-md text-xs font-semibold transition-colors duration-150 ${
                   portalTab === "citizen"
-                    ? "bg-white text-blue-700 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
+                    ? "bg-card text-ink shadow-card"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
-                <Users className="w-4 h-4" />
+                <Users className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Citizen Portal</span>
               </button>
               <button
@@ -505,40 +520,40 @@ export const PortalHubPage: React.FC = () => {
                   setErrorMsg(null);
                   setInfoMsg(null);
                 }}
-                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-semibold transition ${
+                className={`flex items-center justify-center gap-2 py-2 px-3 rounded-md text-xs font-semibold transition-colors duration-150 ${
                   portalTab === "department"
-                    ? "bg-white text-blue-700 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
+                    ? "bg-card text-ink shadow-card"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
-                <Building2 className="w-4 h-4" />
-                <span>Department Login</span>
+                <Building2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Operations Login</span>
               </button>
             </div>
 
             {portalTab === "citizen" ? (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">
+                  <h2 className="font-display text-lg font-semibold text-ink">
                     Citizen Civic Portal
                   </h2>
-                  <p className="text-sm text-slate-600 mt-1">
-                    Report local infrastructure issues in 30 seconds and track repairs
-                    from submission to verified closure.
+                  <p className="text-xs text-ink-muted mt-1 leading-relaxed">
+                    Report local infrastructure issues in 30 seconds and track repairs from
+                    submission to verified closure.
                   </p>
                 </div>
 
-                <div className="space-y-2.5 rounded-xl bg-slate-50 border border-slate-200 p-4">
-                  <div className="flex items-start gap-2.5 text-sm text-slate-700">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
-                    <span>Live GPS &amp; AI camera check prevents duplicate/invalid reports</span>
+                <div className="space-y-2.5 rounded-lg bg-canvas border border-line p-4">
+                  <div className="flex items-start gap-2.5 text-xs text-ink-secondary">
+                    <CheckCircle2 className="w-4 h-4 text-success mt-0.5 shrink-0" aria-hidden="true" />
+                    <span>Live GPS &amp; AI camera check prevents duplicate or invalid reports</span>
                   </div>
-                  <div className="flex items-start gap-2.5 text-sm text-slate-700">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div className="flex items-start gap-2.5 text-xs text-ink-secondary">
+                    <CheckCircle2 className="w-4 h-4 text-success mt-0.5 shrink-0" aria-hidden="true" />
                     <span>Auto-routed to the exact District, Taluka &amp; Ward office</span>
                   </div>
-                  <div className="flex items-start gap-2.5 text-sm text-slate-700">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div className="flex items-start gap-2.5 text-xs text-ink-secondary">
+                    <CheckCircle2 className="w-4 h-4 text-success mt-0.5 shrink-0" aria-hidden="true" />
                     <span>Before/After repair proof with Citizen Approve or Reopen</span>
                   </div>
                 </div>
@@ -547,23 +562,23 @@ export const PortalHubPage: React.FC = () => {
                   href={CITIZEN_APP_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] hover:from-[#1E40AF] hover:to-[#1D4ED8] text-white font-semibold py-3 px-4 text-sm shadow-sm transition"
+                  className="civic-btn-primary w-full h-10 !text-sm"
                 >
-                  <span>Continue to Citizen Login &amp; Reporting</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <span>Open Citizen Reporting Portal</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </a>
 
-                <p className="text-xs text-center text-slate-500">
+                <p className="text-[11px] text-center text-ink-muted">
                   Citizens sign in using 10-digit Mobile OTP on the Citizen Portal.
                 </p>
               </div>
             ) : (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">
+                  <h2 className="font-display text-lg font-semibold text-ink">
                     Departmental &amp; Officer Sign In
                   </h2>
-                  <p className="text-sm text-slate-600 mt-1">
+                  <p className="text-xs text-ink-muted mt-1">
                     Select your governance role to access your workspace.
                   </p>
                 </div>
@@ -578,21 +593,19 @@ export const PortalHubPage: React.FC = () => {
                         key={role.id}
                         type="button"
                         onClick={() => handleRoleSwitch(role.id)}
-                        className={`text-left rounded-xl border p-2.5 transition ${
+                        className={`text-left rounded-lg border p-2.5 transition-colors duration-150 ${
                           active
-                            ? "border-blue-600 bg-blue-50/70 text-blue-900 shadow-sm"
-                            : "border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+                            ? "border-civic bg-civic-soft text-civic-deep"
+                            : "border-line bg-card hover:bg-canvas text-ink-secondary"
                         }`}
                       >
                         <div className="flex items-center gap-1.5 font-semibold text-xs">
                           <Icon
-                            className={`w-3.5 h-3.5 ${
-                              active ? "text-blue-600" : "text-slate-500"
-                            }`}
+                            className={`w-3.5 h-3.5 ${active ? "text-civic" : "text-ink-muted"}`}
                           />
                           <span>{role.label}</span>
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">
+                        <div className="text-[11px] text-ink-muted mt-0.5 line-clamp-1">
                           {role.shortDesc}
                         </div>
                       </button>
@@ -601,13 +614,19 @@ export const PortalHubPage: React.FC = () => {
                 </div>
 
                 {errorMsg && (
-                  <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
+                  <div
+                    role="alert"
+                    className="rounded-lg bg-danger-soft border border-danger-border px-3 py-2 text-xs text-danger-dark"
+                  >
                     {errorMsg}
                   </div>
                 )}
 
                 {infoMsg && (
-                  <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-700">
+                  <div
+                    role="status"
+                    className="rounded-lg bg-success-soft border border-success-border px-3 py-2 text-xs text-success-dark"
+                  >
                     {infoMsg}
                   </div>
                 )}
@@ -615,73 +634,86 @@ export const PortalHubPage: React.FC = () => {
                 {roleChoice === "JE" ? (
                   <form onSubmit={handleJeSubmit} className="space-y-3.5">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      <label
+                        htmlFor="je-emp-id"
+                        className="block text-xs font-medium text-ink-secondary mb-1"
+                      >
                         JE Employee ID
                       </label>
                       <input
+                        id="je-emp-id"
                         type="text"
                         value={jeEmployeeId}
                         onChange={(e) => setJeEmployeeId(e.target.value)}
                         placeholder="e.g. MH-SAN-JE-042"
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        className="w-full h-10 rounded-lg border border-line-strong bg-card px-3 text-sm font-mono text-ink focus:outline-none focus:border-civic focus:ring-2 focus:ring-civic-soft transition-colors duration-150"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      <label
+                        htmlFor="je-pin"
+                        className="block text-xs font-medium text-ink-secondary mb-1"
+                      >
                         4-Digit Field PIN
                       </label>
                       <input
+                        id="je-pin"
                         type="password"
                         value={jePin}
                         onChange={(e) => setJePin(e.target.value)}
                         placeholder="••••"
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        className="w-full h-10 rounded-lg border border-line-strong bg-card px-3 text-sm font-mono text-ink focus:outline-none focus:border-civic focus:ring-2 focus:ring-civic-soft transition-colors duration-150"
                       />
                     </div>
                     <button
                       type="submit"
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 px-4 text-sm transition"
+                      disabled={verifying}
+                      className="civic-btn-primary w-full h-10 !text-sm disabled:opacity-50"
                     >
-                      <span>Open JE Field Companion</span>
-                      <ArrowRight className="w-4 h-4" />
+                      <span>{verifying ? "Signing in..." : "Open JE Field Companion"}</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </form>
                 ) : (
                   <form onSubmit={handleVerifyOtp} className="space-y-4">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      <label
+                        htmlFor="gov-email"
+                        className="block text-xs font-medium text-ink-secondary mb-1"
+                      >
                         Official Government Email
                       </label>
                       <div className="flex gap-2">
                         <input
+                          id="gov-email"
                           type="email"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="name@maharashtra.gov.in"
-                          className="flex-1 min-w-0 rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                          className="flex-1 min-w-0 h-10 rounded-lg border border-line-strong bg-card px-3 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-civic focus:ring-2 focus:ring-civic-soft transition-colors duration-150"
                         />
                         <button
                           type="button"
                           onClick={handleSendOtp}
                           disabled={sendingOtp}
-                          className="shrink-0 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white px-3.5 py-2.5 text-xs font-semibold transition"
+                          className="shrink-0 h-10 rounded-lg bg-ink hover:bg-ink-secondary disabled:opacity-50 text-card px-3.5 text-xs font-semibold transition-colors duration-150 active:scale-[0.98]"
                         >
                           {sendingOtp ? "Sending..." : otpSent ? "Resend" : "Send OTP"}
                         </button>
                       </div>
-                      <p className="text-[11px] text-slate-500 mt-1">
-                        Allowed: .gov.in, .nic.in, .nhai.org
+                      <p className="text-[11px] text-ink-muted mt-1">
+                        Allowed domains: .gov.in, .nic.in, .nhai.org
                       </p>
                     </div>
 
                     {otpSent && (
                       <div>
                         <div className="flex items-center justify-between mb-1.5">
-                          <label className="text-xs font-semibold text-slate-700">
+                          <label className="text-xs font-medium text-ink-secondary">
                             6-Digit Verification OTP
                           </label>
                           {countdownSec > 0 && (
-                            <span className="text-[11px] font-mono text-slate-500">
+                            <span className="text-[11px] font-mono tabular-nums text-ink-muted">
                               Expires in {formatCountdown(countdownSec)}
                             </span>
                           )}
@@ -701,7 +733,7 @@ export const PortalHubPage: React.FC = () => {
                               onPaste={handleOtpPaste}
                               onKeyDown={(e) => handleOtpKeyDown(idx, e)}
                               aria-label={`OTP digit ${idx + 1}`}
-                              className="h-11 rounded-lg border border-slate-300 text-center font-mono text-base font-bold focus:outline-none focus:ring-2 focus:ring-blue-600"
+                              className="h-11 rounded-lg border border-line-strong bg-card text-center font-mono text-base font-semibold text-ink focus:outline-none focus:border-civic focus:ring-2 focus:ring-civic-soft transition-colors duration-150"
                             />
                           ))}
                         </div>
@@ -711,10 +743,10 @@ export const PortalHubPage: React.FC = () => {
                     <button
                       type="submit"
                       disabled={verifying || !otpSent}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] hover:from-[#1E40AF] hover:to-[#1D4ED8] disabled:opacity-50 text-white font-semibold py-2.5 px-4 text-sm shadow-sm transition"
+                      className="civic-btn-primary w-full h-10 !text-sm disabled:opacity-50"
                     >
                       <span>{verifying ? "Verifying..." : "Verify & Sign In"}</span>
-                      <ArrowRight className="w-4 h-4" />
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </form>
                 )}
@@ -724,9 +756,9 @@ export const PortalHubPage: React.FC = () => {
         </section>
       </main>
 
-      {/* Compact Footer Strip */}
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      {/* Compact Footer */}
+      <footer className="border-t border-line bg-card">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ink-muted">
           <span>JanSetu Civic Governance Platform · Government of Maharashtra Pilot</span>
           <span>Geo-Verified Reporting · Automated SLA · Transparent Closure</span>
         </div>
