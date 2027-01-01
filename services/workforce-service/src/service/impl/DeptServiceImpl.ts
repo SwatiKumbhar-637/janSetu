@@ -492,11 +492,24 @@ export class DeptServiceImpl implements IDeptService {
     claims: UserClaimsDto,
     officeId: string
   ): Promise<{ office: OfficeDto; issueCount: number; slaCompliancePct: number; recentIssues: EscalationItemDto[] }> {
-    this.assertOfficeScope(claims, officeId, "READ");
+    const check = validateOfficeId(officeId);
+    if (!check.valid) {
+      throw new DeptException(400, ErrorCodeEnum.VALIDATION_ERROR, check.reason ?? "Invalid officeId");
+    }
     const office = await this.adminRepo.getOffice(officeId);
     if (!office) {
+      const [officeDept] = officeId.split("_");
+      if (isCanonicalDeptCode(officeDept)) {
+        this.assertOfficeScope(claims, officeId, "READ");
+      } else {
+        this.assertAuthorized(claims, "READ");
+      }
       throw new DeptException(404, ErrorCodeEnum.ISSUE_NOT_FOUND, `Office ${officeId} not found`);
     }
+    this.assertAuthorized(claims, "READ", {
+      deptCode: office.deptCode,
+      districtCode: office.districtCode,
+    });
     const [deptIssues, indexedOfficeIssues] = await Promise.all([
       this.adminRepo.listDeptIssues(office.deptCode, office.districtCode),
       this.adminRepo.listOfficeIssues ? this.adminRepo.listOfficeIssues(officeId) : Promise.resolve([]),
