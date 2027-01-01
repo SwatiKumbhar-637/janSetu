@@ -68,13 +68,6 @@ const NAV_ITEMS: NavItem[] = [
     to: "/admin/departments/new",
   },
   {
-    key: "offices",
-    label: "All Offices",
-    icon: "apartment",
-    to: "/admin/departments",
-    badgeType: "offices",
-  },
-  {
     key: "ai-oversight",
     label: "Agentic AI Monitor",
     icon: "smart_toy",

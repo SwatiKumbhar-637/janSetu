@@ -118,6 +118,9 @@ export interface IOfficeJeRepository {
     citizenDisputeDeadline?: string;
     actor: string;
     remarks?: string;
+    deptCode?: string;
+    districtCode?: string;
+    officeId?: string;
   }): Promise<void>;
   listAiAuditHistoryForJe(officeId: string, employeeId: string): Promise<Array<Record<string, unknown>>>;
 

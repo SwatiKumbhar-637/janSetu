@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "./officeStitch.css";
-import { clearAuthSession, isApiConfigured } from "../../services/v2ApiClient";
+import { clearAuthSession, getInitials, getStoredUser, isApiConfigured } from "../../services/v2ApiClient";
 import { officeApi } from "../../services/officeApi";
 
 export type OfficeNavKey =
@@ -35,25 +35,29 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
   breadcrumbParentTo,
   breadcrumbCurrent,
   breadcrumbCurrentMono = false,
-  profileLabel = "Pravin Shinde • Office Head",
+  profileLabel,
   showHeaderSearch = false,
   sidebarBorderClass = "border-sidebar-hover",
-  hideReviewsNav = true,
   transfersLabel = "Blocked Dependencies",
   transfersIcon = "block",
   children,
 }) => {
+  const storedUser = getStoredUser();
+  const resolvedProfileLabel =
+    profileLabel ||
+    `${storedUser?.fullName || storedUser?.name || storedUser?.email || "Office Head"} • ${storedUser?.designation || "Office Head"}`;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [alerts, setAlerts] = useState<Array<{ semanticIssueId: string; type: string; message: string }>>([]);
-  const [officeBadge, setOfficeBadge] = useState(
-    localStorage.getItem("jansetu_dev_office_id") || "RD_SAN_MIR"
+  const [officeBadge, setOfficeBadge] = useState<string>(
+    storedUser?.officeId || ""
   );
+  const [officeStatusLabel, setOfficeStatusLabel] = useState<string>("Office Control • Online");
   const navigate = useNavigate();
 
   const handleLogout = () => {
     clearAuthSession();
-    navigate("/ops/login");
+    navigate("/");
   };
 
   useEffect(() => {
@@ -62,7 +66,14 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
       .getDashboard()
       .then((res) => {
         if (res.office?.officeId) {
-          setOfficeBadge(`${res.office.officeId} • ${res.office.officeName}`);
+          setOfficeBadge(
+            res.office.officeName
+              ? `${res.office.officeId} • ${res.office.officeName}`
+              : res.office.officeId
+          );
+          if (res.office.officeName) {
+            setOfficeStatusLabel(`${res.office.officeName} • Online`);
+          }
         }
         if (Array.isArray(res.recentAlerts)) {
           setAlerts(res.recentAlerts);
@@ -70,17 +81,6 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
       })
       .catch(() => {});
   }, []);
-
-  const handleSwitchDevOffice = () => {
-    const current = localStorage.getItem("jansetu_dev_office_id") || "RD_SAN_MIR";
-    const next = window.prompt(
-      "Switch Office Context (e.g. RD_SAN_MIR, WS_SAN_MIR, ED_SAN_MIR):",
-      current === "RD_SAN_MIR" ? "WS_SAN_MIR" : "RD_SAN_MIR"
-    );
-    if (!next) return;
-    localStorage.setItem("jansetu_dev_office_id", next.trim());
-    window.location.reload();
-  };
 
   const navItemClass = (key: OfficeNavKey) =>
     activeNav === key
@@ -230,8 +230,8 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
             className="inline-block h-2 w-2 rounded-full bg-success shrink-0"
             aria-hidden="true"
           />
-          <span className="font-label text-label-md text-on-sidebar">
-            BDO Office Control • Online
+          <span className="font-label text-label-md text-on-sidebar truncate">
+            {officeStatusLabel}
           </span>
         </div>
         <button
@@ -314,17 +314,11 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
               </span>
             </nav>
 
-            <button
-              type="button"
-              onClick={handleSwitchDevOffice}
-              title="Click to switch active office (local testing)"
-              className="hidden xl:inline-flex items-center gap-1.5 rounded-full bg-primary-container px-3 py-1 font-label text-label-md text-on-primary-container whitespace-nowrap shrink-0 hover:opacity-90 cursor-pointer"
-            >
-              <span>{officeBadge}</span>
-              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                swap_horiz
+            {officeBadge && (
+              <span className="hidden xl:inline-flex items-center gap-1.5 rounded-full bg-primary-container px-3 py-1 font-label text-label-md text-on-primary-container whitespace-nowrap shrink-0">
+                <span>{officeBadge}</span>
               </span>
-            </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2 sm:gap-gutter-md shrink-0">
@@ -414,10 +408,10 @@ export const OfficeStitchLayout: React.FC<OfficeStitchLayoutProps> = ({
             {/* Profile Badge & Sign Out */}
             <div className="flex items-center gap-2 rounded border border-outline-variant bg-surface-container-lowest px-2 sm:px-3 py-1.5">
               <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary font-label text-label-sm">
-                PS
+                {getInitials(resolvedProfileLabel.split("•")[0].trim())}
               </span>
               <span className="hidden sm:inline font-label text-label-md text-on-surface whitespace-nowrap">
-                {profileLabel}
+                {resolvedProfileLabel}
               </span>
             </div>
             <button

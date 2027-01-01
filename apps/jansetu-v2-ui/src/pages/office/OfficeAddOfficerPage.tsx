@@ -8,19 +8,20 @@ export const OfficeAddOfficerPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [officeMeta, setOfficeMeta] = useState({
-    departmentName: "Roads & Bridges (RD)",
-    officeName: "Miraj Block Panchayat Samiti - Roads Cell (RD_SAN_MIR)",
-    state: "Maharashtra (MH)",
-    district: "Sangli (SAN)",
-    areaType: "BOTH (Urban + Rural)",
-    officeHeadName: "Pravin Shinde (BDO)",
+    departmentName: "Loading...",
+    officeName: "Loading...",
+    state: "—",
+    district: "—",
+    areaType: "—",
+    officeHeadName: "—",
   });
+  const [availableAreas, setAvailableAreas] = useState<string[]>([]);
 
-  const [fullName, setFullName] = useState("Amit Kulkarni");
-  const [designation, setDesignation] = useState("Junior Engineer - Roads");
-  const [employeeId, setEmployeeId] = useState("MH-SAN-JE-042");
-  const [officialEmail, setOfficialEmail] = useState("amit.kulkarni@maharashtra.gov.in");
-  const [mobileNumber, setMobileNumber] = useState("+91 98XXXXXX45");
+  const [fullName, setFullName] = useState("");
+  const [designation, setDesignation] = useState("");
+  const [employeeId, setEmployeeId] = useState("");
+  const [officialEmail, setOfficialEmail] = useState("");
+  const [mobileNumber, setMobileNumber] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -37,14 +38,22 @@ export const OfficeAddOfficerPage: React.FC = () => {
           areaType: res.office.areaType,
           officeHeadName: res.office.officeHeadName,
         });
+        const areas = (res.office as { villagesOrCitiesCovered?: string[] }).villagesOrCitiesCovered;
+        if (Array.isArray(areas) && areas.length > 0) {
+          setAvailableAreas(areas);
+        }
       })
       .catch(() => {
-        // Keep default display values if not authenticated yet
+        setErrorMsg("Unable to load office metadata.");
       });
   }, []);
 
   const handleSubmit = async () => {
     setErrorMsg("");
+    if (!fullName.trim() || !employeeId.trim() || !officialEmail.trim()) {
+      setErrorMsg("Full name, Employee ID, and official email are required.");
+      return;
+    }
     if (!isApiConfigured()) {
       navigate("/office/officers");
       return;
@@ -52,13 +61,13 @@ export const OfficeAddOfficerPage: React.FC = () => {
     setSubmitting(true);
     try {
       await officeApi.createOfficer({
-        fullName,
-        designation,
-        employeeId,
+        fullName: fullName.trim(),
+        designation: designation.trim() || "Junior Engineer",
+        employeeId: employeeId.trim(),
         role: "FIELD_JE",
-        officialEmail,
-        mobileNumber,
-        assignedScope: ["Budhagaon (CT)", "Kupwad"],
+        officialEmail: officialEmail.trim(),
+        mobileNumber: mobileNumber.trim(),
+        assignedScope: availableAreas,
         trackingEnabled: true,
       });
       navigate("/office/officers");

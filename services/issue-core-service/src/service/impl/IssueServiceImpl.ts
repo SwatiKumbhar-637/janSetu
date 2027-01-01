@@ -356,6 +356,21 @@ export class IssueServiceImpl implements IIssueService {
         correlationId,
       });
       if (existingIssue) {
+        await this.issueRepo
+          .recordAiAudit({
+            semanticIssueId: existingIssue.semanticIssueId,
+            outcome: "AI_FLAG",
+            deptCode: effectiveDept,
+            districtCode: routed.districtCode,
+            officeId: routed.officeId,
+            gate: "DUPLICATE_DETECTION",
+            confidence: existingIssue.similarityScore ?? 0.9,
+            modelProvider: "amazon-bedrock",
+            reason:
+              existingIssue.aiMatchReasoning ||
+              `Duplicate ${effectiveDept} report blocked (${existingIssue.distanceMeters}m from ${existingIssue.semanticIssueId})`,
+          })
+          .catch(() => {});
         throw new IssueException(
           ErrorCodeEnum.DUPLICATE_ISSUE_DETECTED,
           `Similar ${effectiveDept} issue (${existingIssue.semanticIssueId}) already reported ${existingIssue.distanceMeters}m away.`,
@@ -440,7 +455,29 @@ export class IssueServiceImpl implements IIssueService {
 
     await this.issueRepo.saveIssueWithCreatorSupport(issueEntity, officeIndex, userId);
 
-    // Emit issue.reported to EventBridge (routed cleanly to SQS NotificationQueue)
+    // Record autonomous AI intake & routing decision in AUDIT#AI for Admin Agentic AI Monitor
+    await this.issueRepo
+      .recordAiAudit({
+        semanticIssueId,
+        outcome: "AUTO_ROUTE",
+        deptCode: effectiveDept,
+        districtCode: routed.districtCode,
+        officeId: routed.officeId,
+        gate:
+          routed.resolutionSource === "AI_GEO_FALLBACK"
+            ? "AI_GEO_FALLBACK"
+            : "AI_PERCEPTION_AND_ROUTE",
+        confidence: ai.confidence,
+        modelProvider: "amazon-bedrock",
+        reason: isOverridden
+          ? `Citizen overrode AI category (${ai.departmentCode} -> ${effectiveDept}); routed to ${routed.officeName} (${routed.resolutionSource})`
+          : ai.aiRoutingReasoning ||
+            `Classified as ${ai.subcategory} (${ai.severity}) and routed to ${routed.officeName} via ${routed.resolutionSource}`,
+        createdAt: nowIso,
+      })
+      .catch(() => {});
+
+    // Emit issue.reported to EventBridge (routed cleanly to SQS NotificationQueue & WorkforceEventConsumer)
     await this.eb.send(
       new PutEventsCommand({
         Entries: [
@@ -452,15 +489,27 @@ export class IssueServiceImpl implements IIssueService {
               semanticIssueId,
               deptCode: effectiveDept,
               departmentName: routed.departmentName,
+              stateCode: "MH",
+              districtCode: routed.districtCode,
+              districtName: routed.districtName,
               officeId: routed.officeId,
+              officeIdHint: routed.officeId,
+              officeCode: routed.officeCode,
               officeName: routed.officeName,
               deptHeadUserId: routed.deptHeadUserId,
               officeHeadUserId: routed.officeHeadUserId,
+              subcategory: issueEntity.subcategory,
+              severity: issueEntity.severity,
+              status: issueEntity.status,
               aiEstimatedHours: estimatedHours,
               aiDeadlineAt,
+              slaDeadlineEpoch: aiDeadlineAt,
+              geohash5: routed.geohash5,
               latitude: dto.latitude,
               longitude: dto.longitude,
               reportedAddress: issueEntity.reportedAddress,
+              areaName: issueEntity.reportedAddress,
+              reportedAt: nowIso,
             }),
           },
         ],

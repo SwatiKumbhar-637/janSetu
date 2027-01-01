@@ -608,15 +608,20 @@ export const v2ApiClient = {
         return {
           id: String(e.semanticIssueId || e.id || ""),
           semanticIssueId: String(e.semanticIssueId || ""),
-          title: String(e.subcategory || e.title || "Escalated Issue"),
+          title: String(e.subcategory || e.title || "Reported Issue"),
           category: e.subcategory ? String(e.subcategory) : undefined,
-          locationLabel: e.areaName ? String(e.areaName) : office.officeName,
+          locationLabel: e.reportedAddress
+            ? String(e.reportedAddress)
+            : e.areaName
+            ? String(e.areaName)
+            : office.officeName,
           officeId: office.officeId,
           officeCode: office.officeCode,
           officeName: office.officeName,
           tier: mapEscalationTier(level),
           severity: level === "BREACH_24H" ? "CRITICAL" : "WARNING",
           status: String(e.status || "REPORTED"),
+          createdAt: e.createdAt ? String(e.createdAt) : undefined,
           overdueLabel:
             diffHrs > 0
               ? `${diffHrs}h overdue`
@@ -630,7 +635,10 @@ export const v2ApiClient = {
         recentIssues,
         stats: {
           assignedVillages: office.villagesCount,
-          slaCompliancePct: office.slaCompliancePct ?? 94,
+          slaCompliancePct:
+            typeof raw.slaCompliancePct === "number"
+              ? raw.slaCompliancePct
+              : office.slaCompliancePct ?? 0,
           activeIssues: issueCount,
           escalations: recentIssues.filter((i) => i.severity === "CRITICAL").length || (office.escalationsCount ?? 0),
         },
@@ -694,17 +702,7 @@ export const v2ApiClient = {
       if (raw && raw.office && raw.stats && Array.isArray(raw.recentIssues)) {
         return raw as unknown as DeptOfficeDetailData;
       }
-      const office = mapOfficeDto(raw);
-      return {
-        office,
-        recentIssues: [],
-        stats: {
-          assignedVillages: office.villagesCount,
-          slaCompliancePct: office.slaCompliancePct ?? 100,
-          activeIssues: office.activeIssuesCount ?? 0,
-          escalations: office.escalationsCount ?? 0,
-        },
-      };
+      return v2ApiClient.dept.getOfficeById(officeId);
     },
 
     resendOfficeOtp: async (officeId: string) => {
@@ -1097,18 +1095,19 @@ export const v2ApiClient = {
       const domains = Array.isArray(raw.allowedEmailDomains)
         ? (raw.allowedEmailDomains as string[])
         : ALLOWED_GOV_EMAIL_DOMAINS;
+      const stateCode = String(raw.stateCode || user?.stateCode || "MH");
       return {
-        firstName: nameParts[0] || "",
-        lastName: nameParts.slice(1).join(" ") || "",
-        designation: user?.designation || "Department Head",
+        firstName: typeof raw.firstName === "string" && raw.firstName ? raw.firstName : nameParts[0] || "",
+        lastName: typeof raw.lastName === "string" && raw.lastName ? raw.lastName : nameParts.slice(1).join(" ") || "",
+        designation: typeof raw.designation === "string" && raw.designation ? raw.designation : user?.designation || "Department Head",
         aisId: user?.aisId || "",
         email: user?.email || "",
         emailVerified: true,
-        mobile: user?.phone || "",
-        state: String(raw.stateCode || user?.stateCode || "MH") === "MH" ? "Maharashtra (MH)" : String(raw.stateCode || user?.stateCode || "MH"),
+        mobile: typeof raw.mobile === "string" && raw.mobile ? raw.mobile : user?.phone || "",
+        state: stateCode === "MH" ? "Maharashtra (MH)" : stateCode,
         district: getDistrictDisplayName(String(raw.districtCode || user?.districtCode || "")),
         departmentName: getDeptDisplayName(String(raw.deptCode || user?.deptCode || "")),
-        totalOfficesCount: 0,
+        totalOfficesCount: Number(raw.totalOfficesCount ?? 0),
         enforceGovEmail: domains.length > 0,
         requireOtpFirstLogin: true,
         autoEscalateOverdue24h: Number(raw.breachEscalateHours ?? 24) <= 24,
@@ -1118,29 +1117,49 @@ export const v2ApiClient = {
 
     updateSettings: async (payload: Partial<DeptSettingsData>): Promise<DeptSettingsData> => {
       const body = {
+        firstName: payload.firstName?.trim(),
+        lastName: payload.lastName?.trim(),
+        designation: payload.designation?.trim(),
+        mobile: payload.mobile?.trim(),
         socialEscalationEnabled: payload.socialPolicyEnabled,
         breachEscalateHours: payload.autoEscalateOverdue24h === false ? 48 : 24,
-        allowedEmailDomains: payload.enforceGovEmail ? ALLOWED_GOV_EMAIL_DOMAINS : undefined,
+        allowedEmailDomains: payload.enforceGovEmail ? ALLOWED_GOV_EMAIL_DOMAINS : [],
       };
       const raw = await request<Record<string, unknown>>("/v1/dept/settings", {
         method: "PUT",
         body,
       });
+      const user = getStoredUser();
+      if (user) {
+        const updatedFullName = `${payload.firstName || ""} ${payload.lastName || ""}`.trim();
+        const updatedUser = {
+          ...user,
+          ...(updatedFullName ? { fullName: updatedFullName, name: updatedFullName } : {}),
+          ...(payload.designation ? { designation: payload.designation.trim() } : {}),
+          ...(payload.mobile !== undefined ? { phone: payload.mobile.trim() } : {}),
+        };
+        try {
+          localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(updatedUser));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
       if (raw && typeof raw.enforceGovEmail === "boolean" && typeof raw.socialPolicyEnabled === "boolean") {
         return raw as unknown as DeptSettingsData;
       }
+      const stateCode = String(raw.stateCode || payload.state || "MH");
       return {
-        firstName: payload.firstName || "",
-        lastName: payload.lastName || "",
-        designation: payload.designation || "Department Head",
+        firstName: typeof raw.firstName === "string" ? raw.firstName : payload.firstName || "",
+        lastName: typeof raw.lastName === "string" ? raw.lastName : payload.lastName || "",
+        designation: typeof raw.designation === "string" ? raw.designation : payload.designation || "Department Head",
         aisId: payload.aisId || "",
         email: payload.email || "",
         emailVerified: payload.emailVerified ?? true,
-        mobile: payload.mobile || "",
-        state: String(raw.stateCode || payload.state || "MH"),
-        district: String(raw.districtCode || payload.district || ""),
-        departmentName: String(raw.deptCode || payload.departmentName || ""),
-        totalOfficesCount: payload.totalOfficesCount ?? 0,
+        mobile: typeof raw.mobile === "string" ? raw.mobile : payload.mobile || "",
+        state: stateCode === "MH" ? "Maharashtra (MH)" : stateCode,
+        district: raw.districtCode ? getDistrictDisplayName(String(raw.districtCode)) : String(payload.district || ""),
+        departmentName: raw.deptCode ? getDeptDisplayName(String(raw.deptCode)) : String(payload.departmentName || ""),
+        totalOfficesCount: Number(raw.totalOfficesCount ?? payload.totalOfficesCount ?? 0),
         enforceGovEmail: payload.enforceGovEmail ?? true,
         requireOtpFirstLogin: payload.requireOtpFirstLogin ?? true,
         autoEscalateOverdue24h: payload.autoEscalateOverdue24h ?? true,
@@ -1201,7 +1220,9 @@ export const v2ApiClient = {
       const badges = {
         departmentsCount: totalDepartments,
         officesCount: Number(
-          rawKpis.totalOffices ?? departments.reduce((s, d) => s + (d.officesCount || 0), 0)
+          rawKpis.totalOffices ??
+            raw.totalOffices ??
+            departments.reduce((s, d) => s + (d.officesCount || 0), 0)
         ),
         aiLive: true,
       };
@@ -1212,7 +1233,11 @@ export const v2ApiClient = {
           activeDepartments,
           totalOffices: badges.officesCount,
           officesDelta: rawKpis.officesDelta ? String(rawKpis.officesDelta) : undefined,
-          villagesCovered: Number(rawKpis.villagesCovered ?? 0),
+          villagesCovered: Number(
+            rawKpis.villagesCovered ??
+              raw.villagesCovered ??
+              departments.reduce((s, d) => s + (d.villagesCount || 0), 0)
+          ),
           districtsCount:
             typeof rawKpis.districtsCount === "number"
               ? rawKpis.districtsCount
@@ -1241,12 +1266,13 @@ export const v2ApiClient = {
     },
 
     getDepartments: async (
-      params: { status?: string; areaType?: string; q?: string } = {},
+      params: { status?: string; areaType?: string; districtCode?: string; q?: string } = {},
       signal?: AbortSignal
     ): Promise<AdminDepartmentsListData> => {
       const qs = new URLSearchParams();
       if (params.status && params.status !== "all") qs.set("status", params.status);
       if (params.areaType && params.areaType !== "all") qs.set("areaType", params.areaType);
+      if (params.districtCode && params.districtCode !== "all") qs.set("districtCode", params.districtCode);
       if (params.q?.trim()) qs.set("q", params.q.trim());
       const query = qs.toString();
       const raw = await request<Record<string, unknown> | Array<Record<string, unknown>>>(
@@ -1432,13 +1458,20 @@ export const v2ApiClient = {
       const byOutcome = (raw.byOutcome || {}) as Record<string, number>;
       const total = Number(raw.total ?? rows.length);
       const flagsCount = Number(
-        rawKpis.flagsHandled30d ?? byOutcome.INSTANT_REJECT ?? byOutcome.AI_FLAG ?? 0
+        rawKpis.flagsHandled30d ??
+          (byOutcome.AI_FLAG ?? 0) +
+            (byOutcome.INSTANT_REJECT ?? 0) +
+            (byOutcome.REJECTED_FAKE ?? 0) +
+            (byOutcome.DUPLICATE_DETECTED ?? 0)
       );
       const socialCount = Number(
         rawKpis.socialEscalationsRouted ?? byOutcome.SOCIAL_ESCALATION ?? 0
       );
       const autoVerifiedCount = Number(
-        byOutcome.AUTO_VERIFIED ?? byOutcome.CLOSED_AI_VERIFIED ?? 0
+        (byOutcome.AUTO_CLOSE ?? 0) +
+          (byOutcome.AUTO_VERIFIED ?? 0) +
+          (byOutcome.CLOSED_AI_VERIFIED ?? 0) +
+          (byOutcome.AUTO_APPROVED ?? 0)
       );
       const autoVerifiedPct =
         typeof rawKpis.autoVerifiedPct === "number"
@@ -1571,13 +1604,18 @@ function mapAdminAIActionType(raw?: string): AdminAIActionType {
 }
 
 function mapAdminDeptDto(raw: Record<string, unknown>): AdminDepartmentSummary {
+  const distCode = raw.districtCode ? String(raw.districtCode).toUpperCase() : undefined;
   return {
     deptCode: String(raw.deptCode || raw.code || "").toUpperCase(),
     deptName: String(raw.deptName || raw.name || raw.deptCode || ""),
     stateCode: raw.stateCode ? String(raw.stateCode) : undefined,
     stateName: raw.stateName ? String(raw.stateName) : undefined,
-    districtCode: raw.districtCode ? String(raw.districtCode) : undefined,
-    districtName: raw.districtName ? String(raw.districtName) : undefined,
+    districtCode: distCode,
+    districtName: raw.districtName
+      ? String(raw.districtName)
+      : distCode
+      ? getDistrictDisplayName(distCode)
+      : undefined,
     areaType: mapAdminAreaType(String(raw.areaType || "BOTH")),
     categories: Array.isArray(raw.categories) ? (raw.categories as string[]) : [],
     officesCount: Number(raw.officesCount ?? 0),

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { OfficeStitchLayout } from "./OfficeStitchLayout";
-import { isApiConfigured } from "../../services/v2ApiClient";
+import { downloadCsvFile, isApiConfigured } from "../../services/v2ApiClient";
 import { officeApi } from "../../services/officeApi";
 
 interface QueueIssueItem {
@@ -70,7 +70,25 @@ export const OfficeIssuesQueuePage: React.FC = () => {
           <div className="flex items-center gap-gutter-md">
             <button
               type="button"
-              className="inline-flex items-center gap-2 rounded border border-outline-variant bg-surface-container-lowest px-4 py-2 font-label text-label-lg text-on-surface hover:bg-surface-container-low"
+              disabled={items.length === 0}
+              onClick={() => {
+                if (items.length === 0) return;
+                downloadCsvFile(
+                  `office-issues-${activeStatus.toLowerCase()}.csv`,
+                  ["Issue ID", "Category", "Area", "Track", "Status", "Assigned JE", "SLA Deadline", "Supporters"],
+                  items.map((item) => [
+                    item.semanticIssueId,
+                    item.title || item.category,
+                    item.villageOrCity || "",
+                    item.executionTrack || "",
+                    item.status,
+                    item.assignedJeName || item.assignedJeId || "Unassigned",
+                    item.slaDeadlineAt || "",
+                    item.supportersCount ?? 0,
+                  ])
+                );
+              }}
+              className="inline-flex items-center gap-2 rounded border border-outline-variant bg-surface-container-lowest px-4 py-2 font-label text-label-lg text-on-surface hover:bg-surface-container-low disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 download

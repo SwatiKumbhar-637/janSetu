@@ -6,7 +6,7 @@ import {
   v2ApiClient,
   V2ApiError,
 } from "../../services/v2ApiClient";
-import type { DeptAreaType, DeptOfficeDetailData } from "../../types/v2Api";
+import type { DeptAreaType, DeptEscalationItem, DeptOfficeDetailData } from "../../types/v2Api";
 
 export const DeptOfficeDetailPage: React.FC = () => {
   const { officeId } = useParams<{ officeId: string }>();
@@ -17,6 +17,8 @@ export const DeptOfficeDetailPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedIssue, setSelectedIssue] = useState<DeptEscalationItem | null>(null);
 
   // Edit modal state
   const [editOpen, setEditOpen] = useState(false);
@@ -105,6 +107,30 @@ export const DeptOfficeDetailPage: React.FC = () => {
 
   const office = data?.office;
   const displayCode = office?.officeId || resolvedId;
+  const q = searchQuery.trim().toLowerCase();
+  const filteredVillages = (office?.villages || []).filter((v) =>
+    q ? v.toLowerCase().includes(q) : true
+  );
+  const filteredIssues = (data?.recentIssues || []).filter((issue) =>
+    q
+      ? `${issue.semanticIssueId} ${issue.category || ""} ${issue.title} ${issue.locationLabel || ""} ${issue.status}`
+          .toLowerCase()
+          .includes(q)
+      : true
+  );
+
+  const handleNudgeSingleIssue = async (issue: DeptEscalationItem) => {
+    if (!office) return;
+    setBusyAction(`nudge:${issue.semanticIssueId}`);
+    try {
+      await v2ApiClient.dept.nudgeEscalation(issue.semanticIssueId);
+      showToast(`Escalation nudge sent to ${office.officeHeadName} for ${issue.semanticIssueId}`);
+    } catch (err) {
+      showToast(err instanceof V2ApiError ? err.message : "Failed to send nudge.");
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   return (
     <DeptStitchLayout
@@ -112,7 +138,9 @@ export const DeptOfficeDetailPage: React.FC = () => {
       breadcrumbParent="Offices & Heads"
       breadcrumbParentTo="/dept/offices"
       breadcrumbCurrent={displayCode}
-      searchPlaceholder="Search offices, heads, IDs..."
+      searchPlaceholder="Filter issues or villages..."
+      searchValue={searchQuery}
+      onSearchChange={setSearchQuery}
       showFooter
     >
       <main className="flex-1 p-4 sm:p-6 max-w-[1200px] w-full mx-auto space-y-6 min-w-0">
@@ -246,7 +274,9 @@ export const DeptOfficeDetailPage: React.FC = () => {
                   </span>
                 </div>
                 <div className="mt-2 font-headline-md text-headline-md text-tertiary tabular-nums">
-                  {`${(data?.stats.slaCompliancePct ?? 0).toFixed(1)}%`}
+                  {(data?.stats.activeIssues ?? 0) === 0 && (data?.stats.slaCompliancePct ?? 0) === 0
+                    ? "—"
+                    : `${(data?.stats.slaCompliancePct ?? 0).toFixed(1)}%`}
                 </div>
               </div>
 
@@ -322,13 +352,13 @@ export const DeptOfficeDetailPage: React.FC = () => {
                       {office.taluka || office.districtCode}
                     </span>
                   </div>
-                  {(office.villages || []).length === 0 ? (
+                  {filteredVillages.length === 0 ? (
                     <p className="font-body-sm text-body-sm text-on-surface-variant">
-                      No specific village tags recorded.
+                      {q ? `No villages match "${searchQuery.trim()}".` : "No specific village tags recorded."}
                     </p>
                   ) : (
                     <div className="flex flex-wrap gap-2">
-                      {(office.villages || []).map((village) => (
+                      {filteredVillages.map((village) => (
                         <span
                           key={village}
                           className="px-2.5 py-1 rounded-md bg-surface-container-lowest border border-outline-variant font-body-sm text-body-sm text-on-surface"
@@ -350,9 +380,11 @@ export const DeptOfficeDetailPage: React.FC = () => {
                       Office-level queue
                     </span>
                   </div>
-                  {(data?.recentIssues || []).length === 0 ? (
+                  {filteredIssues.length === 0 ? (
                     <div className="p-8 text-center font-body-sm text-body-sm text-on-surface-variant">
-                      No issues reported for this office yet.
+                      {q
+                        ? `No office issues match "${searchQuery.trim()}".`
+                        : "No issues reported for this office yet."}
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
@@ -380,7 +412,7 @@ export const DeptOfficeDetailPage: React.FC = () => {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-outline-variant">
-                          {data!.recentIssues.map((issue) => (
+                          {filteredIssues.map((issue) => (
                             <tr
                               key={issue.id}
                               className="hover:bg-surface-container-low/60 transition-colors duration-150"
@@ -398,17 +430,18 @@ export const DeptOfficeDetailPage: React.FC = () => {
                                 {issue.overdueLabel}
                               </td>
                               <td className="px-6 py-3.5">
-                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-error-container text-on-error-container font-label-md text-label-md">
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-surface-container-high text-on-surface font-label-md text-label-md">
                                   {issue.status}
                                 </span>
                               </td>
                               <td className="px-6 py-3.5 text-right">
-                                <Link
-                                  to="/dept/escalations"
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedIssue(issue)}
                                   className="font-label-lg text-label-lg text-primary hover:underline"
                                 >
-                                  Review
-                                </Link>
+                                  Inspect
+                                </button>
                               </td>
                             </tr>
                           ))}
@@ -506,6 +539,69 @@ export const DeptOfficeDetailPage: React.FC = () => {
           </>
         )}
       </main>
+
+      {/* Issue Detail Modal */}
+      {selectedIssue && office && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-inverse-surface/40 backdrop-blur-[1px] p-4">
+          <div className="w-full max-w-lg bg-surface-container-lowest border border-outline-variant rounded-xl shadow-xl p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="font-label-mono text-label-mono text-primary bg-primary-fixed px-2 py-0.5 rounded">
+                  {selectedIssue.semanticIssueId}
+                </span>
+                <h2 className="font-headline-sm text-headline-sm text-on-surface mt-2">
+                  {selectedIssue.category || selectedIssue.title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedIssue(null)}
+                className="p-1 rounded-lg text-on-surface-variant hover:bg-surface-container-low"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-body-sm font-body-sm">
+              <div className="rounded-lg bg-surface-container-low p-3">
+                <div className="font-label-md text-label-md text-on-surface-variant">Status</div>
+                <div className="text-on-surface font-medium mt-0.5">{selectedIssue.status}</div>
+              </div>
+              <div className="rounded-lg bg-surface-container-low p-3">
+                <div className="font-label-md text-label-md text-on-surface-variant">SLA Status</div>
+                <div className="font-label-mono text-label-mono text-error mt-0.5">{selectedIssue.overdueLabel}</div>
+              </div>
+              <div className="col-span-2 rounded-lg bg-surface-container-low p-3">
+                <div className="font-label-md text-label-md text-on-surface-variant">Location</div>
+                <div className="text-on-surface mt-0.5">{selectedIssue.locationLabel || office.officeName}</div>
+              </div>
+              {selectedIssue.createdAt && (
+                <div className="col-span-2 rounded-lg bg-surface-container-low p-3">
+                  <div className="font-label-md text-label-md text-on-surface-variant">Reported At</div>
+                  <div className="font-label-mono text-label-mono text-on-surface mt-0.5">
+                    {new Date(selectedIssue.createdAt).toLocaleString()}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-outline-variant">
+              <Link
+                to="/dept/escalations"
+                className="px-3.5 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant font-label-lg text-label-lg text-on-surface hover:bg-surface-container-low"
+              >
+                Escalation Queue
+              </Link>
+              <button
+                type="button"
+                disabled={busyAction === `nudge:${selectedIssue.semanticIssueId}`}
+                onClick={() => void handleNudgeSingleIssue(selectedIssue)}
+                className="px-4 py-2 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary disabled:opacity-60"
+              >
+                {busyAction === `nudge:${selectedIssue.semanticIssueId}` ? "Sending..." : "Nudge Office Head"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Edit Office Modal */}
       {editOpen && office && (

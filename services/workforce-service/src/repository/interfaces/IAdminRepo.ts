@@ -33,6 +33,9 @@ export interface IAdminRepo {
   /** List offices under a department via GSI-1 (GSI1_PK = DEPT#{dept}#{dist}, SK begins_with OFFICE#). */
   listOfficesByDepartment(deptCode: string, districtCode: string): Promise<OfficeEntity[]>;
 
+  /** List issues under a department via GSI-1 (GSI1_PK = DEPT#{dept}#{dist}). */
+  listIssuesByDepartment?(deptCode: string, districtCode: string): Promise<Array<Record<string, unknown>>>;
+
   /** Query AI audit log entries (PK = AUDIT#AI, SK = {isoTimestamp}#{semanticIssueId}). */
   listAiAudits(filters?: { outcome?: string; q?: string; limit?: number }): Promise<AiAuditEntity[]>;
 

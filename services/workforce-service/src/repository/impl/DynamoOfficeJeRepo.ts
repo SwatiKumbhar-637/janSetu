@@ -57,22 +57,39 @@ export class DynamoOfficeJeRepo implements IOfficeJeRepository {
     const item = metaResp.Item || {};
     const deptCode = String(item.deptCode || officeId.split("_")[0] || "RD");
     const districtCode = String(item.districtCode || officeId.split("_")[1] || "SAN");
+    const rawAreaType = String(item.areaType || item.officeType || "BOTH").toUpperCase();
+    const normalizedAreaType: "URBAN" | "RURAL" | "BOTH" =
+      rawAreaType === "URBAN" || rawAreaType === "WARD"
+        ? "URBAN"
+        : rawAreaType === "RURAL" || rawAreaType === "BLOCK" || rawAreaType === "SUBDIV"
+        ? "RURAL"
+        : "BOTH";
+    const villages =
+      Array.isArray(item.villagesOrCitiesCovered) && item.villagesOrCitiesCovered.length > 0
+        ? item.villagesOrCitiesCovered.map(String)
+        : Array.isArray(item.coveredAreas)
+        ? item.coveredAreas.map(String)
+        : [];
+    const issuesSolved =
+      Array.isArray(item.issuesSolved) && item.issuesSolved.length > 0
+        ? item.issuesSolved.map(String)
+        : Array.isArray(item.categories)
+        ? item.categories.map(String)
+        : [];
 
     return {
       officeId,
-      officeName: String(item.officeName || `${officeId} Civic Office`),
+      officeName: String(item.officeName || item.name || `${officeId} Civic Office`),
       deptCode,
       departmentName: String(item.departmentName || `${deptCode} Department`),
       state: String(item.state || item.stateCode || "Maharashtra (MH)"),
       district: String(item.district || item.districtName || districtCode),
       districtCode,
-      areaType: (item.areaType as "URBAN" | "RURAL" | "BOTH") || "BOTH",
-      officeHeadName: String(item.officeHeadName || "Office Head"),
-      officeHeadUserId: String(item.officeHeadUserId || "OFFICE_HEAD"),
-      villagesOrCitiesCovered: Array.isArray(item.villagesOrCitiesCovered)
-        ? item.villagesOrCitiesCovered
-        : [],
-      issuesSolved: Array.isArray(item.issuesSolved) ? item.issuesSolved : [],
+      areaType: normalizedAreaType,
+      officeHeadName: String(item.officeHeadName || item.headName || "Office Head"),
+      officeHeadUserId: String(item.officeHeadUserId || item.headOfficerId || "OFFICE_HEAD"),
+      villagesOrCitiesCovered: villages,
+      issuesSolved,
       settings: settingsResp.Item
         ? {
             workingHours: String(settingsResp.Item.workingHours || "09:30 - 18:00"),
@@ -100,32 +117,60 @@ export class DynamoOfficeJeRepo implements IOfficeJeRepository {
   }
 
   async listOfficeIssues(officeId: string): Promise<IssueRecord[]> {
-    const resp = await this.docClient.send(
-      new QueryCommand({
-        TableName: this.tableName,
-        IndexName: "GSI-1",
-        KeyConditionExpression: "GSI1_PK = :pk",
-        ExpressionAttributeValues: {
-          ":pk": DynamoKeys.officeGsi1Pk(officeId),
-        },
-      })
-    );
-    const issueItems = (resp.Items || []).filter(
-      (it) =>
-        String(it.PK || "").startsWith("ISSUE#") &&
-        (it.SK === "OFFICE_INDEX" || it.SK === "METADATA")
-    );
+    const normalizedTarget = officeId.replace(/^OFFICE#/, "").trim().toUpperCase();
+    const rawItems: Array<Record<string, unknown>> = [];
+    let lastKey: Record<string, unknown> | undefined;
+    do {
+      const resp = await this.docClient.send(
+        new QueryCommand({
+          TableName: this.tableName,
+          IndexName: "GSI-1",
+          KeyConditionExpression: "GSI1_PK = :pk",
+          ExpressionAttributeValues: {
+            ":pk": DynamoKeys.officeGsi1Pk(officeId),
+          },
+          ExclusiveStartKey: lastKey,
+        })
+      );
+      if (resp.Items) {
+        rawItems.push(...(resp.Items as Array<Record<string, unknown>>));
+      }
+      lastKey = resp.LastEvaluatedKey as Record<string, unknown> | undefined;
+    } while (lastKey);
+
+    const byIssueId = new Map<string, Record<string, unknown>>();
+    for (const it of rawItems) {
+      if (
+        !String(it.PK || "").startsWith("ISSUE#") ||
+        (it.SK !== "OFFICE_INDEX" && it.SK !== "METADATA")
+      ) {
+        continue;
+      }
+      const id = String(it.semanticIssueId || String(it.PK || "").replace(/^ISSUE#/, ""));
+      if (!id) continue;
+      const existing = byIssueId.get(id);
+      if (!existing || it.SK === "METADATA") {
+        byIssueId.set(id, it);
+      }
+    }
+
     const resolved = await Promise.all(
-      issueItems.map(async (it) => {
+      Array.from(byIssueId.values()).map(async (it) => {
         const mapped = this.mapIssue(it);
-        if (!it.reportedAddress && mapped.semanticIssueId) {
+        if ((it.SK === "OFFICE_INDEX" || !it.reportedAddress) && mapped.semanticIssueId) {
           const full = await this.getIssueById(mapped.semanticIssueId);
           if (full) return full;
         }
         return mapped;
       })
     );
-    return resolved;
+
+    return resolved
+      .filter((iss) => {
+        const issOffice = (iss.officeId || "").replace(/^OFFICE#/, "").trim().toUpperCase();
+        return !issOffice || issOffice === normalizedTarget;
+      })
+      .sort((a, b) => Date.parse(b.createdAt || "") - Date.parse(a.createdAt || ""));
   }
 
   async getIssueById(semanticIssueId: string): Promise<IssueRecord | null> {
@@ -232,24 +277,53 @@ export class DynamoOfficeJeRepo implements IOfficeJeRepository {
     actor: string
   ): Promise<void> {
     const now = new Date().toISOString();
+    const existing = await this.getIssueById(semanticIssueId);
+    const districtCode = existing?.districtCode || toOfficeId.split("_")[1] || "SAN";
+    const deptGsi1Pk = DynamoKeys.deptGsi1Pk(targetDeptCode.toUpperCase(), districtCode.toUpperCase());
+
     await this.docClient.send(
-      new UpdateCommand({
-        TableName: this.tableName,
-        Key: { PK: DynamoKeys.issuePk(semanticIssueId), SK: DynamoKeys.metaSk() },
-        UpdateExpression:
-          "SET #st = :st, officeId = :toOff, deptCode = :dept, transferredFromOfficeId = :fromOff, transferReason = :reason, GSI1_PK = :g1pk, GSI1_SK = :g1sk, timeline = list_append(if_not_exists(timeline, :empty), :entry)",
-        ExpressionAttributeNames: { "#st": "status" },
-        ExpressionAttributeValues: {
-          ":st": "TRANSFERRED",
-          ":toOff": toOfficeId,
-          ":dept": targetDeptCode,
-          ":fromOff": fromOfficeId,
-          ":reason": reason,
-          ":g1pk": DynamoKeys.officeGsi1Pk(toOfficeId),
-          ":g1sk": `STATUS#TRANSFERRED#${now}`,
-          ":empty": [],
-          ":entry": [{ status: "TRANSFERRED", actor, timestamp: now, note: reason }],
-        },
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              TableName: this.tableName,
+              Key: { PK: DynamoKeys.issuePk(semanticIssueId), SK: DynamoKeys.metaSk() },
+              UpdateExpression:
+                "SET #st = :st, officeId = :toOff, deptCode = :dept, transferredFromOfficeId = :fromOff, transferReason = :reason, GSI1_PK = :deptGsi1Pk, GSI1_SK = :g1sk, updatedAt = :now, timeline = list_append(if_not_exists(timeline, :empty), :entry)",
+              ExpressionAttributeNames: { "#st": "status" },
+              ExpressionAttributeValues: {
+                ":st": "TRANSFERRED",
+                ":toOff": toOfficeId,
+                ":dept": targetDeptCode.toUpperCase(),
+                ":fromOff": fromOfficeId,
+                ":reason": reason,
+                ":deptGsi1Pk": deptGsi1Pk,
+                ":g1sk": `STATUS#TRANSFERRED#${now}`,
+                ":now": now,
+                ":empty": [],
+                ":entry": [{ status: "TRANSFERRED", actor, timestamp: now, note: reason }],
+              },
+            },
+          },
+          {
+            Put: {
+              TableName: this.tableName,
+              Item: {
+                PK: DynamoKeys.issuePk(semanticIssueId),
+                SK: DynamoKeys.officeIndexSk(),
+                GSI1_PK: DynamoKeys.officeGsi1Pk(toOfficeId),
+                GSI1_SK: `${targetDeptCode.toUpperCase()}#TRANSFERRED#${Math.floor(Date.now() / 1000)}`,
+                entityType: "OFFICE_INDEX",
+                semanticIssueId,
+                deptCode: targetDeptCode.toUpperCase(),
+                districtCode: districtCode.toUpperCase(),
+                officeId: toOfficeId,
+                status: "TRANSFERRED",
+                updatedAt: now,
+              },
+            },
+          },
+        ],
       })
     );
   }
@@ -657,10 +731,26 @@ export class DynamoOfficeJeRepo implements IOfficeJeRepository {
     citizenDisputeDeadline?: string;
     actor: string;
     remarks?: string;
+    deptCode?: string;
+    districtCode?: string;
+    officeId?: string;
   }): Promise<void> {
     const nowEpoch = Math.floor(Date.now() / 1000);
     const nowIso = new Date(nowEpoch * 1000).toISOString();
     const removeClause = params.removeSla ? " REMOVE GSI3_PK, GSI3_SK" : "";
+
+    const auditOutcome =
+      params.result.decision === "CLOSED_AI_VERIFIED"
+        ? "AUTO_CLOSE"
+        : params.result.decision === "PENDING_CITIZEN_VOTE"
+        ? "PENDING_CITIZEN_VOTE"
+        : "AI_FLAG";
+
+    const rawConf =
+      params.result.fixConfidenceScore ??
+      params.result.sceneMatchScore ??
+      0;
+    const normalizedConf = rawConf > 1 ? Number((rawConf / 100).toFixed(3)) : rawConf;
 
     await this.docClient.send(
       new TransactWriteCommand({
@@ -674,6 +764,28 @@ export class DynamoOfficeJeRepo implements IOfficeJeRepository {
                 employeeId: params.actor,
                 timestamp: nowIso,
                 ...params.result,
+              },
+            },
+          },
+          {
+            Put: {
+              TableName: this.tableName,
+              Item: {
+                PK: "AUDIT#AI",
+                SK: `${nowIso}#${params.semanticIssueId}`,
+                entityType: "AI_AUDIT",
+                semanticIssueId: params.semanticIssueId,
+                outcome: auditOutcome,
+                deptCode: params.deptCode,
+                districtCode: params.districtCode,
+                officeId: params.officeId,
+                gate: "AI_4GROUP_PROOF_VERIFICATION",
+                confidence: normalizedConf,
+                modelProvider: "amazon-bedrock",
+                reason:
+                  params.result.reasoning ||
+                  `${params.result.decision} (${params.result.distanceMeters}m from reported site)`,
+                createdAt: nowIso,
               },
             },
           },
@@ -747,23 +859,57 @@ export class DynamoOfficeJeRepo implements IOfficeJeRepository {
   }
 
   private mapIssue(it: Record<string, unknown>): IssueRecord {
+    const rawDeadlineEpoch =
+      it.slaDeadlineEpoch !== undefined
+        ? Number(it.slaDeadlineEpoch)
+        : it.aiDeadlineAt !== undefined
+        ? Number(it.aiDeadlineAt)
+        : undefined;
+    const slaDeadlineAt = it.slaDeadlineAt
+      ? String(it.slaDeadlineAt)
+      : it.aiResolutionDeadline
+      ? String(it.aiResolutionDeadline)
+      : rawDeadlineEpoch
+      ? new Date(rawDeadlineEpoch * 1000).toISOString()
+      : undefined;
+
     return {
       semanticIssueId: String(it.semanticIssueId || String(it.PK || "").replace("ISSUE#", "")),
-      title: it.title ? String(it.title) : undefined,
+      title: it.title ? String(it.title) : it.subcategory ? String(it.subcategory) : undefined,
       description: it.description ? String(it.description) : undefined,
       category: String(it.category || it.subcategory || "POTHOLE"),
       deptCode: String(it.deptCode || "RD"),
       officeId: String(it.officeId || ""),
       officeName: it.officeName ? String(it.officeName) : undefined,
       districtCode: String(it.districtCode || ""),
-      villageOrCity: it.villageOrCity ? String(it.villageOrCity) : undefined,
+      villageOrCity: it.villageOrCity
+        ? String(it.villageOrCity)
+        : it.areaName
+        ? String(it.areaName)
+        : it.reportedAddress
+        ? String(it.reportedAddress)
+        : undefined,
       reportedAddress: it.reportedAddress ? String(it.reportedAddress) : undefined,
       status: String(it.status || "REPORTED"),
-      priority: it.priority ? String(it.priority) : undefined,
+      priority: it.priority ? String(it.priority) : it.severity ? String(it.severity) : undefined,
       executionTrack: it.executionTrack as ExecutionTrack | undefined,
-      beforeImageKey: it.beforeImageKey ? String(it.beforeImageKey) : (it.processedKey ? String(it.processedKey) : undefined),
-      beforeThumbnailKey: it.beforeThumbnailKey ? String(it.beforeThumbnailKey) : undefined,
-      afterImageKey: it.afterImageKey ? String(it.afterImageKey) : (it.afterProcessedKey ? String(it.afterProcessedKey) : undefined),
+      beforeImageKey: it.beforeImageKey
+        ? String(it.beforeImageKey)
+        : it.processedKey
+        ? String(it.processedKey)
+        : undefined,
+      beforeThumbnailKey: it.beforeThumbnailKey
+        ? String(it.beforeThumbnailKey)
+        : it.thumbnailKey
+        ? String(it.thumbnailKey)
+        : it.processedKey
+        ? String(it.processedKey)
+        : undefined,
+      afterImageKey: it.afterImageKey
+        ? String(it.afterImageKey)
+        : it.afterProcessedKey
+        ? String(it.afterProcessedKey)
+        : undefined,
       afterThumbnailKey: it.afterThumbnailKey ? String(it.afterThumbnailKey) : undefined,
       beforeLat: Number(it.beforeLat ?? it.latitude ?? 0),
       beforeLng: Number(it.beforeLng ?? it.longitude ?? 0),
@@ -772,9 +918,14 @@ export class DynamoOfficeJeRepo implements IOfficeJeRepository {
       assignedJeId: it.assignedJeId ? String(it.assignedJeId) : undefined,
       assignedJeName: it.assignedJeName ? String(it.assignedJeName) : undefined,
       assignedAtEpoch: it.assignedAtEpoch !== undefined ? Number(it.assignedAtEpoch) : undefined,
-      slaDeadlineAt: it.slaDeadlineAt ? String(it.slaDeadlineAt) : undefined,
-      slaDeadlineEpoch: it.slaDeadlineEpoch !== undefined ? Number(it.slaDeadlineEpoch) : undefined,
-      supportersCount: it.supportersCount !== undefined ? Number(it.supportersCount) : 1,
+      slaDeadlineAt,
+      slaDeadlineEpoch: rawDeadlineEpoch,
+      supportersCount:
+        it.supportersCount !== undefined
+          ? Number(it.supportersCount)
+          : it.supportCount !== undefined
+          ? Number(it.supportCount)
+          : 1,
       aiVerificationResult: it.aiVerificationResult as AiVerificationResult | undefined,
       timeline: Array.isArray(it.timeline) ? it.timeline : [],
       citizenDisputeDeadline: it.citizenDisputeDeadline ? String(it.citizenDisputeDeadline) : undefined,

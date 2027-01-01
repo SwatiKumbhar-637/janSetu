@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import {
   V2ApiError,
   downloadCsvFile,
@@ -22,6 +23,7 @@ const WHISPER_SHADOW = {
 };
 
 export function AdminReportsSettingsPage() {
+  const location = useLocation();
   const [range, setRange] = useState<"7d" | "30d" | "90d" | "ytd">("30d");
   const [data, setData] = useState<AdminReportsData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -95,6 +97,13 @@ export function AdminReportsSettingsPage() {
     void loadKillSwitch(controller.signal);
     return () => controller.abort();
   }, [loadKillSwitch]);
+
+  useEffect(() => {
+    if (location.hash === "#kill-switch" && !killLoading) {
+      const el = document.getElementById("kill-switch");
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [location.hash, killLoading]);
 
   const handleExportCsv = () => {
     const rows = data?.summaryRows ?? [];

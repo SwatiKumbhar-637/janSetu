@@ -24,6 +24,7 @@ const HEAD_BG_CLASSES = [
 export function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState<"overview" | "ai" | "sla">("overview");
   const [range, setRange] = useState<"7d" | "30d" | "90d">("30d");
+  const [districtFilter, setDistrictFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [data, setData] = useState<AdminDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -57,10 +58,31 @@ export function AdminDashboardPage() {
   }, [loadDashboard]);
 
   const departments = data?.departments ?? [];
+  const districtOptions = Array.from(
+    new Map(
+      departments
+        .filter((d) => d.districtCode)
+        .map((d) => [
+          d.districtCode!.toUpperCase(),
+          d.districtName || d.districtCode!.toUpperCase(),
+        ])
+    ).entries()
+  )
+    .map(([code, label]) => ({ code, label }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+
   const filteredDepts = departments.filter((dept) => {
+    if (
+      districtFilter !== "all" &&
+      (dept.districtCode || "").toUpperCase() !== districtFilter
+    ) {
+      return false;
+    }
     const q = search.toLowerCase().trim();
     if (!q) return true;
-    return `${dept.deptCode} ${dept.deptName} ${dept.headName}`.toLowerCase().includes(q);
+    return `${dept.deptCode} ${dept.deptName} ${dept.headName} ${dept.districtCode || ""} ${dept.districtName || ""}`
+      .toLowerCase()
+      .includes(q);
   });
 
   const slaBars = data?.slaDistribution ?? [];
@@ -282,25 +304,46 @@ export function AdminDashboardPage() {
 
         {/* Middle Row: 65% / 35% Split */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Left (65% -> 8 cols): Departments Performance Overview */}
-          <div className="lg:col-span-8 bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden flex flex-col min-w-0">
+          {/* Left (65% -> 8 cols, or full-width in SLA tab): Departments Performance Overview */}
+          {activeTab !== "ai" && (
+          <div className={`${activeTab === "sla" ? "lg:col-span-12" : "lg:col-span-8"} bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden flex flex-col min-w-0`}>
             <div className="px-4 sm:px-5 py-4 border-b border-outline-variant flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-headline-sm text-headline-sm text-on-surface">
                   Departments Performance Overview
                 </h2>
                 <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
-                  Real-time SLA compliance and autonomous AI resolution across departments
+                  Real-time SLA compliance and autonomous AI resolution across districts &amp; departments
                 </p>
               </div>
-              <span className="font-label-md text-label-md text-on-surface-variant bg-surface-container-low px-2.5 py-1 rounded-full border border-outline-variant shrink-0">
-                {departments.length} Departments
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                {districtOptions.length > 0 && (
+                  <select
+                    aria-label="Filter departments by district"
+                    value={districtFilter}
+                    onChange={(e) => setDistrictFilter(e.target.value)}
+                    className="bg-surface-container-low border border-outline-variant rounded-full px-2.5 py-1 font-label-md text-label-md text-on-surface focus:outline-none focus:border-primary-container cursor-pointer"
+                  >
+                    <option value="all">All Districts ({districtOptions.length})</option>
+                    {districtOptions.map((dist) => (
+                      <option key={dist.code} value={dist.code}>
+                        {dist.label} ({dist.code})
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <span className="font-label-md text-label-md text-on-surface-variant bg-surface-container-low px-2.5 py-1 rounded-full border border-outline-variant">
+                  {filteredDepts.length} Departments
+                </span>
+              </div>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left border-collapse">
+              <table className="w-full min-w-[820px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-outline-variant bg-surface-container-low/60">
+                    <th className="py-2.5 px-4 font-label-md text-label-md text-on-surface-variant">
+                      District
+                    </th>
                     <th className="py-2.5 px-4 font-label-md text-label-md text-on-surface-variant">
                       Dept Code
                     </th>
@@ -328,7 +371,7 @@ export function AdminDashboardPage() {
                   {loading ? (
                     Array.from({ length: 4 }).map((_, idx) => (
                       <tr key={idx} className="animate-pulse">
-                        {Array.from({ length: 7 }).map((__, colIdx) => (
+                        {Array.from({ length: 8 }).map((__, colIdx) => (
                           <td key={colIdx} className="py-3.5 px-4">
                             <div className="h-4 rounded bg-surface-container-high w-full max-w-[120px]" />
                           </td>
@@ -337,13 +380,13 @@ export function AdminDashboardPage() {
                     ))
                   ) : filteredDepts.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-10 px-4 text-center">
+                      <td colSpan={8} className="py-10 px-4 text-center">
                         <p className="font-body-md text-body-md text-on-surface-variant">
-                          {search.trim()
-                            ? `No departments match "${search.trim()}".`
+                          {search.trim() || districtFilter !== "all"
+                            ? "No departments match the current filters."
                             : "No departments onboarded yet."}
                         </p>
-                        {!search.trim() && (
+                        {!search.trim() && districtFilter === "all" && (
                           <Link
                             to="/admin/departments/new"
                             className="inline-flex items-center gap-1.5 mt-3 px-3.5 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md hover:bg-primary transition-colors"
@@ -356,9 +399,14 @@ export function AdminDashboardPage() {
                   ) : (
                     filteredDepts.map((dept, idx) => (
                       <tr
-                        key={dept.deptCode}
+                        key={`${dept.districtCode || "ALL"}:${dept.deptCode}`}
                         className="hover:bg-surface-container-low/60 transition-colors"
                       >
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-surface-container-low border border-outline-variant/70 font-label-md text-label-md text-on-surface">
+                            {dept.districtName || dept.districtCode || "Statewide"}
+                          </span>
+                        </td>
                         <td className="py-3 px-4 font-label-mono text-label-mono text-on-surface-variant whitespace-nowrap">
                           {dept.deptCode}
                         </td>
@@ -414,7 +462,7 @@ export function AdminDashboardPage() {
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           <Link
-                            to={`/admin/departments/${encodeURIComponent(dept.deptCode)}`}
+                            to={`/admin/departments/${encodeURIComponent(dept.deptCode)}${dept.districtCode ? `?districtCode=${encodeURIComponent(dept.districtCode)}` : ""}`}
                             className="font-label-md text-label-md text-primary hover:underline"
                           >
                             View →
@@ -427,9 +475,11 @@ export function AdminDashboardPage() {
               </table>
             </div>
           </div>
+          )}
 
-          {/* Right (35% -> 4 cols): Agentic AI Live Summary */}
-          <div className="lg:col-span-4 bg-surface-container-lowest border border-outline-variant rounded-xl p-5 flex flex-col justify-between min-w-0">
+          {/* Right (35% -> 4 cols, or full-width in AI tab): Agentic AI Live Summary */}
+          {activeTab !== "sla" && (
+          <div className={`${activeTab === "ai" ? "lg:col-span-12" : "lg:col-span-4"} bg-surface-container-lowest border border-outline-variant rounded-xl p-5 flex flex-col justify-between min-w-0`}>
             <div>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -540,9 +590,11 @@ export function AdminDashboardPage() {
               </span>
             </div>
           </div>
+          )}
         </section>
 
         {/* Bottom Row: All Offices SLA Distribution */}
+        {activeTab !== "ai" && (
         <section className="bg-surface-container-lowest border border-outline-variant rounded-xl p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
@@ -608,6 +660,7 @@ export function AdminDashboardPage() {
             </div>
           )}
         </section>
+        )}
       </main>
     </AdminStitchLayout>
   );

@@ -365,7 +365,8 @@ describe("workforce-service dept portal & consumer", () => {
     const metaVals = metaUpdate.ExpressionAttributeValues as Record<string, unknown>;
     assert.equal(metaVals[":deptGsi1Pk"], "DEPT#RD#MUS");
     assert.equal(metaVals[":slaPk"], "SLA#PENDING");
-    assert.equal(metaVals[":slaSk"], 1767000000);
+    assert.equal(metaVals[":slaSkStr"], "1767000000");
+    assert.equal(metaVals[":slaEpoch"], 1767000000);
 
     // 3. Co-transacted OFFICE_INDEX row holding GSI1_PK = OFFICE#RD_MUS_KW
     const officePut = items[2].Put.Item as Record<string, unknown>;
@@ -373,6 +374,7 @@ describe("workforce-service dept portal & consumer", () => {
     assert.equal(officePut.SK, "OFFICE_INDEX");
     assert.equal(officePut.GSI1_PK, "OFFICE#RD_MUS_KW");
     assert.equal(officePut.GSI3_PK, "SLA#PENDING");
+    assert.equal(officePut.GSI3_SK, "1767000000");
     // Ensure non-underscore names are NEVER emitted
     assert.equal("GSI1PK" in officePut, false);
     assert.equal("GSI3PK" in officePut, false);
@@ -583,11 +585,11 @@ describe("workforce-service dept portal & consumer", () => {
     assert.equal(tmap.offices[0].lat, 19.1197);
     assert.equal(tmap.offices[0].lng, 72.8464);
 
-    // Reports return non-empty trend, leaderboard, and compliance metrics
+    // Reports return real (non-fabricated) trend, leaderboard, and compliance metrics
     const reports = await service.getReports(deptHeadRdMus);
     assert.equal(reports.totalOffices, 2);
     assert.equal(reports.leaderboard.length, 2);
-    assert.equal(reports.slaTrend.length, 6);
+    assert.equal(reports.slaTrend.length, 0);
     assert.equal(reports.complianceByAreaType.length, 3);
   });
 });

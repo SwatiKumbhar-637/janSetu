@@ -15,47 +15,11 @@ interface DepCard {
   status: string;
 }
 
-const DEFAULT_WAITING: DepCard[] = [
-  {
-    linkedTicketId: "DEP-WS-0136",
-    parentIssueId: "RD-SAN-0136",
-    requesterOfficeId: "RD_SAN_MIR",
-    blockingOfficeId: "WS_SAN_MIR",
-    blockerReason: "Underground pipe leak preventing road resurfacing",
-    slaPausedAt: "18h",
-    depSlaDeadline: "48h",
-    status: "IN_PROGRESS",
-  },
-  {
-    linkedTicketId: "DEP-PWD-0130",
-    parentIssueId: "RD-SAN-0130",
-    requesterOfficeId: "RD_SAN_MIR",
-    blockingOfficeId: "PWD_SAN_DIV",
-    blockerReason: "Structural clearance required • Paused 1d 4h",
-    slaPausedAt: "1d 4h",
-    depSlaDeadline: "6h",
-    status: "WAITING_ACK",
-  },
-];
-
-const DEFAULT_BLOCKING: DepCard[] = [
-  {
-    linkedTicketId: "DEP-RD-0143",
-    parentIssueId: "ED-SAN-0143",
-    requesterOfficeId: "ED_SAN_MIR",
-    blockingOfficeId: "RD_SAN_MIR",
-    blockerReason: "Asphalt restoration required after underground cable ducting",
-    slaPausedAt: "10h",
-    depSlaDeadline: "14h",
-    status: "WAITING_ACK",
-  },
-];
-
 export const OfficeTransfersPage: React.FC = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<"WAITING" | "BLOCKING">("WAITING");
-  const [waitingList, setWaitingList] = useState<DepCard[]>(isApiConfigured() ? [] : DEFAULT_WAITING);
-  const [blockingList, setBlockingList] = useState<DepCard[]>(isApiConfigured() ? [] : DEFAULT_BLOCKING);
+  const [waitingList, setWaitingList] = useState<DepCard[]>([]);
+  const [blockingList, setBlockingList] = useState<DepCard[]>([]);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {

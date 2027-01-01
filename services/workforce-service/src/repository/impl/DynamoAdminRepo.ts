@@ -202,18 +202,58 @@ export class DynamoAdminRepo implements IAdminRepo {
     districtCode: string
   ): Promise<OfficeEntity[]> {
     const gsi1Pk = DynamoKeys.deptGsi1Pk(deptCode.trim().toUpperCase(), districtCode.trim().toUpperCase());
-    const result = await this.docClient.send(
-      new QueryCommand({
-        TableName: this.tableName,
-        IndexName: GSI1_NAME,
-        KeyConditionExpression: "GSI1_PK = :pk AND begins_with(GSI1_SK, :skPrefix)",
-        ExpressionAttributeValues: {
-          ":pk": gsi1Pk,
-          ":skPrefix": "OFFICE#",
-        },
-      })
-    );
-    return (result.Items ?? []) as OfficeEntity[];
+    const items: OfficeEntity[] = [];
+    let lastKey: Record<string, unknown> | undefined;
+    do {
+      const result = await this.docClient.send(
+        new QueryCommand({
+          TableName: this.tableName,
+          IndexName: GSI1_NAME,
+          KeyConditionExpression: "GSI1_PK = :pk AND begins_with(GSI1_SK, :skPrefix)",
+          ExpressionAttributeValues: {
+            ":pk": gsi1Pk,
+            ":skPrefix": "OFFICE#",
+          },
+          ExclusiveStartKey: lastKey,
+        })
+      );
+      if (result.Items?.length) {
+        items.push(...(result.Items as OfficeEntity[]));
+      }
+      lastKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
+    } while (lastKey);
+    return items;
+  }
+
+  async listIssuesByDepartment(
+    deptCode: string,
+    districtCode: string
+  ): Promise<Array<Record<string, unknown>>> {
+    const gsi1Pk = DynamoKeys.deptGsi1Pk(deptCode.trim().toUpperCase(), districtCode.trim().toUpperCase());
+    const items: Array<Record<string, unknown>> = [];
+    let lastKey: Record<string, unknown> | undefined;
+    do {
+      const result = await this.docClient.send(
+        new QueryCommand({
+          TableName: this.tableName,
+          IndexName: GSI1_NAME,
+          KeyConditionExpression: "GSI1_PK = :pk",
+          ExpressionAttributeValues: {
+            ":pk": gsi1Pk,
+          },
+          ExclusiveStartKey: lastKey,
+        })
+      );
+      for (const raw of (result.Items ?? []) as Array<Record<string, unknown>>) {
+        const pk = String(raw.PK ?? "");
+        const sk = String(raw.SK ?? "");
+        if (pk.startsWith("ISSUE#") && sk === "META") {
+          items.push(raw);
+        }
+      }
+      lastKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
+    } while (lastKey);
+    return items;
   }
 
   async listAiAudits(filters?: {
@@ -237,7 +277,17 @@ export class DynamoAdminRepo implements IAdminRepo {
 
     if (filters?.outcome && filters.outcome.trim()) {
       const target = filters.outcome.trim().toUpperCase();
-      items = items.filter((item) => (item.outcome ?? "").toUpperCase() === target);
+      const aliasMap: Record<string, Set<string>> = {
+        AI_FLAG: new Set(["AI_FLAG", "INSTANT_REJECT", "REJECTED_FAKE", "DUPLICATE_DETECTED"]),
+        AUTO_CLOSE: new Set(["AUTO_CLOSE", "AUTO_VERIFIED", "CLOSED_AI_VERIFIED", "AUTO_APPROVED"]),
+        SOCIAL_ESCALATION: new Set(["SOCIAL_ESCALATION"]),
+        AUTO_ROUTE: new Set(["AUTO_ROUTE", "GIS_EXACT", "AI_GEO_FALLBACK"]),
+      };
+      const allowed = aliasMap[target];
+      items = items.filter((item) => {
+        const out = (item.outcome ?? "").toUpperCase();
+        return allowed ? allowed.has(out) : out === target;
+      });
     }
 
     if (filters?.q && filters.q.trim()) {

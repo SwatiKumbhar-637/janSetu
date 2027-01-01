@@ -23,6 +23,7 @@ export interface DeptScopeQuery {
   deptCode?: string;
   stateCode?: string;
   districtCode?: string;
+  range?: string;
 }
 
 export interface IDeptService {
@@ -41,7 +42,7 @@ export interface IDeptService {
   getOfficeDetail(
     claims: UserClaimsDto,
     officeId: string
-  ): Promise<{ office: OfficeDto; issueCount: number; recentIssues: EscalationItemDto[] }>;
+  ): Promise<{ office: OfficeDto; issueCount: number; slaCompliancePct: number; recentIssues: EscalationItemDto[] }>;
   updateOffice(claims: UserClaimsDto, officeId: string, req: UpdateOfficeReq): Promise<OfficeDto>;
   resendOfficeOtp(claims: UserClaimsDto, officeId: string): Promise<OfficeDto>;
   getEscalations(

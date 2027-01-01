@@ -199,6 +199,7 @@ export function createDeptHandler(
           deptCode: query.deptCode,
           stateCode: query.stateCode,
           districtCode: query.districtCode,
+          range: query.range,
         });
         return finish(200, data, "Department reports fetched");
       }

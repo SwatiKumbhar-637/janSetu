@@ -280,21 +280,23 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-            <div className="relative w-52 xl:w-64 hidden md:block">
-              <span className="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
-                search
-              </span>
-              <input
-                type="text"
-                value={onSearchChange ? searchValue ?? localSearch : localSearch}
-                onChange={(e) => {
-                  setLocalSearch(e.target.value);
-                  onSearchChange?.(e.target.value);
-                }}
-                placeholder={searchPlaceholder}
-                className="w-full pl-9 pr-3 py-1.5 bg-surface border border-outline-variant/70 rounded-lg font-body-sm text-body-sm text-on-surface placeholder:text-on-surface-variant/70 focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
-              />
-            </div>
+            {onSearchChange && (
+              <div className="relative w-52 xl:w-64 hidden md:block">
+                <span className="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                  search
+                </span>
+                <input
+                  type="text"
+                  value={searchValue ?? localSearch}
+                  onChange={(e) => {
+                    setLocalSearch(e.target.value);
+                    onSearchChange(e.target.value);
+                  }}
+                  placeholder={searchPlaceholder}
+                  className="w-full pl-9 pr-3 py-1.5 bg-surface border border-outline-variant/70 rounded-lg font-body-sm text-body-sm text-on-surface placeholder:text-on-surface-variant/70 focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-fixed"
+                />
+              </div>
+            )}
             <button
               type="button"
               aria-label="Notifications"
@@ -340,30 +342,10 @@ export const DeptStitchLayout: React.FC<DeptStitchLayoutProps> = ({
         {showFooter && (
           <footer className="bg-surface-container-lowest border-t border-outline-variant/60 flex flex-col sm:flex-row justify-between items-center gap-2 w-full px-4 sm:px-6 py-4 mt-auto shrink-0">
             <div className="font-body-sm text-body-sm text-on-surface-variant">
-              JanSetu Portal • All Systems Operational
+              JanSetu Department Operations Portal
             </div>
-            <div className="flex items-center gap-5 font-label-md text-label-md">
-              <a
-                href="#privacy"
-                onClick={(e) => e.preventDefault()}
-                className="text-on-surface-variant hover:text-on-surface transition-colors duration-150"
-              >
-                Privacy Policy
-              </a>
-              <a
-                href="#terms"
-                onClick={(e) => e.preventDefault()}
-                className="text-on-surface-variant hover:text-on-surface transition-colors duration-150"
-              >
-                Terms of Service
-              </a>
-              <a
-                href="#support"
-                onClick={(e) => e.preventDefault()}
-                className="text-on-surface-variant hover:text-on-surface transition-colors duration-150"
-              >
-                Support
-              </a>
+            <div className="font-label-md text-label-md text-on-surface-variant">
+              {resolvedDistrictPill}
             </div>
           </footer>
         )}

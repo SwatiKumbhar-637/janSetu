@@ -119,6 +119,8 @@ export interface DepartmentDto {
   headAisId?: string;
   areaType?: string;
   categories?: string[];
+  officesCount?: number;
+  villagesCount?: number;
   status: DepartmentStatus;
   otpStatus: OtpStatus;
   otpResentAt?: string;
@@ -184,12 +186,15 @@ export interface AdminDashboardRes {
   range: string;
   totalDepartments: number;
   activeDepartments: number;
+  totalOffices?: number;
+  villagesCovered?: number;
   fraudQueueCount: number;
   aiAuditCount: number;
   pendingSlaCount: number;
   killSwitchEnabled: boolean;
   aiOutcomeBreakdown: Record<string, number>;
   departmentsByDistrict: Record<string, number>;
+  departments?: DepartmentDto[];
   generatedAt: string;
 }
 

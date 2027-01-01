@@ -142,8 +142,10 @@ export interface IssueSummaryEntity {
   latitude?: number;
   longitude?: number;
   geohash5?: string;
+  createdAt?: string;
   reportedAt?: string;
   updatedAt?: string;
+  aiDeadlineAt?: number;
   slaDeadlineEpoch?: number;
   lastNudgeAt?: string;
   nudgeCount?: number;
@@ -158,6 +160,11 @@ export interface DeptSettingsEntity {
   stateCode: string;
   districtCode: string;
   deptCode: CanonicalDeptCode;
+  firstName?: string;
+  lastName?: string;
+  designation?: string;
+  mobile?: string;
+  totalOfficesCount?: number;
   defaultSlaHours: number;
   unackEscalateHours: number;
   warningEscalateHours: number;
@@ -218,6 +225,10 @@ export interface NudgeEscalationReq {
 }
 
 export interface UpdateDeptSettingsReq {
+  firstName?: string;
+  lastName?: string;
+  designation?: string;
+  mobile?: string;
   defaultSlaHours?: number;
   unackEscalateHours?: number;
   warningEscalateHours?: number;
@@ -275,6 +286,9 @@ export interface EscalationItemDto {
   subcategory: string;
   severity: SeverityLevel;
   status: V3IssueStatus;
+  reportedAddress?: string;
+  areaName?: string;
+  createdAt?: string;
   slaDeadlineEpoch: number;
   escalationLevel: "UNACK_4H" | "WARNING_12H" | "BREACH_24H" | "MONITORING";
   nudgeCount: number;
@@ -371,12 +385,14 @@ export interface IssueReportedEventDetail {
   reportedAddress?: string;
   areaName?: string;
   highwayCode?: string;
+  officeId?: string;
   officeIdHint?: string;
   directoryKeyHint?: string;
   geohash5?: string;
   latitude?: number;
   longitude?: number;
   reportedAt?: string;
+  aiDeadlineAt?: number;
   slaDeadlineEpoch?: number;
 }
 

@@ -224,83 +224,111 @@ export class GeoJsonSpatialRepoImpl implements ISpatialRepo {
     return null;
   }
 
-  async findActiveOfficesInDynamo(
-    deptCode: DepartmentCode,
-    districtCode: string
-  ): Promise<DynamoOfficeEntity[]> {
-    if (!this.ddb || !this.tableName) return [];
-    const resp = await this.ddb.send(
-      new QueryCommand({
-        TableName: this.tableName,
-        IndexName: "GSI-1",
-        KeyConditionExpression: "GSI1_PK = :pk",
-        ExpressionAttributeValues: {
-          ":pk": DynamoKeys.deptGsi1Pk(deptCode, districtCode),
-        },
-      })
-    );
-    const items = (resp.Items || []) as Array<Record<string, unknown>>;
-    return items
-      .filter((it) => String(it.SK || "") === "META" && String(it.status || "ACTIVE") === "ACTIVE")
-      .map((it) => ({
-        officeId: String(it.officeId || "").replace(/^OFFICE#/, ""),
-        deptCode: (it.deptCode as DepartmentCode) || deptCode,
-        officeCode: String(it.officeCode || ""),
-        officeName: String(it.officeName || ""),
-        stateCode: String(it.stateCode || "MH"),
-        districtCode: String(it.districtCode || districtCode),
-        taluka: String(it.taluka || ""),
-        areaType: (it.areaType as "URBAN" | "RURAL" | "BOTH") || "BOTH",
-        villagesOrCitiesCovered: Array.isArray(it.villagesOrCitiesCovered)
-          ? it.villagesOrCitiesCovered.map(String)
-          : [],
-        issuesSolved: Array.isArray(it.issuesSolved) ? it.issuesSolved.map(String) : [],
-        status: String(it.status || "ACTIVE"),
-        officeHeadUserId: it.officeHeadUserId ? String(it.officeHeadUserId) : "",
-        officeHeadName: it.officeHeadName ? String(it.officeHeadName) : "",
-        officeHeadDesignation: it.officeHeadDesignation ? String(it.officeHeadDesignation) : "",
-        deptHeadUserId: it.deptHeadUserId ? String(it.deptHeadUserId) : "",
-        deptHeadName: it.deptHeadName ? String(it.deptHeadName) : "",
-        departmentName: it.departmentName ? String(it.departmentName) : "",
-        socialHandles: Array.isArray(it.socialHandles) ? it.socialHandles.map(String) : [],
-      }));
-  }
+  private mapDynamoOfficeItem(
+    it: Record<string, unknown>,
+    fallbackDeptCode: DepartmentCode,
+    fallbackDistrictCode: string,
+    fallbackOfficeId?: string
+  ): DynamoOfficeEntity {
+    const rawAreaType = String(it.areaType || it.officeType || "BOTH").toUpperCase();
+    const areaType: "URBAN" | "RURAL" | "BOTH" =
+      rawAreaType === "URBAN" || rawAreaType === "WARD"
+        ? "URBAN"
+        : rawAreaType === "RURAL" || rawAreaType === "BLOCK" || rawAreaType === "SUBDIV"
+        ? "RURAL"
+        : "BOTH";
 
-  async findOfficeByIdInDynamo(officeId: string): Promise<DynamoOfficeEntity | null> {
-    if (!this.ddb || !this.tableName) return null;
-    const cleanId = officeId.replace(/^OFFICE#/, "");
-    const resp = await this.ddb.send(
-      new GetCommand({
-        TableName: this.tableName,
-        Key: {
-          PK: DynamoKeys.officeGsi1Pk(cleanId),
-          SK: DynamoKeys.metaSk(),
-        },
-      })
-    );
-    const it = resp.Item as Record<string, unknown> | undefined;
-    if (!it) return null;
-    return {
-      officeId: cleanId,
-      deptCode: (it.deptCode as DepartmentCode) || "RD",
-      officeCode: String(it.officeCode || ""),
-      officeName: String(it.officeName || ""),
-      stateCode: String(it.stateCode || "MH"),
-      districtCode: String(it.districtCode || ""),
-      taluka: String(it.taluka || ""),
-      areaType: (it.areaType as "URBAN" | "RURAL" | "BOTH") || "BOTH",
-      villagesOrCitiesCovered: Array.isArray(it.villagesOrCitiesCovered)
+    const villages =
+      Array.isArray(it.villagesOrCitiesCovered) && it.villagesOrCitiesCovered.length > 0
         ? it.villagesOrCitiesCovered.map(String)
-        : [],
-      issuesSolved: Array.isArray(it.issuesSolved) ? it.issuesSolved.map(String) : [],
+        : Array.isArray(it.coveredAreas)
+        ? it.coveredAreas.map(String)
+        : [];
+
+    const issuesSolved =
+      Array.isArray(it.issuesSolved) && it.issuesSolved.length > 0
+        ? it.issuesSolved.map(String)
+        : Array.isArray(it.categories)
+        ? it.categories.map(String)
+        : [];
+
+    return {
+      officeId: String(it.officeId || fallbackOfficeId || "").replace(/^OFFICE#/, ""),
+      deptCode: (it.deptCode as DepartmentCode) || fallbackDeptCode,
+      officeCode: String(it.officeCode || ""),
+      officeName: String(it.officeName || it.name || ""),
+      stateCode: String(it.stateCode || "MH"),
+      districtCode: String(it.districtCode || fallbackDistrictCode),
+      taluka: String(it.taluka || ""),
+      areaType,
+      villagesOrCitiesCovered: villages,
+      issuesSolved,
       status: String(it.status || "ACTIVE"),
-      officeHeadUserId: it.officeHeadUserId ? String(it.officeHeadUserId) : "",
-      officeHeadName: it.officeHeadName ? String(it.officeHeadName) : "",
-      officeHeadDesignation: it.officeHeadDesignation ? String(it.officeHeadDesignation) : "",
+      officeHeadUserId: String(it.officeHeadUserId || it.headOfficerId || ""),
+      officeHeadName: String(it.officeHeadName || it.headName || ""),
+      officeHeadDesignation: String(it.officeHeadDesignation || it.headDesignation || ""),
       deptHeadUserId: it.deptHeadUserId ? String(it.deptHeadUserId) : "",
       deptHeadName: it.deptHeadName ? String(it.deptHeadName) : "",
       departmentName: it.departmentName ? String(it.departmentName) : "",
       socialHandles: Array.isArray(it.socialHandles) ? it.socialHandles.map(String) : [],
     };
+  }
+
+  async findActiveOfficesInDynamo(
+    deptCode: DepartmentCode,
+    districtCode: string
+  ): Promise<DynamoOfficeEntity[]> {
+    if (!this.ddb || !this.tableName) return [];
+    const items: Array<Record<string, unknown>> = [];
+    let lastKey: Record<string, unknown> | undefined;
+    do {
+      const resp = await this.ddb.send(
+        new QueryCommand({
+          TableName: this.tableName,
+          IndexName: "GSI-1",
+          KeyConditionExpression: "GSI1_PK = :pk AND begins_with(GSI1_SK, :skPrefix)",
+          ExpressionAttributeValues: {
+            ":pk": DynamoKeys.deptGsi1Pk(deptCode, districtCode),
+            ":skPrefix": "OFFICE#",
+          },
+          ExclusiveStartKey: lastKey,
+        })
+      );
+      if (resp.Items) {
+        items.push(...(resp.Items as Array<Record<string, unknown>>));
+      }
+      lastKey = resp.LastEvaluatedKey as Record<string, unknown> | undefined;
+    } while (lastKey);
+
+    return items
+      .filter(
+        (it) =>
+          (String(it.SK || "") === "META" || String(it.SK || "") === "METADATA") &&
+          String(it.status || "ACTIVE").toUpperCase() === "ACTIVE"
+      )
+      .map((it) => this.mapDynamoOfficeItem(it, deptCode, districtCode));
+  }
+
+  async findOfficeByIdInDynamo(officeId: string): Promise<DynamoOfficeEntity | null> {
+    if (!this.ddb || !this.tableName) return null;
+    const cleanId = officeId.replace(/^OFFICE#/, "");
+    const pk = DynamoKeys.officeGsi1Pk(cleanId);
+
+    // DeptService stores offices with SK = "META"; fall back to "METADATA" for legacy seeded rows
+    let it: Record<string, unknown> | undefined;
+    for (const sk of ["META", DynamoKeys.metaSk()]) {
+      const resp = await this.ddb.send(
+        new GetCommand({
+          TableName: this.tableName,
+          Key: { PK: pk, SK: sk },
+        })
+      );
+      if (resp.Item) {
+        it = resp.Item as Record<string, unknown>;
+        break;
+      }
+    }
+    if (!it) return null;
+    return this.mapDynamoOfficeItem(it, "RD", "", cleanId);
   }
 }

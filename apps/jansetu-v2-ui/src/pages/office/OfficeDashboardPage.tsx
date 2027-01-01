@@ -38,16 +38,16 @@ export const OfficeDashboardPage: React.FC = () => {
   };
 
   const kpis = liveData?.kpis || {
-    openReported: 12,
-    inProgress: 9,
-    aiClosed30d: 48,
-    pendingVoteDispute: 3,
-    slaBreachRisk: 2,
+    openReported: 0,
+    inProgress: 0,
+    aiClosed30d: 0,
+    pendingVoteDispute: 0,
+    slaBreachRisk: 0,
   };
 
   const profileLabel = liveData?.office?.officeHeadName
     ? `${liveData.office.officeHeadName} • Office Head`
-    : "Pravin Shinde • BDO - Office Head";
+    : "Office Head";
 
   return (
     <OfficeStitchLayout
@@ -82,7 +82,7 @@ export const OfficeDashboardPage: React.FC = () => {
               <span className="font-headline text-headline-lg text-on-surface tabular-nums">
                 {kpis.openReported}
               </span>
-              <span className="font-label text-label-md text-primary">+2 today</span>
+              <span className="font-label text-label-md text-on-surface-variant">Live queue</span>
             </div>
           </article>
 
@@ -249,127 +249,11 @@ export const OfficeDashboardPage: React.FC = () => {
                       ))
                     )
                   ) : (
-                    <>
-                  <tr className="hover:bg-surface-container-low transition-colors duration-state-change">
-                    <td className="px-4 py-3 font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
-                      RD-SAN-0142
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface">Pothole</td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      Budhagaon CT
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      Routine
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center rounded-full bg-primary-container px-2.5 py-0.5 font-label text-label-sm text-on-primary-container">
-                        REPORTED
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface tabular-nums whitespace-nowrap">
-                      4h 15m
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => navigate("/office/issues/RD-SAN-0142")}
-                        className="rounded border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-label text-label-md text-on-surface hover:bg-surface-container-low"
-                      >
-                        Acknowledge
-                      </button>
-                    </td>
-                  </tr>
-
-                  <tr className="hover:bg-surface-container-low transition-colors duration-state-change">
-                    <td className="px-4 py-3 font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
-                      RD-SAN-0139
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface">Culvert</td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      Kupwad
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      DLP
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center rounded-full bg-ai-info-container px-2.5 py-0.5 font-label text-label-sm text-on-ai-info-container">
-                        WORK_ASSIGNED
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface tabular-nums whitespace-nowrap">
-                      1d 6h
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => navigate("/office/issues/RD-SAN-0139")}
-                        className="rounded bg-primary px-3 py-1.5 font-label text-label-md text-on-primary hover:opacity-95"
-                      >
-                        Assign JE
-                      </button>
-                    </td>
-                  </tr>
-
-                  <tr className="hover:bg-surface-container-low transition-colors duration-state-change">
-                    <td className="px-4 py-3 font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
-                      RD-SAN-0136
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface">Drainage</td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      Miraj Rural
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      Estimate
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center rounded-full bg-warning-container px-2.5 py-0.5 font-label text-label-sm text-on-warning-container">
-                        BLOCKED_DEPENDENCY
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface tabular-nums whitespace-nowrap">
-                      14h 30m
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => navigate("/office/issues/RD-SAN-0136")}
-                        className="rounded border border-outline-variant bg-surface-container-lowest px-3 py-1.5 font-label text-label-md text-on-surface hover:bg-surface-container-low"
-                      >
-                        Acknowledge
-                      </button>
-                    </td>
-                  </tr>
-
-                  <tr className="hover:bg-surface-container-low transition-colors duration-state-change">
-                    <td className="px-4 py-3 font-mono text-mono-md text-on-surface tabular-nums whitespace-nowrap">
-                      RD-SAN-0131
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface">Pothole</td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      Kupwad
-                    </td>
-                    <td className="px-4 py-3 font-body text-body-md text-on-surface-variant">
-                      Routine
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center rounded-full bg-error-container px-2.5 py-0.5 font-label text-label-sm text-on-error-container">
-                        AI_REJECTED
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-label text-label-lg text-error tabular-nums whitespace-nowrap">
-                      1h 50m
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => navigate("/office/issues/RD-SAN-0131")}
-                        className="rounded bg-primary px-3 py-1.5 font-label text-label-md text-on-primary hover:opacity-95"
-                      >
-                        Assign JE
-                      </button>
-                    </td>
-                  </tr>
-                    </>
+                    <tr>
+                      <td colSpan={7} className="px-4 py-8 text-center font-body text-body-md text-on-surface-variant">
+                        Loading live priority queue...
+                      </td>
+                    </tr>
                   )}
                 </tbody>
               </table>

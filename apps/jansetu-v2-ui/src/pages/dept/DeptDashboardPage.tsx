@@ -25,8 +25,8 @@ const AVATAR_CLASSES = [
 
 export const DeptDashboardPage: React.FC = () => {
   const navigate = useNavigate();
-  const [activeSubTab, setActiveSubTab] = useState<"overview" | "onboarding" | "sla">("overview");
   const [range, setRange] = useState<"7d" | "30d" | "90d">("30d");
+  const [searchQuery, setSearchQuery] = useState("");
   const [data, setData] = useState<DeptDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -84,22 +84,49 @@ export const DeptDashboardPage: React.FC = () => {
   const pendingCount = Math.max(0, onboardingTotal - onboardingVerified);
 
   const rangeLabel = range === "7d" ? "Last 7 Days" : range === "90d" ? "Last 90 Days" : "Last 30 Days";
+  const q = searchQuery.trim().toLowerCase();
+  const filteredOffices = (data?.offices || []).filter((office) =>
+    q
+      ? `${office.officeId} ${office.officeCode} ${office.officeName} ${office.officeHeadName} ${office.areaType}`
+          .toLowerCase()
+          .includes(q)
+      : true
+  );
 
   const subHeader = (
-    <div className="bg-surface-container-lowest border-b border-outline-variant/60 px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2">
-      <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto">
-        <button
-          type="button"
-          onClick={() => setActiveSubTab("overview")}
-          className={`py-3 border-b-2 font-label-lg text-label-lg whitespace-nowrap transition-colors ${
-            activeSubTab === "overview"
-              ? "border-primary-container text-primary-container"
-              : "border-transparent text-on-surface-variant hover:text-on-surface"
-          }`}
-        >
-          Overview
-        </button>
+    <div className="bg-surface-container-lowest border-b border-outline-variant/60 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        <span className="font-label-md text-label-md text-on-surface-variant">Time Range:</span>
+        <div className="inline-flex rounded-lg border border-outline-variant/70 bg-surface-container-low p-0.5">
+          {(
+            [
+              ["7d", "7D"],
+              ["30d", "30D"],
+              ["90d", "90D"],
+            ] as const
+          ).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => setRange(val)}
+              className={`px-2.5 py-1 rounded-md font-label-md text-label-md transition-colors ${
+                range === val
+                  ? "bg-surface-container-lowest text-primary shadow-sm"
+                  : "text-on-surface-variant hover:text-on-surface"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
+      <Link
+        to="/dept/offices/new"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md hover:bg-primary transition-colors"
+      >
+        <span className="material-symbols-outlined text-[16px]">add</span>
+        <span>Add New Office</span>
+      </Link>
     </div>
   );
 
@@ -112,6 +139,8 @@ export const DeptDashboardPage: React.FC = () => {
       officesCount={data?.badges?.officesCount ?? data?.kpis.totalOffices}
       escalationsCount={data?.badges?.escalationsCount ?? data?.kpis.escalatedCount}
       searchPlaceholder="Search offices, heads, codes..."
+      searchValue={searchQuery}
+      onSearchChange={setSearchQuery}
       subHeader={subHeader}
     >
       <main className="p-4 sm:p-6 space-y-4 flex-1 min-w-0">
@@ -257,30 +286,27 @@ export const DeptDashboardPage: React.FC = () => {
                     <div key={idx} className="h-11 bg-surface-container-low rounded-lg animate-pulse" />
                   ))}
                 </div>
-              ) : !data || data.offices.length === 0 ? (
+              ) : !data || filteredOffices.length === 0 ? (
                 <div className="p-10 text-center space-y-3">
                   <p className="font-body-md text-body-md text-on-surface-variant">
-                    No offices have been onboarded under this department yet.
+                    {q
+                      ? `No offices match "${searchQuery.trim()}".`
+                      : "No offices have been onboarded under this department yet."}
                   </p>
-                  <Link
-                    to="/dept/offices/new"
-                    className="inline-flex items-center px-3.5 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors"
-                  >
-                    + Add New Office
-                  </Link>
+                  {!q && (
+                    <Link
+                      to="/dept/offices/new"
+                      className="inline-flex items-center px-3.5 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-primary transition-colors"
+                    >
+                      + Add New Office
+                    </Link>
+                  )}
                 </div>
               ) : (
-                <table className="w-full min-w-[700px] text-left border-collapse">
+                <table className="w-full min-w-[660px] text-left border-collapse">
                   <thead>
                     <tr className="border-b border-outline-variant/50 bg-surface-container-low/50">
-                      <th className="py-2.5 pl-5 pr-2 w-8">
-                        <input
-                          type="checkbox"
-                          aria-label="Select all offices"
-                          className="w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-primary-fixed"
-                        />
-                      </th>
-                      <th className="py-2.5 px-3 font-label-md text-label-md text-on-surface-variant">
+                      <th className="py-2.5 pl-5 pr-3 font-label-md text-label-md text-on-surface-variant">
                         Office Code
                       </th>
                       <th className="py-2.5 px-3 font-label-md text-label-md text-on-surface-variant">
@@ -304,7 +330,7 @@ export const DeptDashboardPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline-variant/40">
-                    {data.offices.map((office, idx) => {
+                    {filteredOffices.map((office, idx) => {
                       const isPending =
                         office.status === "PENDING_OTP" || office.status === "INVITED";
                       return (
@@ -312,14 +338,7 @@ export const DeptDashboardPage: React.FC = () => {
                           key={office.officeId}
                           className="hover:bg-surface-container-low/50 transition-colors"
                         >
-                          <td className="py-3 pl-5 pr-2">
-                            <input
-                              type="checkbox"
-                              aria-label={`Select ${office.officeName}`}
-                              className="w-4 h-4 rounded border-outline-variant text-primary-container focus:ring-primary-fixed"
-                            />
-                          </td>
-                          <td className="py-3 px-3 font-label-mono text-label-mono text-on-surface">
+                          <td className="py-3 pl-5 pr-3 font-label-mono text-label-mono text-on-surface">
                             {office.officeId}
                           </td>
                           <td className="py-3 px-3 font-label-lg text-label-lg text-on-surface">

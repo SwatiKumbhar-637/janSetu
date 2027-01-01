@@ -19,8 +19,8 @@ const FILL_ICON: React.CSSProperties = {
  */
 export const JELoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const [employeeId, setEmployeeId] = useState("MH-SAN-JE-042");
-  const [pin, setPin] = useState("1234");
+  const [employeeId, setEmployeeId] = useState("");
+  const [pin, setPin] = useState("");
   const [showPin, setShowPin] = useState(false);
   const [gpsEnabled, setGpsEnabled] = useState(true);
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -61,11 +61,11 @@ export const JELoginPage: React.FC = () => {
               JanSetu Field JE
             </h1>
             <p className="text-[12px] leading-[16px] font-normal text-[#475569]">
-              Miraj Block Panchayat Samiti • Roads Cell
+              Field Operations &amp; Geo-Verified Proof Portal
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DBEAFE] px-3 py-1 font-mono text-[12px] leading-[16px] tracking-[0.1px] font-medium text-[#1E40AF]">
-            <span>RD_SAN_MIR • SANGLI (MH)</span>
+            <span>FIELD_JE • LIVE SYNC</span>
           </span>
         </header>
 
@@ -210,11 +210,7 @@ export const JELoginPage: React.FC = () => {
             </span>
           </div>
           <p className="text-[12px] leading-[16px] font-normal text-[#475569]">
-            Need access? Contact BDO Office Control (
-            <span className="font-mono text-[12px] leading-[16px] tracking-[0.1px] font-medium">
-              RD_SAN_MIR
-            </span>
-            )
+            Need access? Contact your assigned Office Head.
           </p>
         </footer>
       </div>
@@ -237,9 +233,9 @@ export const JEHomePage: React.FC = () => {
     status: string;
     slaDeadlineAt?: string;
   }> | null>(null);
-  const [stats, setStats] = useState({ assigned: 5, dueToday: 2 });
-  const [officerName, setOfficerName] = useState("Amit Kulkarni");
-  const [officerMeta, setOfficerMeta] = useState("RD_SAN_MIR • MH-SAN-JE-042");
+  const [stats, setStats] = useState({ assigned: 0, dueToday: 0 });
+  const [officerName, setOfficerName] = useState("Field Officer");
+  const [officerMeta, setOfficerMeta] = useState("Loading profile...");
 
   useEffect(() => {
     if (!isApiConfigured()) return;
@@ -253,7 +249,7 @@ export const JEHomePage: React.FC = () => {
         const off = (profRes as { officer?: { fullName?: string; officeId?: string; employeeId?: string } }).officer;
         if (off?.fullName) {
           setOfficerName(off.fullName);
-          setOfficerMeta(`${off.officeId || "RD_SAN_MIR"} • ${off.employeeId || ""}`);
+          setOfficerMeta([off.officeId, off.employeeId].filter(Boolean).join(" • "));
         }
       })
       .catch(() => {
@@ -262,7 +258,7 @@ export const JEHomePage: React.FC = () => {
   }, [activeFilter]);
 
   const filters = [
-    { id: "ALL", label: `All${liveTasks ? ` (${liveTasks.length})` : " (5)"}` },
+    { id: "ALL", label: `All${liveTasks ? ` (${liveTasks.length})` : ""}` },
     { id: "URGENT", label: "Urgent" },
     { id: "IN_PROGRESS", label: "In Progress" },
     { id: "NEEDS_RETAKE", label: "Needs Retake" },
@@ -402,89 +398,9 @@ export const JEHomePage: React.FC = () => {
                 ))
               )
             ) : (
-              <>
-            {/* Task 1 */}
-            <article className="rounded-lg border border-[#E2E8F0] bg-white p-4 flex flex-col gap-3">
-              <header className="flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">
-                    RD-SAN-0142 • Deep Pothole
-                  </h2>
-                  <p className="text-[12px] leading-[16px] font-normal text-[#475569]">
-                    Budhagaon (CT) • 1.2 km away
-                  </p>
-                </div>
-                <span className="shrink-0 inline-flex items-center rounded-full bg-[#FEE2E2] px-2.5 py-0.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#991B1B] tabular-nums">
-                  <span>4h 15m SLA</span>
-                </span>
-              </header>
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center rounded bg-[#F1F5F9] px-2 py-0.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#334155]">
-                  <span>Track A: Routine O&amp;M</span>
-                </span>
+              <div className="rounded-lg border border-[#E2E8F0] bg-white p-6 text-center text-[13px] text-[#475569]">
+                Loading assigned tasks...
               </div>
-              <footer className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigate("/je/task")}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-[#0F172A]"
-                >
-                  <span
-                    className="material-symbols-outlined text-[16px]"
-                    aria-hidden="true"
-                  >
-                    directions
-                  </span>
-                  <span>Navigate</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate("/je/task")}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded bg-[#2563EB] px-3 py-2 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-white"
-                >
-                  <span
-                    className="material-symbols-outlined text-[16px]"
-                    aria-hidden="true"
-                  >
-                    photo_camera
-                  </span>
-                  <span>Start / Upload</span>
-                </button>
-              </footer>
-            </article>
-
-            {/* Task 3 */}
-            <article className="rounded-lg border border-[#E2E8F0] bg-white p-4 flex flex-col gap-3">
-              <header className="flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="text-[14px] leading-[20px] font-semibold text-[#0F172A]">
-                    RD-SAN-0139 • Culvert Crack
-                  </h2>
-                  <p className="text-[12px] leading-[16px] font-normal text-[#475569]">
-                    Kupwad • 2.4 km away
-                  </p>
-                </div>
-                <span className="shrink-0 inline-flex items-center rounded bg-[#F1F5F9] px-2 py-0.5 text-[12px] leading-[14px] tracking-[0.2px] font-semibold text-[#334155]">
-                  <span>Track B: DLP Warranty</span>
-                </span>
-              </header>
-              <footer className="flex items-center">
-                <button
-                  type="button"
-                  onClick={() => navigate("/je/task")}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] leading-[16px] tracking-[0.1px] font-medium text-[#0F172A]"
-                >
-                  <span
-                    className="material-symbols-outlined text-[16px]"
-                    aria-hidden="true"
-                  >
-                    visibility
-                  </span>
-                  <span>Inspect Site</span>
-                </button>
-              </footer>
-            </article>
-              </>
             )}
           </section>
         </main>
@@ -563,7 +479,7 @@ export const JEHomePage: React.FC = () => {
  */
 export const JETaskDetailPage: React.FC = () => {
   const navigate = useNavigate();
-  const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "RD-SAN-0142";
+  const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "";
   const [track, setTrack] = useState<"A" | "B" | "C">("A");
   const [activeTab, setActiveTab] = useState<"updates" | "history">("updates");
   const [updateStatus, setUpdateStatus] = useState("WORK_IN_PROGRESS");
@@ -1147,7 +1063,7 @@ export const JECameraCapturePage: React.FC = () => {
   const navigate = useNavigate();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "RD-SAN-0142";
+  const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "";
   const beforePhotoRef = localStorage.getItem("jansetu_je_before_photo") || "";
   const [taskMetaState, setTaskMetaState] = useState<{
     category?: string;
@@ -1494,7 +1410,7 @@ export const JEAiCheckPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [verifyRes, setVerifyRes] = useState<JeSubmitProofRes | null>(null);
-  const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "RD-SAN-0142";
+  const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "";
   const capturedDataUrl = localStorage.getItem("jansetu_je_captured_after") || "";
   const capturedTime = localStorage.getItem("jansetu_je_captured_time") || "Live";
   const taskMeta = (() => {
@@ -2151,7 +2067,7 @@ export const JEReportSpamPage: React.FC = () => {
   const navigate = useNavigate();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "RD-SAN-0142";
+  const activeIssueId = localStorage.getItem("jansetu_je_active_issue") || "";
   const beforePhotoUrl = localStorage.getItem("jansetu_je_before_photo") || "";
   const taskMeta = (() => {
     try {

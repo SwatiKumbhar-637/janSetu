@@ -286,6 +286,9 @@ export class JeServiceImpl {
       citizenDisputeDeadline,
       actor: employeeId,
       remarks: body.remarks,
+      deptCode: issue.deptCode,
+      districtCode: (issue as unknown as { districtCode?: string }).districtCode,
+      officeId: issue.officeId || officeId,
     });
 
     if (aiResult.decision === "CLOSED_AI_VERIFIED") {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   V2ApiError,
@@ -19,13 +19,26 @@ const COVERAGE_BADGE: Record<AdminDepartmentAreaType, string> = {
   RURAL: "bg-surface-container-high text-on-surface-variant",
 };
 
+function getRowKey(row: Pick<AdminDepartmentSummary, "districtCode" | "deptCode">): string {
+  return `${(row.districtCode || "ALL").toUpperCase()}:${row.deptCode.toUpperCase()}`;
+}
+
+function getDistrictLabel(row: Pick<AdminDepartmentSummary, "districtCode" | "districtName">): string {
+  if (row.districtName) return row.districtName;
+  if (row.districtCode) return row.districtCode;
+  return "Statewide";
+}
+
 export function AdminDepartmentsPage() {
   const [activeTab, setActiveTab] = useState<"all" | "active" | "pending">("all");
   const [areaFilter, setAreaFilter] = useState<"all" | AdminDepartmentAreaType>("all");
+  const [districtFilter, setDistrictFilter] = useState<string>("all");
+  const [groupByDistrict, setGroupByDistrict] = useState<boolean>(true);
+  const [knownDistricts, setKnownDistricts] = useState<Array<{ code: string; label: string }>>([]);
   const [search, setSearch] = useState("");
-  const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
-  const [resentCode, setResentCode] = useState<string | null>(null);
-  const [resendingCode, setResendingCode] = useState<string | null>(null);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [resentKey, setResentKey] = useState<string | null>(null);
+  const [resendingKey, setResendingKey] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const [data, setData] = useState<AdminDepartmentsListData | null>(null);
@@ -46,11 +59,24 @@ export function AdminDepartmentsPage() {
         {
           status: statusParam,
           areaType: areaFilter !== "all" ? areaFilter : undefined,
+          districtCode: districtFilter !== "all" ? districtFilter : undefined,
           q: search.trim() || undefined,
         },
         signal
       );
       setData(res);
+      setKnownDistricts((prev) => {
+        const map = new Map(prev.map((d) => [d.code, d.label]));
+        for (const dept of res.departments) {
+          if (dept.districtCode) {
+            const code = dept.districtCode.toUpperCase();
+            map.set(code, dept.districtName || map.get(code) || code);
+          }
+        }
+        return Array.from(map.entries())
+          .map(([code, label]) => ({ code, label }))
+          .sort((a, b) => a.label.localeCompare(b.label));
+      });
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
       setError(
@@ -61,7 +87,7 @@ export function AdminDepartmentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeTab, areaFilter, search]);
+  }, [activeTab, areaFilter, districtFilter, search]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -74,27 +100,94 @@ export function AdminDepartmentsPage() {
     };
   }, [loadDepartments]);
 
-  const allRows = data?.departments ?? [];
-  const activeRows = allRows.filter((d) => d.status === "ACTIVE");
-  const pendingRows = allRows.filter(
-    (d) => d.status === "PENDING_OTP" || d.status === "INVITED"
+  const allRows = useMemo(() => {
+    const raw = data?.departments ?? [];
+    const needle = search.trim().toLowerCase();
+    return raw.filter((d) => {
+      if (
+        districtFilter !== "all" &&
+        (d.districtCode || "").toUpperCase() !== districtFilter.toUpperCase()
+      ) {
+        return false;
+      }
+      if (
+        areaFilter !== "all" &&
+        (d.areaType || "BOTH").toUpperCase() !== areaFilter.toUpperCase()
+      ) {
+        return false;
+      }
+      if (needle) {
+        const haystack = [
+          d.deptCode,
+          d.deptName,
+          d.districtCode,
+          d.districtName,
+          d.headName,
+          d.headEmail,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(needle)) return false;
+      }
+      return true;
+    });
+  }, [areaFilter, data?.departments, districtFilter, search]);
+  const activeRows = useMemo(
+    () => allRows.filter((d) => d.status === "ACTIVE"),
+    [allRows]
+  );
+  const pendingRows = useMemo(
+    () => allRows.filter((d) => d.status === "PENDING_OTP" || d.status === "INVITED"),
+    [allRows]
   );
 
-  const toggleSelect = (code: string) => {
-    setSelectedCodes((prev) =>
-      prev.includes(code) ? prev.filter((item) => item !== code) : [...prev, code]
+  const groupedByDistrict = useMemo(() => {
+    const groups = new Map<
+      string,
+      { districtCode: string; districtLabel: string; active: AdminDepartmentSummary[]; pending: AdminDepartmentSummary[] }
+    >();
+    const filteredByTab =
+      activeTab === "active"
+        ? activeRows
+        : activeTab === "pending"
+        ? pendingRows
+        : allRows;
+
+    for (const row of filteredByTab) {
+      const code = (row.districtCode || "STATEWIDE").toUpperCase();
+      const label = getDistrictLabel(row);
+      const existing = groups.get(code) ?? {
+        districtCode: code,
+        districtLabel: label,
+        active: [],
+        pending: [],
+      };
+      if (row.status === "ACTIVE") {
+        existing.active.push(row);
+      } else {
+        existing.pending.push(row);
+      }
+      groups.set(code, existing);
+    }
+    return Array.from(groups.values()).sort((a, b) =>
+      a.districtLabel.localeCompare(b.districtLabel)
+    );
+  }, [activeRows, activeTab, allRows, pendingRows]);
+
+  const toggleSelect = (key: string) => {
+    setSelectedKeys((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
     );
   };
 
-  const toggleSelectAllActive = () => {
-    const allActiveCodes = activeRows.map((d) => d.deptCode);
-    const allSelected =
-      allActiveCodes.length > 0 &&
-      allActiveCodes.every((c) => selectedCodes.includes(c));
+  const toggleSelectAll = (rows: AdminDepartmentSummary[]) => {
+    const keys = rows.map(getRowKey);
+    const allSelected = keys.length > 0 && keys.every((k) => selectedKeys.includes(k));
     if (allSelected) {
-      setSelectedCodes((prev) => prev.filter((c) => !allActiveCodes.includes(c)));
+      setSelectedKeys((prev) => prev.filter((k) => !keys.includes(k)));
     } else {
-      setSelectedCodes((prev) => Array.from(new Set([...prev, ...allActiveCodes])));
+      setSelectedKeys((prev) => Array.from(new Set([...prev, ...keys])));
     }
   };
 
@@ -103,39 +196,44 @@ export function AdminDepartmentsPage() {
     window.setTimeout(() => setToast(null), 2600);
   };
 
-  const handleResendOtp = async (deptCode: string, districtCode?: string) => {
-    setResendingCode(deptCode);
+  const handleResendOtp = async (row: AdminDepartmentSummary) => {
+    const key = getRowKey(row);
+    setResendingKey(key);
     setError(null);
     try {
-      const res = await v2ApiClient.admin.resendDepartmentOtp(deptCode, districtCode);
-      setResentCode(deptCode);
+      const res = await v2ApiClient.admin.resendDepartmentOtp(row.deptCode, row.districtCode);
+      setResentKey(key);
       showToast(
-        `OTP invite resent for ${deptCode}${res.email ? ` (${res.email})` : ""}.`
+        `OTP invite resent for ${row.deptCode} (${getDistrictLabel(row)})${res.email ? ` — ${res.email}` : ""}.`
       );
-      window.setTimeout(() => setResentCode(null), 2600);
+      window.setTimeout(() => setResentKey(null), 2600);
     } catch (err) {
       setError(
         err instanceof V2ApiError
           ? err.message
-          : `Failed to resend OTP for ${deptCode}.`
+          : `Failed to resend OTP for ${row.deptCode}.`
       );
     } finally {
-      setResendingCode(null);
+      setResendingKey(null);
     }
   };
 
   const handleExportCsv = () => {
     const exportRows =
-      selectedCodes.length > 0
-        ? allRows.filter((r) => selectedCodes.includes(r.deptCode))
+      selectedKeys.length > 0
+        ? allRows.filter((r) => selectedKeys.includes(getRowKey(r)))
         : allRows;
     if (exportRows.length === 0) {
       showToast("No department rows to export.");
       return;
     }
     downloadCsvFile(
-      "jansetu-departments.csv",
+      districtFilter !== "all"
+        ? `jansetu-departments-${districtFilter.toLowerCase()}.csv`
+        : "jansetu-departments.csv",
       [
+        "District Code",
+        "District",
         "Dept Code",
         "Department Name",
         "Offices",
@@ -147,6 +245,8 @@ export function AdminDepartmentsPage() {
         "Status",
       ],
       exportRows.map((r) => [
+        r.districtCode || "",
+        getDistrictLabel(r),
         r.deptCode,
         r.deptName,
         r.officesCount,
@@ -165,7 +265,7 @@ export function AdminDepartmentsPage() {
     if (loading) {
       return Array.from({ length: 3 }).map((_, idx) => (
         <tr key={idx} className="animate-pulse">
-          {Array.from({ length: 9 }).map((__, colIdx) => (
+          {Array.from({ length: 10 }).map((__, colIdx) => (
             <td key={colIdx} className="px-4 py-3.5">
               <div className="h-4 rounded bg-surface-container-high w-full max-w-[110px]" />
             </td>
@@ -177,15 +277,15 @@ export function AdminDepartmentsPage() {
     if (rows.length === 0) {
       return (
         <tr>
-          <td colSpan={9} className="px-4 py-8 text-center">
+          <td colSpan={10} className="px-4 py-8 text-center">
             <p className="font-body-md text-body-md text-on-surface-variant">
               {isPendingSection
                 ? "No departments pending head OTP verification."
-                : search.trim()
-                ? `No departments match "${search.trim()}".`
+                : search.trim() || districtFilter !== "all"
+                ? "No departments match the current filters."
                 : "No active departments found."}
             </p>
-            {!isPendingSection && !search.trim() && (
+            {!isPendingSection && !search.trim() && districtFilter === "all" && (
               <Link
                 to="/admin/departments/new"
                 className="inline-flex items-center gap-1.5 mt-3 px-3.5 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md hover:bg-primary transition-colors"
@@ -199,10 +299,12 @@ export function AdminDepartmentsPage() {
     }
 
     return rows.map((row) => {
-      const checked = selectedCodes.includes(row.deptCode);
+      const key = getRowKey(row);
+      const checked = selectedKeys.includes(key);
+      const isPending = row.status === "PENDING_OTP" || row.status === "INVITED";
       return (
         <tr
-          key={row.deptCode}
+          key={key}
           className={`hover:bg-surface-container-low/50 transition-colors ${
             checked ? "bg-primary-fixed/20" : ""
           }`}
@@ -211,10 +313,20 @@ export function AdminDepartmentsPage() {
             <input
               type="checkbox"
               checked={checked}
-              onChange={() => toggleSelect(row.deptCode)}
-              aria-label={`Select ${row.deptCode}`}
+              onChange={() => toggleSelect(key)}
+              aria-label={`Select ${row.deptCode} in ${getDistrictLabel(row)}`}
               className="rounded border-outline-variant text-primary-container focus:ring-primary-fixed"
             />
+          </td>
+          <td className="px-4 py-3 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-container-low border border-outline-variant/70 font-label-md text-label-md text-on-surface">
+              <span>{getDistrictLabel(row)}</span>
+              {row.districtCode && (
+                <span className="font-label-mono text-[11px] text-on-surface-variant">
+                  ({row.districtCode})
+                </span>
+              )}
+            </span>
           </td>
           <td className="px-4 py-3 font-label-mono text-label-mono text-on-surface-variant whitespace-nowrap">
             {row.deptCode}
@@ -236,7 +348,7 @@ export function AdminDepartmentsPage() {
             <div className="flex items-center gap-2.5">
               <div
                 className={`w-7 h-7 rounded-full flex items-center justify-center font-label-md text-label-md shrink-0 ${
-                  isPendingSection
+                  isPending
                     ? "bg-surface-container-high text-on-surface-variant"
                     : "bg-secondary-container text-on-secondary-fixed-variant"
                 }`}
@@ -245,12 +357,12 @@ export function AdminDepartmentsPage() {
               </div>
               <span
                 className={`font-label-lg text-label-lg ${
-                  isPendingSection ? "text-on-surface-variant" : "text-on-surface"
+                  isPending ? "text-on-surface-variant" : "text-on-surface"
                 }`}
               >
                 {row.headName || "Pending Head"}
               </span>
-              {isPendingSection ? (
+              {isPending ? (
                 <span className="inline-flex items-center gap-1 bg-error-container/50 text-on-error-container font-label-md text-label-md px-2 py-0.5 rounded-full">
                   Pending OTP
                 </span>
@@ -279,16 +391,16 @@ export function AdminDepartmentsPage() {
             {row.aiAutoHandledCount ?? 0}
           </td>
           <td className="px-4 py-3 text-right whitespace-nowrap">
-            {isPendingSection ? (
+            {isPending ? (
               <button
                 type="button"
-                disabled={resendingCode === row.deptCode}
-                onClick={() => void handleResendOtp(row.deptCode, row.districtCode)}
+                disabled={resendingKey === key}
+                onClick={() => void handleResendOtp(row)}
                 className="bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-label-md text-label-md px-3 py-1.5 rounded-lg transition-colors disabled:opacity-60"
               >
-                {resendingCode === row.deptCode
+                {resendingKey === key
                   ? "Sending..."
-                  : resentCode === row.deptCode
+                  : resentKey === key
                   ? "OTP Sent ✓"
                   : "Resend OTP"}
               </button>
@@ -306,7 +418,43 @@ export function AdminDepartmentsPage() {
     });
   };
 
-  const counts = data?.counts ?? {
+  const renderDepartmentTable = (rows: AdminDepartmentSummary[], isPendingSection: boolean) => (
+    <div className="bg-surface-container-lowest border border-outline-variant/70 rounded-xl overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[1040px] text-left border-collapse">
+          <thead>
+            <tr className="border-b border-outline-variant/60 bg-surface-container-low/50 text-on-surface-variant font-label-md text-label-md">
+              <th className="w-10 px-4 py-2.5">
+                <input
+                  type="checkbox"
+                  checked={
+                    rows.length > 0 && rows.every((d) => selectedKeys.includes(getRowKey(d)))
+                  }
+                  onChange={() => toggleSelectAll(rows)}
+                  aria-label="Select all departments in this table"
+                  className="rounded border-outline-variant text-primary-container focus:ring-primary-fixed"
+                />
+              </th>
+              <th className="px-4 py-2.5">District</th>
+              <th className="px-4 py-2.5">Dept Code</th>
+              <th className="px-4 py-2.5">Department Name</th>
+              <th className="px-4 py-2.5">Offices</th>
+              <th className="px-4 py-2.5">Area Coverage</th>
+              <th className="px-4 py-2.5">Dept Head</th>
+              <th className="px-4 py-2.5">SLA %</th>
+              <th className="px-4 py-2.5">AI Auto-Handled</th>
+              <th className="px-4 py-2.5 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-outline-variant/50 font-body-md text-body-md">
+            {renderTableRows(rows, isPendingSection)}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+
+  const counts = {
     all: allRows.length,
     active: activeRows.length,
     pending: pendingRows.length,
@@ -322,7 +470,7 @@ export function AdminDepartmentsPage() {
         { label: "Departments" },
       ]}
       headerSearch={{
-        placeholder: "Search departments, codes...",
+        placeholder: "Search departments, districts, heads...",
         value: search,
         onChange: setSearch,
         widthClass: "w-64",
@@ -363,6 +511,19 @@ export function AdminDepartmentsPage() {
             </span>
           )}
           <select
+            aria-label="Filter by district"
+            value={districtFilter}
+            onChange={(e) => setDistrictFilter(e.target.value)}
+            className="inline-flex items-center bg-surface-container-lowest border border-outline-variant/70 text-on-surface hover:border-primary-container font-label-md text-label-md px-3 py-1 rounded-full focus:outline-none focus:border-primary-container cursor-pointer"
+          >
+            <option value="all">District: All ({knownDistricts.length})</option>
+            {knownDistricts.map((dist) => (
+              <option key={dist.code} value={dist.code}>
+                {dist.label} ({dist.code})
+              </option>
+            ))}
+          </select>
+          <select
             aria-label="Filter by area type"
             value={areaFilter}
             onChange={(e) =>
@@ -377,15 +538,32 @@ export function AdminDepartmentsPage() {
           </select>
           <button
             type="button"
-            onClick={() => {
-              setSearch("");
-              setAreaFilter("all");
-              setActiveTab("all");
-            }}
-            className="text-on-surface-variant hover:text-primary-container font-label-md text-label-md px-2 py-1 transition-colors"
+            onClick={() => setGroupByDistrict((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 border font-label-md text-label-md px-3 py-1 rounded-full transition-colors ${
+              groupByDistrict
+                ? "bg-primary-fixed/60 border-primary-container text-primary"
+                : "bg-surface-container-lowest border-outline-variant/70 text-on-surface-variant hover:text-on-surface"
+            }`}
           >
-            Clear filters
+            <span className="material-symbols-outlined" style={{ fontSize: 15 }}>
+              location_city
+            </span>
+            <span>{groupByDistrict ? "Grouped by District" : "Group by District"}</span>
           </button>
+          {(search || areaFilter !== "all" || districtFilter !== "all" || activeTab !== "all") && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setAreaFilter("all");
+                setDistrictFilter("all");
+                setActiveTab("all");
+              }}
+              className="text-on-surface-variant hover:text-primary-container font-label-md text-label-md px-2 py-1 transition-colors"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -408,7 +586,7 @@ export function AdminDepartmentsPage() {
         </div>
       </div>
 
-      {/* Grouped Tables */}
+      {/* Tables */}
       <main className="px-4 sm:px-6 pb-8 flex-1 space-y-6">
         {error && (
           <div
@@ -431,87 +609,68 @@ export function AdminDepartmentsPage() {
           </div>
         )}
 
-        {(activeTab === "all" || activeTab === "active") && (
-          <section className="space-y-2.5">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 bg-tertiary-fixed/40 text-on-tertiary-fixed-variant font-label-md text-label-md px-2.5 py-1 rounded-full">
-                <span className="w-1.5 h-1.5 rounded-full bg-tertiary" />
-                ACTIVE • {activeRows.length}
-              </span>
-            </div>
-            <div className="bg-surface-container-lowest border border-outline-variant/70 rounded-xl overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[920px] text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-outline-variant/60 bg-surface-container-low/50 text-on-surface-variant font-label-md text-label-md">
-                      <th className="w-10 px-4 py-2.5">
-                        <input
-                          type="checkbox"
-                          checked={
-                            activeRows.length > 0 &&
-                            activeRows.every((d) => selectedCodes.includes(d.deptCode))
-                          }
-                          onChange={toggleSelectAllActive}
-                          aria-label="Select all active departments"
-                          className="rounded border-outline-variant text-primary-container focus:ring-primary-fixed"
-                        />
-                      </th>
-                      <th className="px-4 py-2.5">Dept Code</th>
-                      <th className="px-4 py-2.5">Department Name</th>
-                      <th className="px-4 py-2.5">Offices</th>
-                      <th className="px-4 py-2.5">Area Coverage</th>
-                      <th className="px-4 py-2.5">Dept Head</th>
-                      <th className="px-4 py-2.5">SLA %</th>
-                      <th className="px-4 py-2.5">AI Auto-Handled</th>
-                      <th className="px-4 py-2.5 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-outline-variant/50 font-body-md text-body-md">
-                    {renderTableRows(activeRows, false)}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </section>
-        )}
+        {groupByDistrict && !loading ? (
+          groupedByDistrict.length === 0 ? (
+            renderDepartmentTable([], activeTab === "pending")
+          ) : (
+            groupedByDistrict.map((group) => {
+              const combinedRows = [...group.active, ...group.pending];
+              return (
+                <section key={group.districtCode} className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 bg-primary-fixed text-on-primary-fixed-variant font-label-lg text-label-lg px-3 py-1 rounded-full">
+                        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
+                          location_on
+                        </span>
+                        {group.districtLabel}
+                      </span>
+                      <span className="font-label-mono text-label-mono text-on-surface-variant">
+                        {group.districtCode}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 font-label-md text-label-md">
+                      <span className="px-2.5 py-0.5 rounded-full bg-tertiary-fixed/40 text-on-tertiary-fixed-variant">
+                        {group.active.length} Active
+                      </span>
+                      {group.pending.length > 0 && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-error-container/50 text-on-error-container">
+                          {group.pending.length} Pending OTP
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {renderDepartmentTable(combinedRows, activeTab === "pending")}
+                </section>
+              );
+            })
+          )
+        ) : (
+          <>
+            {(activeTab === "all" || activeTab === "active") && (
+              <section className="space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 bg-tertiary-fixed/40 text-on-tertiary-fixed-variant font-label-md text-label-md px-2.5 py-1 rounded-full">
+                    <span className="w-1.5 h-1.5 rounded-full bg-tertiary" />
+                    ACTIVE • {activeRows.length}
+                  </span>
+                </div>
+                {renderDepartmentTable(activeRows, false)}
+              </section>
+            )}
 
-        {(activeTab === "all" || activeTab === "pending") && (
-          <section className="space-y-2.5">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 bg-error-container/50 text-on-error-container font-label-md text-label-md px-2.5 py-1 rounded-full">
-                <span className="w-1.5 h-1.5 rounded-full bg-error" />
-                PENDING OTP • {pendingRows.length}
-              </span>
-            </div>
-            <div className="bg-surface-container-lowest border border-outline-variant/70 rounded-xl overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[920px] text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-outline-variant/60 bg-surface-container-low/50 text-on-surface-variant font-label-md text-label-md">
-                      <th className="w-10 px-4 py-2.5">
-                        <input
-                          type="checkbox"
-                          disabled
-                          className="rounded border-outline-variant text-primary-container focus:ring-primary-fixed opacity-40"
-                        />
-                      </th>
-                      <th className="px-4 py-2.5">Dept Code</th>
-                      <th className="px-4 py-2.5">Department Name</th>
-                      <th className="px-4 py-2.5">Offices</th>
-                      <th className="px-4 py-2.5">Area Coverage</th>
-                      <th className="px-4 py-2.5">Dept Head</th>
-                      <th className="px-4 py-2.5">SLA %</th>
-                      <th className="px-4 py-2.5">AI Auto-Handled</th>
-                      <th className="px-4 py-2.5 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-outline-variant/50 font-body-md text-body-md">
-                    {renderTableRows(pendingRows, true)}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </section>
+            {(activeTab === "all" || activeTab === "pending") && (
+              <section className="space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 bg-error-container/50 text-on-error-container font-label-md text-label-md px-2.5 py-1 rounded-full">
+                    <span className="w-1.5 h-1.5 rounded-full bg-error" />
+                    PENDING OTP • {pendingRows.length}
+                  </span>
+                </div>
+                {renderDepartmentTable(pendingRows, true)}
+              </section>
+            )}
+          </>
         )}
       </main>
 

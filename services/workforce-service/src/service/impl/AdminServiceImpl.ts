@@ -243,15 +243,42 @@ export class AdminServiceImpl implements IAdminService {
     this.assertAdmin(claims);
     const effectiveRange = range?.trim() || "30d";
 
-    const [departments, officesList, fraudQueueCount, rawAudits, pendingSlaCount, killSwitch] =
+    const [departments, fraudQueueCount, rawAudits, pendingSlaCount, killSwitch] =
       await Promise.all([
         this.adminRepo.listAllDepartments(),
-        Promise.resolve([] as OfficeEntity[]),
         this.adminRepo.countFraudQueue(),
         this.adminRepo.listAiAudits({ limit: 500 }),
         this.adminRepo.countPendingSlaIssues(),
         this.adminRepo.getKillSwitch(),
       ]);
+
+    const officesPerDept = await Promise.all(
+      departments.map((d) =>
+        this.adminRepo.listOfficesByDepartment(d.deptCode, d.districtCode).catch(() => [] as OfficeEntity[])
+      )
+    );
+
+    let totalOffices = 0;
+    const coveredVillageSet = new Set<string>();
+    const enrichedDepts: DepartmentDto[] = departments.map((dept, idx) => {
+      const deptOffices = officesPerDept[idx] ?? [];
+      totalOffices += deptOffices.length;
+      const deptVillageSet = new Set<string>();
+      for (const off of deptOffices) {
+        for (const area of off.coveredAreas ?? []) {
+          const norm = area.trim().toLowerCase();
+          if (norm) {
+            deptVillageSet.add(norm);
+            coveredVillageSet.add(`${dept.districtCode.toUpperCase()}:${norm}`);
+          }
+        }
+      }
+      return {
+        ...this.toDepartmentDto(dept),
+        officesCount: deptOffices.length,
+        villagesCount: deptVillageSet.size,
+      };
+    });
 
     const audits = this.filterByRange(rawAudits, effectiveRange);
     const aiOutcomeBreakdown: Record<string, number> = {};
@@ -270,12 +297,15 @@ export class AdminServiceImpl implements IAdminService {
       range: effectiveRange,
       totalDepartments: departments.length,
       activeDepartments: departments.filter((d) => d.status === "ACTIVE").length,
+      totalOffices,
+      villagesCovered: coveredVillageSet.size,
       fraudQueueCount,
       aiAuditCount: audits.length,
       pendingSlaCount,
       killSwitchEnabled: Boolean(killSwitch?.enabled),
       aiOutcomeBreakdown,
       departmentsByDistrict,
+      departments: enrichedDepts,
       generatedAt: this.nowIso(),
     };
   }
@@ -283,10 +313,22 @@ export class AdminServiceImpl implements IAdminService {
   async listDepartments(
     claims: UserClaimsDto,
     status?: string,
-    q?: string
+    q?: string,
+    districtCode?: string,
+    areaType?: string
   ): Promise<DepartmentDto[]> {
     this.assertAdmin(claims);
     let departments = await this.adminRepo.listAllDepartments();
+
+    if (districtCode && districtCode.trim() && districtCode.trim().toUpperCase() !== "ALL") {
+      const targetDist = districtCode.trim().toUpperCase();
+      departments = departments.filter((d) => (d.districtCode ?? "").toUpperCase() === targetDist);
+    }
+
+    if (areaType && areaType.trim() && areaType.trim().toUpperCase() !== "ALL") {
+      const targetArea = areaType.trim().toUpperCase();
+      departments = departments.filter((d) => (d.areaType ?? "BOTH").toUpperCase() === targetArea);
+    }
 
     if (status && status.trim() && status.trim().toUpperCase() !== "ALL") {
       const target = status.trim().toUpperCase();
@@ -311,7 +353,26 @@ export class AdminServiceImpl implements IAdminService {
       });
     }
 
-    return departments.map((d) => this.toDepartmentDto(d));
+    const officesPerDept = await Promise.all(
+      departments.map((d) =>
+        this.adminRepo.listOfficesByDepartment(d.deptCode, d.districtCode).catch(() => [] as OfficeEntity[])
+      )
+    );
+
+    return departments.map((d, idx) => {
+      const deptOffices = officesPerDept[idx] ?? [];
+      const villageSet = new Set<string>();
+      for (const off of deptOffices) {
+        for (const area of off.coveredAreas ?? []) {
+          if (area.trim()) villageSet.add(area.trim().toLowerCase());
+        }
+      }
+      return {
+        ...this.toDepartmentDto(d),
+        officesCount: deptOffices.length,
+        villagesCount: villageSet.size,
+      };
+    });
   }
 
   async createDepartment(
@@ -529,17 +590,36 @@ export class AdminServiceImpl implements IAdminService {
       aiOutcomes[key] = (aiOutcomes[key] ?? 0) + 1;
     }
 
+    const nowEpoch = Math.floor(Date.now() / 1000);
+    const closedStatuses = new Set(["CLOSED", "CLOSED_AI_VERIFIED", "RESOLVED", "CLOSED_AUTO"]);
+
     const departmentBreakdown = await Promise.all(
       departments.map(async (dept) => {
-        const offices = await this.adminRepo.listOfficesByDepartment(
-          dept.deptCode,
-          dept.districtCode
-        );
+        const [offices, issues] = await Promise.all([
+          this.adminRepo.listOfficesByDepartment(dept.deptCode, dept.districtCode),
+          this.adminRepo.listIssuesByDepartment
+            ? this.adminRepo.listIssuesByDepartment(dept.deptCode, dept.districtCode)
+            : Promise.resolve([]),
+        ]);
         const activeCount = offices.filter((o) => o.status === "ACTIVE").length;
-        const slaPct =
-          offices.length > 0
-            ? Number(Math.min(99, 86 + (activeCount / offices.length) * 10).toFixed(1))
-            : null;
+        let slaPct: number | null = null;
+        if (issues.length > 0) {
+          let withinSla = 0;
+          for (const iss of issues) {
+            const st = String(iss.status ?? "").toUpperCase();
+            const dlEpoch = Number(iss.slaDeadlineEpoch ?? iss.aiDeadlineAt ?? 0);
+            if (closedStatuses.has(st)) {
+              const resolvedIso = String(iss.resolvedAt ?? iss.updatedAt ?? "");
+              const resolvedEpoch = resolvedIso ? Math.floor(Date.parse(resolvedIso) / 1000) : 0;
+              if (!dlEpoch || !resolvedEpoch || resolvedEpoch <= dlEpoch) {
+                withinSla += 1;
+              }
+            } else if (!dlEpoch || dlEpoch >= nowEpoch) {
+              withinSla += 1;
+            }
+          }
+          slaPct = Number(((withinSla / issues.length) * 100).toFixed(1));
+        }
         return {
           deptCode: dept.deptCode,
           deptName: dept.deptName,

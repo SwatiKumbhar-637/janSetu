@@ -7,10 +7,7 @@ import {
 } from "../../services/v2ApiClient";
 import type { DeptSettingsData } from "../../types/v2Api";
 
-type SettingsTab = "profile";
-
 export const DeptSettingsPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
   const [initialData, setInitialData] = useState<DeptSettingsData | null>(null);
   const [form, setForm] = useState<DeptSettingsData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -65,33 +62,17 @@ export const DeptSettingsPage: React.FC = () => {
       activeNav="settings"
       breadcrumbParent="Department"
       breadcrumbCurrent="Settings"
-      searchPlaceholder="Search offices, policies..."
       showFooter
     >
       <main className="flex-1 bg-background p-4 sm:p-space-lg min-w-0">
         <div className="max-w-[960px] mx-auto">
-          {/* Horizontal Underline Tabs */}
-          <div className="border-b border-outline-variant/60 mb-6 overflow-x-auto">
-            <nav aria-label="Settings Tabs" className="flex items-center gap-6">
-              {(
-                [
-                  ["profile", "Profile & Jurisdiction"],
-                ] as Array<[SettingsTab, string]>
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setActiveTab(key)}
-                  className={`pb-3 border-b-2 font-label-lg text-label-lg whitespace-nowrap transition-colors ${
-                    activeTab === key
-                      ? "border-primary-container text-primary-container"
-                      : "border-transparent text-on-surface-variant hover:text-on-surface"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </nav>
+          <div className="mb-6">
+            <h1 className="font-headline-md text-headline-md text-on-surface">
+              Profile &amp; Jurisdiction Settings
+            </h1>
+            <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">
+              Manage department head profile details and office-level escalation policies.
+            </p>
           </div>
 
           {error && (

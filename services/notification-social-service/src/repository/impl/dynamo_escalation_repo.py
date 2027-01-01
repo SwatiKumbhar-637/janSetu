@@ -174,6 +174,8 @@ class DynamoEscalationRepoImpl(IEscalationRepository):
             }
         )
         item = resp.get("Item") or {}
+        if "enabled" in item:
+            return not bool(item.get("enabled", True))
         return bool(item.get("paused", False))
 
     def acquire_social_trigger_lock(self, semantic_issue_id: str, trigger_reason: str) -> bool:
@@ -221,6 +223,7 @@ class DynamoEscalationRepoImpl(IEscalationRepository):
         dry_run: bool,
     ) -> None:
         now_epoch = int(time.time())
+        posted_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now_epoch))
         self.table.put_item(
             Item={
                 "PK": DynamoKeys.issue_pk(semantic_issue_id),
@@ -231,7 +234,22 @@ class DynamoEscalationRepoImpl(IEscalationRepository):
                 "postUrl": post_url,
                 "caption": caption,
                 "dryRun": dry_run,
-                "postedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now_epoch)),
+                "postedAt": posted_at,
+            }
+        )
+        # Also publish to global AUDIT#AI stream for Admin Agentic AI Monitor
+        self.table.put_item(
+            Item={
+                "PK": "AUDIT#AI",
+                "SK": f"{posted_at}#{semantic_issue_id}",
+                "entityType": "AI_AUDIT",
+                "semanticIssueId": semantic_issue_id,
+                "outcome": "SOCIAL_ESCALATION",
+                "gate": f"SOCIAL_{trigger_reason}",
+                "confidence": 1,
+                "modelProvider": "jansetu-autonomous-escalation",
+                "reason": f"{platform} escalation ({trigger_reason}): {post_url or caption[:120]}",
+                "createdAt": posted_at,
             }
         )
         self.table.update_item(

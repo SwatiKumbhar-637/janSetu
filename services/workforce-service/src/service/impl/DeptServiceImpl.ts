@@ -491,28 +491,72 @@ export class DeptServiceImpl implements IDeptService {
   async getOfficeDetail(
     claims: UserClaimsDto,
     officeId: string
-  ): Promise<{ office: OfficeDto; issueCount: number; recentIssues: EscalationItemDto[] }> {
+  ): Promise<{ office: OfficeDto; issueCount: number; slaCompliancePct: number; recentIssues: EscalationItemDto[] }> {
     this.assertOfficeScope(claims, officeId, "READ");
     const office = await this.adminRepo.getOffice(officeId);
     if (!office) {
       throw new DeptException(404, ErrorCodeEnum.ISSUE_NOT_FOUND, `Office ${officeId} not found`);
     }
-    const issues = await this.adminRepo.listDeptIssues(office.deptCode, office.districtCode);
-    const officeIssues = issues.filter((i) => i.officeId === officeId);
-    const recentIssues: EscalationItemDto[] = officeIssues.slice(0, 10).map((issue) => ({
+    const [deptIssues, indexedOfficeIssues] = await Promise.all([
+      this.adminRepo.listDeptIssues(office.deptCode, office.districtCode),
+      this.adminRepo.listOfficeIssues ? this.adminRepo.listOfficeIssues(officeId) : Promise.resolve([]),
+    ]);
+
+    const normalizedTarget = officeId.replace(/^OFFICE#/, "").trim().toUpperCase();
+    const byId = new Map<string, IssueSummaryEntity>();
+    // Prefer full METADATA rows from listDeptIssues, then backfill any OFFICE_INDEX-only rows
+    for (const iss of deptIssues) {
+      const issOffice = String(iss.officeId ?? "").replace(/^OFFICE#/, "").trim().toUpperCase();
+      if (issOffice === normalizedTarget && iss.semanticIssueId) {
+        byId.set(iss.semanticIssueId, iss);
+      }
+    }
+    for (const idxRow of indexedOfficeIssues) {
+      if (idxRow.semanticIssueId && !byId.has(idxRow.semanticIssueId)) {
+        byId.set(idxRow.semanticIssueId, idxRow);
+      }
+    }
+
+    const officeIssues = Array.from(byId.values()).sort((a, b) => {
+      const ta = Date.parse(a.createdAt ?? a.reportedAt ?? a.updatedAt ?? "") || 0;
+      const tb = Date.parse(b.createdAt ?? b.reportedAt ?? b.updatedAt ?? "") || 0;
+      return tb - ta;
+    });
+
+    const closedStatuses = new Set(["CLOSED", "CLOSED_AI_VERIFIED", "RESOLVED", "VERIFIED"]);
+    const nowSec = this.nowEpochSec();
+    const breachedCount = officeIssues.filter((iss) => {
+      const isClosed = closedStatuses.has((iss.status ?? "").toUpperCase());
+      const deadline = iss.slaDeadlineEpoch ?? iss.aiDeadlineAt ?? Number(iss.GSI3_SK ?? 0);
+      return !isClosed && deadline > 0 && nowSec >= deadline;
+    }).length;
+    const slaCompliancePct =
+      officeIssues.length > 0
+        ? Number((((officeIssues.length - breachedCount) / officeIssues.length) * 100).toFixed(1))
+        : 0;
+
+    const recentIssues: EscalationItemDto[] = officeIssues.slice(0, 100).map((issue) => ({
       semanticIssueId: issue.semanticIssueId,
       deptCode: issue.deptCode,
       districtCode: issue.districtCode,
-      officeId: issue.officeId,
+      officeId: issue.officeId || office.officeId,
       subcategory: issue.subcategory,
       severity: issue.severity,
       status: issue.status,
-      slaDeadlineEpoch: issue.slaDeadlineEpoch ?? 0,
+      reportedAddress: issue.reportedAddress,
+      areaName: issue.areaName,
+      createdAt: issue.createdAt ?? issue.reportedAt,
+      slaDeadlineEpoch: issue.slaDeadlineEpoch ?? issue.aiDeadlineAt ?? Number(issue.GSI3_SK ?? 0),
       escalationLevel: this.computeEscalationLevel(issue),
       nudgeCount: issue.nudgeCount ?? 0,
       lastNudgeAt: issue.lastNudgeAt,
     }));
-    return { office: this.toOfficeDto(office), issueCount: officeIssues.length, recentIssues };
+    return {
+      office: this.toOfficeDto(office),
+      issueCount: officeIssues.length,
+      slaCompliancePct,
+      recentIssues,
+    };
   }
 
   async updateOffice(
@@ -724,9 +768,7 @@ export class DeptServiceImpl implements IDeptService {
             ? Number(
                 (((officeIssues.length - breachedCount) / officeIssues.length) * 100).toFixed(1)
               )
-            : o.status === "ACTIVE"
-              ? 94.0
-              : 0;
+            : 0;
 
         return {
           officeId: o.officeId,
@@ -765,12 +807,22 @@ export class DeptServiceImpl implements IDeptService {
 
   async getReports(claims: UserClaimsDto, query?: DeptScopeQuery): Promise<DeptReportsRes> {
     const scope = this.assertAuthorized(claims, "READ", query);
-    const [offices, unclaimed, pendingSla, allIssues] = await Promise.all([
+    const [offices, unclaimed, pendingSla, rawAllIssues] = await Promise.all([
       this.adminRepo.listOffices(scope.deptCode, scope.districtCode),
       this.adminRepo.listUnclaimedIssues(scope.deptCode, scope.districtCode),
       this.adminRepo.listPendingSlaIssues(scope.deptCode, scope.districtCode),
       this.adminRepo.listDeptIssues(scope.deptCode, scope.districtCode),
     ]);
+
+    const daysMatch = (query?.range ?? "").trim().toLowerCase().match(/^(\d+)d$/);
+    const rangeDays = daysMatch ? Number(daysMatch[1]) : 0;
+    const cutoffMs = rangeDays > 0 ? this.nowFn() - rangeDays * 86_400_000 : 0;
+    const allIssues = cutoffMs > 0
+      ? rawAllIssues.filter((iss) => {
+          const ts = Date.parse(iss.createdAt ?? iss.reportedAt ?? iss.updatedAt ?? "");
+          return Number.isNaN(ts) || ts >= cutoffMs;
+        })
+      : rawAllIssues;
 
     const bySeverity: Record<string, number> = {};
     const byStatus: Record<string, number> = {};
@@ -783,17 +835,16 @@ export class DeptServiceImpl implements IDeptService {
     const closedStatuses = new Set(["CLOSED", "CLOSED_AI_VERIFIED", "RESOLVED", "VERIFIED"]);
     const closedIssues = allIssues.filter((i) => closedStatuses.has((i.status ?? "").toUpperCase()));
     const nowSec = this.nowEpochSec();
-    const breachedPending = pendingSla.filter(
-      (i) => i.slaDeadlineEpoch && nowSec >= i.slaDeadlineEpoch
-    ).length;
+    const breachedPending = pendingSla.filter((i) => {
+      const deadline = i.slaDeadlineEpoch ?? i.aiDeadlineAt ?? Number(i.GSI3_SK ?? 0);
+      return deadline > 0 && nowSec >= deadline;
+    }).length;
 
     const totalEvaluated = closedIssues.length + pendingSla.length;
     const onTimeSlaPct =
       totalEvaluated > 0
         ? Number((((totalEvaluated - breachedPending) / totalEvaluated) * 100).toFixed(1))
-        : offices.length > 0
-          ? 94.0
-          : 0;
+        : 0;
 
     const aiVerifiedCount = closedIssues.filter(
       (i) => (i.status ?? "").toUpperCase() === "CLOSED_AI_VERIFIED"
@@ -803,7 +854,20 @@ export class DeptServiceImpl implements IDeptService {
         ? Number(((aiVerifiedCount / closedIssues.length) * 100).toFixed(1))
         : 0;
 
-    const avgResolutionHours = closedIssues.length > 0 ? 18.4 : DEFAULT_SLA_HOURS;
+    const calcAvgHours = (list: IssueSummaryEntity[]): number => {
+      const durations: number[] = [];
+      for (const iss of list) {
+        const startMs = Date.parse(iss.createdAt ?? iss.reportedAt ?? "");
+        const endMs = Date.parse(iss.updatedAt ?? "");
+        if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs >= startMs) {
+          durations.push((endMs - startMs) / 3_600_000);
+        }
+      }
+      if (durations.length === 0) return 0;
+      return Number((durations.reduce((a, b) => a + b, 0) / durations.length).toFixed(1));
+    };
+
+    const avgResolutionHours = calcAvgHours(closedIssues);
 
     const areaTypeStats: Record<"Urban" | "Rural" | "Both", number[]> = {
       Urban: [],
@@ -812,17 +876,19 @@ export class DeptServiceImpl implements IDeptService {
     };
 
     const leaderboard = offices.map((o) => {
-      const oIssues = allIssues.filter((i) => i.officeId === o.officeId);
-      const oClosed = oIssues.filter((i) => closedStatuses.has((i.status ?? "").toUpperCase())).length;
-      const oBreached = oIssues.filter(
-        (i) => !closedStatuses.has((i.status ?? "").toUpperCase()) && i.slaDeadlineEpoch && nowSec >= i.slaDeadlineEpoch
-      ).length;
+      const oIssues = allIssues.filter(
+        (i) => String(i.officeId ?? "").replace(/^OFFICE#/, "").toUpperCase() === o.officeId.toUpperCase()
+      );
+      const oClosedList = oIssues.filter((i) => closedStatuses.has((i.status ?? "").toUpperCase()));
+      const oClosed = oClosedList.length;
+      const oBreached = oIssues.filter((i) => {
+        const deadline = i.slaDeadlineEpoch ?? i.aiDeadlineAt ?? Number(i.GSI3_SK ?? 0);
+        return !closedStatuses.has((i.status ?? "").toUpperCase()) && deadline > 0 && nowSec >= deadline;
+      }).length;
       const compliancePct =
         oIssues.length > 0
           ? Number((((oIssues.length - oBreached) / oIssues.length) * 100).toFixed(1))
-          : o.status === "ACTIVE"
-            ? 94.0
-            : 0;
+          : 0;
       const rawType = (o.officeType ?? "").toUpperCase();
       const labelType: "Urban" | "Rural" | "Both" =
         rawType === "URBAN" || rawType === "WARD"
@@ -830,7 +896,9 @@ export class DeptServiceImpl implements IDeptService {
           : rawType === "RURAL" || rawType === "SUBDIV"
             ? "Rural"
             : "Both";
-      areaTypeStats[labelType].push(compliancePct);
+      if (oIssues.length > 0) {
+        areaTypeStats[labelType].push(compliancePct);
+      }
 
       return {
         officeId: o.officeId,
@@ -838,19 +906,37 @@ export class DeptServiceImpl implements IDeptService {
         officeName: o.name,
         officeHeadName: o.headName,
         closedCount: oClosed,
-        avgSlaHours: oClosed > 0 ? 16.5 : DEFAULT_SLA_HOURS,
+        avgSlaHours: calcAvgHours(oClosedList),
         compliancePct,
       };
     });
 
     leaderboard.sort((a, b) => b.compliancePct - a.compliancePct || b.closedCount - a.closedCount);
 
-    const monthNames = ["Oct", "Nov", "Dec", "Jan", "Feb", "Mar"];
-    const baseTrend = onTimeSlaPct > 0 ? onTimeSlaPct : 90;
-    const slaTrend = monthNames.map((month, idx) => ({
-      month,
-      slaPct: Number(Math.max(70, Math.min(99.5, baseTrend - (monthNames.length - 1 - idx) * 1.1)).toFixed(1)),
-    }));
+    // Compute real monthly SLA trend from actual issue timestamps (no synthetic data)
+    const monthBuckets = new Map<string, { label: string; total: number; breached: number }>();
+    const shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    for (const iss of allIssues) {
+      const ms = Date.parse(iss.createdAt ?? iss.reportedAt ?? iss.updatedAt ?? "");
+      if (Number.isNaN(ms)) continue;
+      const d = new Date(ms);
+      const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+      const label = `${shortMonths[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(-2)}`;
+      const bucket = monthBuckets.get(key) ?? { label, total: 0, breached: 0 };
+      bucket.total += 1;
+      const deadline = iss.slaDeadlineEpoch ?? iss.aiDeadlineAt ?? Number(iss.GSI3_SK ?? 0);
+      if (!closedStatuses.has((iss.status ?? "").toUpperCase()) && deadline > 0 && nowSec >= deadline) {
+        bucket.breached += 1;
+      }
+      monthBuckets.set(key, bucket);
+    }
+    const slaTrend = Array.from(monthBuckets.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-6)
+      .map(([, b]) => ({
+        month: b.label,
+        slaPct: b.total > 0 ? Number((((b.total - b.breached) / b.total) * 100).toFixed(1)) : 0,
+      }));
 
     const complianceByAreaType = (["Urban", "Rural", "Both"] as const).map((areaType) => {
       const vals = areaTypeStats[areaType];
@@ -883,13 +969,12 @@ export class DeptServiceImpl implements IDeptService {
 
   async getSettings(claims: UserClaimsDto, query?: DeptScopeQuery): Promise<DeptSettingsEntity> {
     const scope = this.assertAuthorized(claims, "READ", query);
-    const existing = await this.adminRepo.getDeptSettings(
-      scope.stateCode,
-      scope.districtCode,
-      scope.deptCode
-    );
+    const [existing, offices] = await Promise.all([
+      this.adminRepo.getDeptSettings(scope.stateCode, scope.districtCode, scope.deptCode),
+      this.adminRepo.listOffices(scope.deptCode, scope.districtCode),
+    ]);
     if (existing) {
-      return existing;
+      return { ...existing, totalOfficesCount: offices.length };
     }
     const allowlist = await this.getEffectiveEmailAllowlist();
     return {
@@ -901,6 +986,7 @@ export class DeptServiceImpl implements IDeptService {
       stateCode: scope.stateCode,
       districtCode: scope.districtCode,
       deptCode: scope.deptCode,
+      totalOfficesCount: offices.length,
       defaultSlaHours: DEFAULT_SLA_HOURS,
       unackEscalateHours: ESCALATION_THRESHOLDS_HOURS.UNACK_OFFICE_HEAD,
       warningEscalateHours: ESCALATION_THRESHOLDS_HOURS.WARNING,
@@ -921,6 +1007,10 @@ export class DeptServiceImpl implements IDeptService {
     const current = await this.getSettings(claims, query);
     const next: DeptSettingsEntity = {
       ...current,
+      firstName: req.firstName !== undefined ? req.firstName.trim() : current.firstName,
+      lastName: req.lastName !== undefined ? req.lastName.trim() : current.lastName,
+      designation: req.designation !== undefined ? req.designation.trim() : current.designation,
+      mobile: req.mobile !== undefined ? req.mobile.trim() : current.mobile,
       defaultSlaHours: req.defaultSlaHours ?? current.defaultSlaHours,
       unackEscalateHours: req.unackEscalateHours ?? current.unackEscalateHours,
       warningEscalateHours: req.warningEscalateHours ?? current.warningEscalateHours,
@@ -930,7 +1020,8 @@ export class DeptServiceImpl implements IDeptService {
       updatedAt: this.nowIso(),
       updatedBy: claims.userId,
     };
-    return this.adminRepo.upsertDeptSettings(next);
+    const saved = await this.adminRepo.upsertDeptSettings(next);
+    return { ...saved, totalOfficesCount: current.totalOfficesCount };
   }
 
   // ---------------------------------------------------------------------------
@@ -951,7 +1042,8 @@ export class DeptServiceImpl implements IDeptService {
     }
 
     const nowIso = this.nowIso();
-    const slaDeadlineEpoch = detail.slaDeadlineEpoch ?? this.nowEpochSec() + DEFAULT_SLA_HOURS * 3600;
+    const slaDeadlineEpoch =
+      detail.slaDeadlineEpoch ?? detail.aiDeadlineAt ?? this.nowEpochSec() + DEFAULT_SLA_HOURS * 3600;
     const offices = await this.adminRepo.listOffices(deptCode, districtCode);
     const activeOffices = offices.filter((o) => o.status === "ACTIVE");
 
@@ -983,10 +1075,11 @@ export class DeptServiceImpl implements IDeptService {
       }
     }
 
-    // 2. Match active office by officeIdHint, directoryKeyHint, highwayCode, or coveredAreas
+    // 2. Match active office by officeIdHint/officeId, directoryKeyHint, highwayCode, or coveredAreas
     let matched: OfficeEntity | undefined;
-    if (detail.officeIdHint && validateOfficeId(detail.officeIdHint).valid) {
-      matched = activeOffices.find((o) => o.officeId === detail.officeIdHint);
+    const rawOfficeHint = (detail.officeIdHint ?? detail.officeId ?? "").replace(/^OFFICE#/, "").trim();
+    if (rawOfficeHint && validateOfficeId(rawOfficeHint).valid) {
+      matched = activeOffices.find((o) => o.officeId.toUpperCase() === rawOfficeHint.toUpperCase());
     }
     if (!matched && detail.directoryKeyHint) {
       matched = activeOffices.find((o) => o.directoryKey === detail.directoryKeyHint);

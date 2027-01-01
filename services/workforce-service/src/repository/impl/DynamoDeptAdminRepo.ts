@@ -257,7 +257,7 @@ export class DynamoDeptAdminRepo implements IDeptAdminRepo {
                 "#assignedBy = :assignedBy, #assignmentNote = :note, " +
                 "GSI1_PK = if_not_exists(GSI1_PK, :deptGsi1Pk), " +
                 "GSI1_SK = if_not_exists(GSI1_SK, :issueGsi1Sk), " +
-                "GSI3_PK = :slaPk, GSI3_SK = :slaSk, slaDeadlineEpoch = :slaSk",
+                "GSI3_PK = :slaPk, GSI3_SK = :slaSkStr, slaDeadlineEpoch = :slaEpoch",
               ExpressionAttributeNames: {
                 "#officeId": "officeId",
                 "#status": "status",
@@ -274,7 +274,8 @@ export class DynamoDeptAdminRepo implements IDeptAdminRepo {
                 ":deptGsi1Pk": deptGsi1Pk,
                 ":issueGsi1Sk": DynamoKeys.issuePk(params.semanticIssueId),
                 ":slaPk": DynamoKeys.slaGsi3Pk(),
-                ":slaSk": params.slaDeadlineEpoch,
+                ":slaSkStr": String(params.slaDeadlineEpoch),
+                ":slaEpoch": params.slaDeadlineEpoch,
               },
             },
           },
@@ -287,7 +288,7 @@ export class DynamoDeptAdminRepo implements IDeptAdminRepo {
                 GSI1_PK: officeGsi1Pk,
                 GSI1_SK: DynamoKeys.issuePk(params.semanticIssueId),
                 GSI3_PK: DynamoKeys.slaGsi3Pk(),
-                GSI3_SK: params.slaDeadlineEpoch,
+                GSI3_SK: String(params.slaDeadlineEpoch),
                 entityType: "OFFICE_INDEX",
                 semanticIssueId: params.semanticIssueId,
                 deptCode: dept,
@@ -341,7 +342,7 @@ export class DynamoDeptAdminRepo implements IDeptAdminRepo {
                 "#updatedAt = :updatedAt, " +
                 "GSI1_PK = if_not_exists(GSI1_PK, :deptGsi1Pk), " +
                 "GSI1_SK = if_not_exists(GSI1_SK, :issueGsi1Sk), " +
-                "GSI3_PK = :slaPk, GSI3_SK = :slaSk, slaDeadlineEpoch = :slaSk",
+                "GSI3_PK = :slaPk, GSI3_SK = :slaSkStr, slaDeadlineEpoch = :slaEpoch",
               ExpressionAttributeNames: {
                 "#officeId": "officeId",
                 "#status": "status",
@@ -354,7 +355,8 @@ export class DynamoDeptAdminRepo implements IDeptAdminRepo {
                 ":deptGsi1Pk": deptGsi1Pk,
                 ":issueGsi1Sk": DynamoKeys.issuePk(params.semanticIssueId),
                 ":slaPk": DynamoKeys.slaGsi3Pk(),
-                ":slaSk": params.slaDeadlineEpoch,
+                ":slaSkStr": String(params.slaDeadlineEpoch),
+                ":slaEpoch": params.slaDeadlineEpoch,
               },
             },
           },
@@ -368,7 +370,7 @@ export class DynamoDeptAdminRepo implements IDeptAdminRepo {
                 GSI1_SK: DynamoKeys.issuePk(params.semanticIssueId),
                 GSI2_PK: params.geohash5 ? DynamoKeys.geoGsi2Pk(params.geohash5) : undefined,
                 GSI3_PK: DynamoKeys.slaGsi3Pk(),
-                GSI3_SK: params.slaDeadlineEpoch,
+                GSI3_SK: String(params.slaDeadlineEpoch),
                 entityType: "OFFICE_INDEX",
                 semanticIssueId: params.semanticIssueId,
                 deptCode: dept,
@@ -391,18 +393,59 @@ export class DynamoDeptAdminRepo implements IDeptAdminRepo {
 
   async listDeptIssues(deptCode: string, districtCode: string): Promise<IssueSummaryEntity[]> {
     const gsi1Pk = DynamoKeys.deptGsi1Pk(deptCode.toUpperCase(), districtCode.toUpperCase());
-    const result = await this.docClient.send(
-      new QueryCommand({
-        TableName: this.tableName,
-        IndexName: GSI1_NAME,
-        KeyConditionExpression: "GSI1_PK = :pk",
-        ExpressionAttributeValues: {
-          ":pk": gsi1Pk,
-        },
-      })
-    );
-    return ((result.Items ?? []) as Array<Record<string, unknown>>)
-      .filter((it) => String(it.PK || "").startsWith("ISSUE#") && it.SK === "METADATA") as unknown as IssueSummaryEntity[];
+    const items: Array<Record<string, unknown>> = [];
+    let lastKey: Record<string, unknown> | undefined;
+    do {
+      const result = await this.docClient.send(
+        new QueryCommand({
+          TableName: this.tableName,
+          IndexName: GSI1_NAME,
+          KeyConditionExpression: "GSI1_PK = :pk",
+          ExpressionAttributeValues: {
+            ":pk": gsi1Pk,
+          },
+          ExclusiveStartKey: lastKey,
+        })
+      );
+      if (result.Items) {
+        items.push(...(result.Items as Array<Record<string, unknown>>));
+      }
+      lastKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
+    } while (lastKey);
+
+    return items.filter(
+      (it) => String(it.PK || "").startsWith("ISSUE#") && it.SK === "METADATA"
+    ) as unknown as IssueSummaryEntity[];
+  }
+
+  async listOfficeIssues(officeId: string): Promise<IssueSummaryEntity[]> {
+    const cleanId = officeId.replace(/^OFFICE#/, "");
+    const gsi1Pk = DynamoKeys.officeGsi1Pk(cleanId);
+    const items: Array<Record<string, unknown>> = [];
+    let lastKey: Record<string, unknown> | undefined;
+    do {
+      const result = await this.docClient.send(
+        new QueryCommand({
+          TableName: this.tableName,
+          IndexName: GSI1_NAME,
+          KeyConditionExpression: "GSI1_PK = :pk",
+          ExpressionAttributeValues: {
+            ":pk": gsi1Pk,
+          },
+          ExclusiveStartKey: lastKey,
+        })
+      );
+      if (result.Items) {
+        items.push(...(result.Items as Array<Record<string, unknown>>));
+      }
+      lastKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
+    } while (lastKey);
+
+    return items.filter(
+      (it) =>
+        String(it.PK || "").startsWith("ISSUE#") &&
+        (it.SK === DynamoKeys.officeIndexSk() || it.SK === DynamoKeys.metaSk())
+    ) as unknown as IssueSummaryEntity[];
   }
 
   async listPendingSlaIssues(

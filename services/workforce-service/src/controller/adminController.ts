@@ -76,7 +76,13 @@ export async function handleAdminRequest(
 
   // 2. GET /v1/admin/departments
   if (method === "GET" && path === "/v1/admin/departments") {
-    const data = await service.listDepartments(claims, query.status, query.q);
+    const data = await service.listDepartments(
+      claims,
+      query.status,
+      query.q,
+      query.districtCode,
+      query.areaType
+    );
     return finish(200, data, "Departments fetched");
   }
 

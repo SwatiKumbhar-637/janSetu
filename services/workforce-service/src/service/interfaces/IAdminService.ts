@@ -17,7 +17,9 @@ export interface IAdminService {
   listDepartments(
     claims: UserClaimsDto,
     status?: string,
-    q?: string
+    q?: string,
+    districtCode?: string,
+    areaType?: string
   ): Promise<DepartmentDto[]>;
 
   createDepartment(

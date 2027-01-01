@@ -226,23 +226,13 @@ export const DeptOfficesPage: React.FC = () => {
             </span>
             <span>Export CSV</span>
           </button>
-          <div className="inline-flex rounded-lg overflow-hidden">
-            <Link
-              to="/dept/offices/new"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg transition-colors whitespace-nowrap"
-            >
-              <span className="material-symbols-outlined text-[16px]">add</span>
-              <span>Add New Office</span>
-            </Link>
-            <button
-              type="button"
-              aria-label="More add options"
-              onClick={() => navigate("/dept/offices/new")}
-              className="px-2 py-1.5 bg-primary-container hover:bg-primary text-on-primary border-l border-on-primary/20 transition-colors"
-            >
-              <span className="material-symbols-outlined text-[16px]">arrow_drop_down</span>
-            </button>
-          </div>
+          <Link
+            to="/dept/offices/new"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg transition-colors whitespace-nowrap"
+          >
+            <span className="material-symbols-outlined text-[16px]">add</span>
+            <span>Add New Office</span>
+          </Link>
         </div>
       </div>
     </div>

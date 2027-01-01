@@ -72,7 +72,7 @@ const STATUS_ORDER: Record<string, number> = {
 
 export const OfficeIssueDetailPage: React.FC = () => {
   const navigate = useNavigate();
-  const { issueId = "RD-SAN-0142" } = useParams<{ issueId: string }>();
+  const { issueId = "" } = useParams<{ issueId: string }>();
   const [detail, setDetail] = useState<IssueDetailData | null>(null);
   const [officers, setOfficers] = useState<OfficerOption[]>([]);
   const [selectedJeId, setSelectedJeId] = useState("");
@@ -140,9 +140,9 @@ export const OfficeIssueDetailPage: React.FC = () => {
       navigate("/office/transfers");
       return;
     }
-    const blockingOfficeId = window.prompt("Enter blocking Office ID (e.g. WS_SAN_MIR):", "WS_SAN_MIR");
-    if (!blockingOfficeId) return;
-    const blockerReason = window.prompt("Enter blocker reason:", "Underground pipe leak preventing repair") || "Blocked by external dept";
+    const blockingOfficeId = window.prompt("Enter blocking Office ID (e.g. WS_PUN_01):");
+    if (!blockingOfficeId || !blockingOfficeId.trim()) return;
+    const blockerReason = window.prompt("Enter blocker reason:") || "Blocked by prerequisite department";
     setBusyAction(true);
     setActionIsError(false);
     try {

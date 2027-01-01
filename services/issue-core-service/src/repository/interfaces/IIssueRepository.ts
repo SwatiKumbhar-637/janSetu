@@ -28,4 +28,16 @@ export interface IIssueRepository {
     deptCode: string;
     actor: string;
   }): Promise<void>;
+  recordAiAudit(entry: {
+    semanticIssueId: string;
+    outcome: string;
+    deptCode?: string;
+    districtCode?: string;
+    officeId?: string;
+    gate?: string;
+    confidence?: number;
+    modelProvider?: string;
+    reason?: string;
+    createdAt?: string;
+  }): Promise<void>;
 }

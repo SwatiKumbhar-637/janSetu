@@ -2,6 +2,7 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
   GetCommand,
+  PutCommand,
   QueryCommand,
   ScanCommand,
   TransactWriteCommand,
@@ -376,6 +377,41 @@ export class DynamoIssueRepositoryImpl implements IIssueRepository {
             },
           },
         ],
+      })
+    );
+  }
+
+  async recordAiAudit(entry: {
+    semanticIssueId: string;
+    outcome: string;
+    deptCode?: string;
+    districtCode?: string;
+    officeId?: string;
+    gate?: string;
+    confidence?: number;
+    modelProvider?: string;
+    reason?: string;
+    createdAt?: string;
+  }): Promise<void> {
+    const nowIso = entry.createdAt || new Date().toISOString();
+    await this.docClient.send(
+      new PutCommand({
+        TableName: this.tableName,
+        Item: {
+          PK: "AUDIT#AI",
+          SK: `${nowIso}#${entry.semanticIssueId}`,
+          entityType: "AI_AUDIT",
+          semanticIssueId: entry.semanticIssueId,
+          outcome: entry.outcome,
+          deptCode: entry.deptCode,
+          districtCode: entry.districtCode,
+          officeId: entry.officeId,
+          gate: entry.gate,
+          confidence: entry.confidence,
+          modelProvider: entry.modelProvider || "amazon-bedrock",
+          reason: entry.reason,
+          createdAt: nowIso,
+        },
       })
     );
   }

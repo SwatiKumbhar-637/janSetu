@@ -46,6 +46,7 @@ export interface IDeptAdminRepo {
   }): Promise<void>;
 
   listDeptIssues(deptCode: string, districtCode: string): Promise<IssueSummaryEntity[]>;
+  listOfficeIssues?(officeId: string): Promise<IssueSummaryEntity[]>;
   listPendingSlaIssues(deptCode?: string, districtCode?: string): Promise<IssueSummaryEntity[]>;
   recordEscalationNudge(
     semanticIssueId: string,
