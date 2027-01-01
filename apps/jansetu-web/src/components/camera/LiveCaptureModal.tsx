@@ -576,8 +576,10 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
       reopenDistanceMeters !== null &&
       reopenDistanceMeters > 30
     ) {
+      const distLabel =
+        reopenDistanceMeters > 1000 ? "over 1km away" : `${reopenDistanceMeters}m away`;
       setRejectionError(
-        `Move closer to the issue spot (${reopenDistanceMeters}m away, 30m max required for reopen proof).`
+        `Move closer to the issue spot (${distLabel}, 30m max required for reopen proof).`
       );
       return;
     }
@@ -1163,7 +1165,11 @@ export const LiveCaptureModal: React.FC<LiveCaptureModalProps> = ({
                             : "bg-rose-700/90 text-white"
                         }`}
                       >
-                        {reopenDistanceMeters}m / 30m {reopenDistanceMeters <= 30 ? "✓" : "— Move closer"}
+                        {reopenDistanceMeters <= 30
+                          ? `${reopenDistanceMeters}m / 30m ✓`
+                          : reopenDistanceMeters > 1000
+                          ? "Outside 30m zone — Move closer"
+                          : `${reopenDistanceMeters}m / 30m — Move closer`}
                       </span>
                     )}
                     {mode === "REOPEN_PROOF" && alignmentHint && (

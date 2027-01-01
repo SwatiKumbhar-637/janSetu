@@ -724,9 +724,7 @@ export const IssueDetailPage: React.FC<IssueDetailPageProps> = ({
                     )}
                   </div>
                   <p className="text-xs text-emerald-900/90 leading-relaxed">
-                    All 3 AI verification gates confirmed the repair. Compare the Before &amp;
-                    After photos above: approve to finalize closure, or capture a live 30m reopen
-                    photo if the issue is still unresolved.
+                    AI verified the repair. Approve to close, or dispute with a live photo within 48h.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <button
