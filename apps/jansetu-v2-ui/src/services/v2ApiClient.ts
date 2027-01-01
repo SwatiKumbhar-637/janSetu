@@ -117,17 +117,51 @@ function generateCorrelationId(): string {
   return `corr-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function getStoredToken(): string | null {
-  return (
-    window.localStorage.getItem(TOKEN_STORAGE_KEY) ||
-    window.sessionStorage.getItem(TOKEN_STORAGE_KEY)
-  );
+export type PortalSessionRole = "ADMIN" | "DEPT_HEAD" | "OFFICE_HEAD" | "FIELD_JE";
+
+function resolveRoleFromLocation(): PortalSessionRole | null {
+  if (typeof window === "undefined") return null;
+  const p = window.location.pathname.toLowerCase();
+  if (p.includes("/admin")) return "ADMIN";
+  if (p.includes("/dept")) return "DEPT_HEAD";
+  if (p.includes("/office")) return "OFFICE_HEAD";
+  if (p.includes("/je")) return "FIELD_JE";
+  return null;
 }
 
-export function getStoredUser(): DeptUserSession | null {
-  const raw =
-    window.localStorage.getItem(USER_STORAGE_KEY) ||
-    window.sessionStorage.getItem(USER_STORAGE_KEY);
+function resolveRoleFromApiPath(apiPathOrRole?: string): PortalSessionRole | null {
+  if (!apiPathOrRole) return resolveRoleFromLocation();
+  if (
+    apiPathOrRole === "ADMIN" ||
+    apiPathOrRole === "DEPT_HEAD" ||
+    apiPathOrRole === "OFFICE_HEAD" ||
+    apiPathOrRole === "FIELD_JE"
+  ) {
+    return apiPathOrRole;
+  }
+  if (apiPathOrRole.startsWith("/v1/admin")) return "ADMIN";
+  if (apiPathOrRole.startsWith("/v1/dept")) return "DEPT_HEAD";
+  if (apiPathOrRole.startsWith("/v1/office")) return "OFFICE_HEAD";
+  if (apiPathOrRole.startsWith("/v1/je")) return "FIELD_JE";
+  return resolveRoleFromLocation();
+}
+
+function tokenKeyForRole(role: PortalSessionRole | null): string {
+  return role ? `${TOKEN_STORAGE_KEY}_${role}` : TOKEN_STORAGE_KEY;
+}
+
+function userKeyForRole(role: PortalSessionRole | null): string {
+  return role ? `${USER_STORAGE_KEY}_${role}` : USER_STORAGE_KEY;
+}
+
+export function getStoredToken(apiPathOrRole?: string): string | null {
+  const key = tokenKeyForRole(resolveRoleFromApiPath(apiPathOrRole));
+  return window.localStorage.getItem(key) || window.sessionStorage.getItem(key);
+}
+
+export function getStoredUser(roleOverride?: PortalSessionRole): DeptUserSession | null {
+  const key = userKeyForRole(roleOverride ?? resolveRoleFromLocation());
+  const raw = window.localStorage.getItem(key) || window.sessionStorage.getItem(key);
   if (!raw) return null;
   try {
     return JSON.parse(raw) as DeptUserSession;
@@ -141,19 +175,27 @@ export function saveAuthSession(
   user: DeptUserSession,
   rememberDevice: boolean
 ): void {
-  clearAuthSession();
+  const role = resolveRoleFromApiPath(user.role);
+  clearAuthSession(role ?? undefined);
   const target = rememberDevice ? window.localStorage : window.sessionStorage;
-  target.setItem(TOKEN_STORAGE_KEY, token);
-  target.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+  target.setItem(tokenKeyForRole(role), token);
+  target.setItem(userKeyForRole(role), JSON.stringify(user));
 }
 
-export function clearAuthSession(): void {
-  window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-  window.localStorage.removeItem(USER_STORAGE_KEY);
-  window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-  window.sessionStorage.removeItem(USER_STORAGE_KEY);
-  window.sessionStorage.removeItem(BADGES_STORAGE_KEY);
-  window.sessionStorage.removeItem(ADMIN_BADGES_STORAGE_KEY);
+export function clearAuthSession(roleOverride?: PortalSessionRole): void {
+  const role = roleOverride ?? resolveRoleFromLocation();
+  const tKey = tokenKeyForRole(role);
+  const uKey = userKeyForRole(role);
+  window.localStorage.removeItem(tKey);
+  window.localStorage.removeItem(uKey);
+  window.sessionStorage.removeItem(tKey);
+  window.sessionStorage.removeItem(uKey);
+  if (!role || role === "DEPT_HEAD") {
+    window.sessionStorage.removeItem(BADGES_STORAGE_KEY);
+  }
+  if (!role || role === "ADMIN") {
+    window.sessionStorage.removeItem(ADMIN_BADGES_STORAGE_KEY);
+  }
 }
 
 export function saveAdminBadges(badges: AdminNavBadges): void {
@@ -204,7 +246,7 @@ interface RequestOptions {
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, skipAuthRedirect = false, signal } = options;
-  const token = getStoredToken();
+  const token = getStoredToken(path);
   const headers: Record<string, string> = {
     Accept: "application/json",
     "X-Correlation-ID": generateCorrelationId(),
@@ -237,7 +279,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   if (response.status === 401 && !skipAuthRedirect) {
-    clearAuthSession();
+    clearAuthSession(resolveRoleFromApiPath(path) ?? undefined);
     const currentPath = window.location.pathname;
     const loginPath = currentPath.startsWith("/admin") ? "/admin/login" : "/dept/login";
     if (currentPath !== loginPath) {
@@ -1129,7 +1171,7 @@ export const v2ApiClient = {
         method: "PUT",
         body,
       });
-      const user = getStoredUser();
+      const user = getStoredUser("DEPT_HEAD");
       if (user) {
         const updatedFullName = `${payload.firstName || ""} ${payload.lastName || ""}`.trim();
         const updatedUser = {
@@ -1139,7 +1181,12 @@ export const v2ApiClient = {
           ...(payload.mobile !== undefined ? { phone: payload.mobile.trim() } : {}),
         };
         try {
-          localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(updatedUser));
+          const uKey = userKeyForRole("DEPT_HEAD");
+          if (window.sessionStorage.getItem(uKey)) {
+            window.sessionStorage.setItem(uKey, JSON.stringify(updatedUser));
+          } else {
+            window.localStorage.setItem(uKey, JSON.stringify(updatedUser));
+          }
         } catch {
           // ignore storage quota errors
         }
@@ -1657,16 +1704,13 @@ function mapAdminDeptDto(raw: Record<string, unknown>): AdminDepartmentSummary {
 // LLD-2 Office Head & Field JE Unified Request Helpers
 // ============================================================================
 
-export function getAuthToken(): string {
-  return (
-    window.localStorage.getItem(TOKEN_STORAGE_KEY) ||
-    window.sessionStorage.getItem(TOKEN_STORAGE_KEY) ||
-    ""
-  );
+export function getAuthToken(apiPathOrRole?: string): string {
+  return getStoredToken(apiPathOrRole) || "";
 }
 
-export function setAuthToken(token: string) {
-  window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+export function setAuthToken(token: string, roleOverride?: PortalSessionRole) {
+  const role = roleOverride ?? resolveRoleFromLocation();
+  window.localStorage.setItem(tokenKeyForRole(role), token);
 }
 
 export async function v2Request<T>(
@@ -1674,7 +1718,7 @@ export async function v2Request<T>(
   options: RequestInit = {}
 ): Promise<T> {
   const correlationId = generateCorrelationId();
-  const token = getAuthToken();
+  const token = getAuthToken(path);
   const devOfficeId = window.localStorage.getItem("jansetu_dev_office_id") || "";
   const devEmployeeId = window.localStorage.getItem("jansetu_dev_employee_id") || "";
   const headers: Record<string, string> = {
