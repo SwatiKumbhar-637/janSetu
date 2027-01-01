@@ -527,15 +527,21 @@ class MsiRouterHelper:
         issue_category: str,
         mode: str,
     ) -> Tuple[FrameHintVisionSchema, str]:
+        mode_note = (
+            "IMPORTANT (RESOLUTION mode): The reported defect has been REPAIRED, so do NOT expect the pothole/garbage/leak to be visible and NEVER say the defect is not visible. Compare ONLY the surrounding background landmarks (road edges, buildings, poles, walls, trees).\n"
+            if mode == "RESOLUTION"
+            else ""
+        )
         prompt = (
             f"You are JanSetu's Live Camera Framing Assistant ({mode} mode).\n"
             "Image 1 is the original BEFORE photo. Image 2 is the live camera viewfinder frame.\n"
             f"Issue Category: {issue_category}\n"
-            "Check if Image 2 is aimed at the same physical spot/landmarks as Image 1.\n"
+            f"{mode_note}"
+            "Check if Image 2 is aimed at the same physical location/background landmarks as Image 1.\n"
             "Return JSON with:\n"
-            "- landmarksAligned: true if same spot/landmarks are clearly visible, else false\n"
+            "- landmarksAligned: true if same spot/background landmarks are clearly visible, else false\n"
             "- alignmentScore: 0-100\n"
-            "- guidanceText: short 5-10 word instruction (e.g. 'Landmarks aligned — ready to capture' or 'Step back 2m to include the street pole')."
+            "- guidanceText: short 5-10 word instruction (e.g. 'Background landmarks aligned — ready to capture' or 'Step back 2m to include the street pole')."
         )
         return self._run_structured_vision(prompt, [before_jpeg, live_jpeg], FrameHintVisionSchema)
 
