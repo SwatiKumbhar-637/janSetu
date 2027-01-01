@@ -6,7 +6,7 @@ applications:
         preBuild:
           commands:
             - npm ci
-            - (cd ../jansetu-v2-ui && npm ci)
+            - (cd ../jansetu-v2-ui && npm ci && npm install --no-save @rollup/rollup-linux-x64-gnu)
         build:
           commands:
             - npm run build
