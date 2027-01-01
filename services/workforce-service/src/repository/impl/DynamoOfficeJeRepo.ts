@@ -795,7 +795,9 @@ export class DynamoOfficeJeRepo implements IOfficeJeRepository {
               Key: { PK: DynamoKeys.issuePk(params.semanticIssueId), SK: DynamoKeys.metaSk() },
               UpdateExpression:
                 `SET #st = :st, GSI1_SK = :g1sk, aiVerificationResult = :ai, timeline = list_append(if_not_exists(timeline, :empty), :entry)` +
-                (params.afterImageKey ? ", afterImageKey = :afterKey" : "") +
+                (params.afterImageKey
+                  ? ", afterImageKey = :afterKey, afterProcessedKey = :afterKey, afterThumbnailKey = :afterKey, afterMediaType = :afterType, afterSubmittedBy = :afterActor, afterSubmittedAt = :afterTs, afterGeofenceMeters = :afterDist"
+                  : "") +
                 (params.citizenDisputeDeadline ? ", citizenDisputeDeadline = :dl" : "") +
                 removeClause,
               ExpressionAttributeNames: { "#st": "status" },
@@ -812,7 +814,15 @@ export class DynamoOfficeJeRepo implements IOfficeJeRepository {
                     note: params.remarks || params.result.reasoning,
                   },
                 ],
-                ...(params.afterImageKey ? { ":afterKey": params.afterImageKey } : {}),
+                ...(params.afterImageKey
+                  ? {
+                      ":afterKey": params.afterImageKey,
+                      ":afterType": "IMAGE",
+                      ":afterActor": params.actor,
+                      ":afterTs": nowIso,
+                      ":afterDist": Number((params.result.distanceMeters ?? 0).toFixed(1)),
+                    }
+                  : {}),
                 ...(params.citizenDisputeDeadline ? { ":dl": params.citizenDisputeDeadline } : {}),
               },
             },

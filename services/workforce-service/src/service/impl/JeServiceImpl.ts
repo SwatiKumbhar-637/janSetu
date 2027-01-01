@@ -1,3 +1,4 @@
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { ErrorCodeEnum } from "../../contracts/errorCodes";
 import {
   ExecutionTrack,
@@ -241,6 +242,27 @@ export class JeServiceImpl {
       }
       s3Bucket = media.s3Bucket;
       afterImageKey = media.s3RawKey;
+    }
+
+    if (!afterImageKey && body.afterInlineBase64 && s3Bucket && process.env.AWS_LAMBDA_FUNCTION_NAME) {
+      try {
+        const cleanB64 = body.afterInlineBase64.includes(",")
+          ? body.afterInlineBase64.split(",")[1]
+          : body.afterInlineBase64;
+        const uploadKey = `images/after_${semanticIssueId}_${Date.now()}.jpg`;
+        const s3 = new S3Client({ region: process.env.AWS_REGION || "ap-south-1" });
+        await s3.send(
+          new PutObjectCommand({
+            Bucket: s3Bucket,
+            Key: uploadKey,
+            Body: Buffer.from(cleanB64, "base64"),
+            ContentType: "image/jpeg",
+          })
+        );
+        afterImageKey = uploadKey;
+      } catch {
+        // Non-fatal: still run AI verification with inline base64
+      }
     }
 
     const aiResult = await this.aiClient.verifyFix(

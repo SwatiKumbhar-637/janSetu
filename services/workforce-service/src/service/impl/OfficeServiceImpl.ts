@@ -158,9 +158,10 @@ export class OfficeServiceImpl {
     const officeId = this.assertOfficeHead(claims);
     const issue = await this.assertIssueBelongsToOffice(semanticIssueId, officeId);
 
+    const rawIssue = issue as unknown as { processedKey?: string; afterProcessedKey?: string };
     const [beforePhotoUrl, afterPhotoUrl, assignedJe] = await Promise.all([
-      this.repo.signS3Key(issue.beforeImageKey),
-      this.repo.signS3Key(issue.afterImageKey),
+      this.repo.signS3Key(issue.beforeImageKey || rawIssue.processedKey),
+      this.repo.signS3Key(issue.afterImageKey || rawIssue.afterProcessedKey),
       issue.assignedJeId ? this.repo.getFieldOfficer(officeId, issue.assignedJeId) : Promise.resolve(null),
     ]);
 
