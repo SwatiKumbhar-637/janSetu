@@ -42,10 +42,7 @@ function getDistrictLabel(row: Pick<AdminDepartmentSummary, "districtCode" | "di
 export function AdminDepartmentsPage() {
   const [activeTab, setActiveTab] = useState<"all" | "active" | "pending">("all");
   const [areaFilter, setAreaFilter] = useState<"all" | AdminDepartmentAreaType>("all");
-  const [districtFilter, setDistrictFilter] = useState<string>("all");
-  const [groupByDistrict, setGroupByDistrict] = useState<boolean>(true);
-  const [collapsedDistricts, setCollapsedDistricts] = useState<Record<string, boolean>>({});
-  const [hasInitializedCollapse, setHasInitializedCollapse] = useState(false);
+  const [districtFilter, setDistrictFilter] = useState<string>("");
   const [currentPage, setCurrentPage] = useState(1);
   const [knownDistricts, setKnownDistricts] = useState<Array<{ code: string; label: string }>>([]);
   const [search, setSearch] = useState("");
@@ -73,7 +70,7 @@ export function AdminDepartmentsPage() {
           {
             status: statusParam,
             areaType: areaFilter !== "all" ? areaFilter : undefined,
-            districtCode: districtFilter !== "all" ? districtFilter : undefined,
+            districtCode: districtFilter || undefined,
             q: search.trim() || undefined,
           },
           signal
@@ -117,14 +114,17 @@ export function AdminDepartmentsPage() {
   // Reset pagination whenever filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeTab, areaFilter, districtFilter, search, groupByDistrict]);
+  }, [activeTab, areaFilter, districtFilter, search]);
 
   const allRows = useMemo(() => {
     const raw = data?.departments ?? [];
     const needle = search.trim().toLowerCase();
+    if (!districtFilter && !needle) {
+      return [];
+    }
     return raw.filter((d) => {
       if (
-        districtFilter !== "all" &&
+        districtFilter &&
         (d.districtCode || "").toUpperCase() !== districtFilter.toUpperCase()
       ) {
         return false;
@@ -170,82 +170,12 @@ export function AdminDepartmentsPage() {
     [allRows]
   );
 
-  const groupedByDistrict = useMemo(() => {
-    const groups = new Map<
-      string,
-      {
-        districtCode: string;
-        districtLabel: string;
-        rows: AdminDepartmentSummary[];
-        activeCount: number;
-        pendingCount: number;
-        officesCount: number;
-      }
-    >();
-
-    for (const row of visibleRows) {
-      const code = (row.districtCode || "STATEWIDE").toUpperCase();
-      const label = getDistrictLabel(row);
-      const existing = groups.get(code) ?? {
-        districtCode: code,
-        districtLabel: label,
-        rows: [],
-        activeCount: 0,
-        pendingCount: 0,
-        officesCount: 0,
-      };
-      existing.rows.push(row);
-      if (row.status === "ACTIVE") {
-        existing.activeCount += 1;
-      } else {
-        existing.pendingCount += 1;
-      }
-      existing.officesCount += row.officesCount || 0;
-      groups.set(code, existing);
-    }
-
-    return Array.from(groups.values()).sort((a, b) =>
-      a.districtLabel.localeCompare(b.districtLabel)
-    );
-  }, [visibleRows]);
-
-  // Auto-collapse districts beyond the first 2 when many districts load so 90-row lists stay tame
-  useEffect(() => {
-    if (hasInitializedCollapse || loading || groupedByDistrict.length <= 2) return;
-    const initialCollapsed: Record<string, boolean> = {};
-    groupedByDistrict.forEach((group, index) => {
-      initialCollapsed[group.districtCode] = index >= 2;
-    });
-    setCollapsedDistricts(initialCollapsed);
-    setHasInitializedCollapse(true);
-  }, [groupedByDistrict, hasInitializedCollapse, loading]);
-
   const totalPages = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
   const paginatedRows = useMemo(() => {
     const start = (safePage - 1) * PAGE_SIZE;
     return visibleRows.slice(start, start + PAGE_SIZE);
   }, [safePage, visibleRows]);
-
-  const toggleDistrictCollapse = (districtCode: string) => {
-    setCollapsedDistricts((prev) => ({
-      ...prev,
-      [districtCode]: !prev[districtCode],
-    }));
-  };
-
-  const allGroupsCollapsed =
-    groupedByDistrict.length > 0 &&
-    groupedByDistrict.every((g) => Boolean(collapsedDistricts[g.districtCode]));
-
-  const toggleAllGroups = () => {
-    const nextState = !allGroupsCollapsed;
-    const next: Record<string, boolean> = {};
-    for (const g of groupedByDistrict) {
-      next[g.districtCode] = nextState;
-    }
-    setCollapsedDistricts(next);
-  };
 
   const toggleSelect = (key: string) => {
     setSelectedKeys((prev) =>
@@ -332,13 +262,13 @@ export function AdminDepartmentsPage() {
   };
 
   const hasActiveFilters = Boolean(
-    search.trim() || areaFilter !== "all" || districtFilter !== "all" || activeTab !== "all"
+    search.trim() || areaFilter !== "all" || districtFilter !== "" || activeTab !== "all"
   );
 
   const clearFilters = () => {
     setSearch("");
     setAreaFilter("all");
-    setDistrictFilter("all");
+    setDistrictFilter("");
     setActiveTab("all");
   };
 
@@ -643,7 +573,7 @@ export function AdminDepartmentsPage() {
                 onChange={(e) => setDistrictFilter(e.target.value)}
                 className="h-8 bg-card border border-line hover:border-line-strong text-ink-secondary text-xs font-medium px-2.5 rounded-md focus:outline-none focus:border-civic focus:ring-2 focus:ring-civic-soft cursor-pointer transition-colors duration-150"
               >
-                <option value="all">All Districts ({knownDistricts.length})</option>
+                <option value="">Select District...</option>
                 {knownDistricts.map((dist) => (
                   <option key={dist.code} value={dist.code}>
                     {dist.label} ({dist.code})
@@ -662,32 +592,6 @@ export function AdminDepartmentsPage() {
                 <option value="RURAL">Rural</option>
                 <option value="BOTH">Both</option>
               </select>
-
-              <button
-                type="button"
-                onClick={() => setGroupByDistrict((prev) => !prev)}
-                aria-pressed={groupByDistrict}
-                className={`h-8 inline-flex items-center gap-1.5 px-2.5 rounded-md border text-xs font-medium transition-colors duration-150 ${
-                  groupByDistrict
-                    ? "bg-civic-soft border-civic-border text-civic-deep"
-                    : "bg-card border-line text-ink-secondary hover:border-line-strong hover:text-ink"
-                }`}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: 15 }} aria-hidden="true">
-                  {groupByDistrict ? "folder_open" : "table_rows"}
-                </span>
-                <span>{groupByDistrict ? "Grouped" : "Flat List"}</span>
-              </button>
-
-              {groupByDistrict && groupedByDistrict.length > 1 && (
-                <button
-                  type="button"
-                  onClick={toggleAllGroups}
-                  className="h-8 px-2 text-xs font-medium text-ink-muted hover:text-ink transition-colors duration-150"
-                >
-                  {allGroupsCollapsed ? "Expand all" : "Collapse all"}
-                </button>
-              )}
 
               {hasActiveFilters && (
                 <button
@@ -746,74 +650,23 @@ export function AdminDepartmentsPage() {
           </div>
         )}
 
-        {/* Directory Content: Collapsible District Groups OR 20-row Paginated Flat Table */}
-        {groupByDistrict && !loading ? (
-          groupedByDistrict.length === 0 ? (
-            renderDepartmentTable([], { showDistrictColumn: false })
-          ) : (
-            <div className="space-y-3">
-              {groupedByDistrict.map((group) => {
-                const isCollapsed = Boolean(collapsedDistricts[group.districtCode]);
-                return (
-                  <section key={group.districtCode} className="space-y-1.5">
-                    <button
-                      type="button"
-                      onClick={() => toggleDistrictCollapse(group.districtCode)}
-                      aria-expanded={!isCollapsed}
-                      className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-card border border-line hover:border-line-strong transition-colors duration-150 text-left"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={`material-symbols-outlined text-ink-muted transition-transform duration-150 ${
-                            isCollapsed ? "" : "rotate-90"
-                          }`}
-                          style={{ fontSize: 18 }}
-                          aria-hidden="true"
-                        >
-                          chevron_right
-                        </span>
-                        <span className="font-display text-sm font-semibold text-ink truncate">
-                          {group.districtLabel}
-                        </span>
-                        <span className="font-mono text-[11px] text-ink-muted">
-                          {group.districtCode}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-3 shrink-0 text-xs">
-                        <span className="text-ink-muted tabular-nums">
-                          <span className="font-mono font-medium text-ink">{group.rows.length}</span>{" "}
-                          {group.rows.length === 1 ? "dept" : "depts"}
-                        </span>
-                        <span className="hidden sm:inline text-ink-muted tabular-nums">
-                          <span
-                            className={`font-mono font-medium ${
-                              group.officesCount === 0 ? "text-ink-dim" : "text-ink"
-                            }`}
-                          >
-                            {group.officesCount}
-                          </span>{" "}
-                          offices
-                        </span>
-                        {group.pendingCount > 0 && (
-                          <ActionPill tone="pending">
-                            {group.pendingCount} Pending OTP
-                          </ActionPill>
-                        )}
-                      </div>
-                    </button>
-
-                    {!isCollapsed &&
-                      renderDepartmentTable(group.rows, { showDistrictColumn: false })}
-                  </section>
-                );
-              })}
-            </div>
-          )
+        {/* Directory Content: Show prompt until a district (or search) is selected */}
+        {!loading && !districtFilter && !search.trim() ? (
+          <div className="rounded-lg border border-line bg-card px-6 py-12 text-center space-y-2">
+            <span className="material-symbols-outlined text-ink-muted" style={{ fontSize: 32 }} aria-hidden="true">
+              location_city
+            </span>
+            <p className="text-sm font-semibold text-ink">
+              Select a district to view its departments
+            </p>
+            <p className="text-xs text-ink-muted">
+              Choose a district from the dropdown above (or search by name/head) to list only its departments.
+            </p>
+          </div>
         ) : (
           <div className="space-y-3">
             {renderDepartmentTable(loading ? [] : paginatedRows, {
-              showDistrictColumn: true,
+              showDistrictColumn: false,
             })}
 
             {!loading && visibleRows.length > PAGE_SIZE && (

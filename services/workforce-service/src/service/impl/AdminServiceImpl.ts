@@ -155,6 +155,10 @@ export class AdminServiceImpl implements IAdminService {
       modelProvider: item.modelProvider,
       sceneMatchScore: item.sceneMatchScore,
       fixConfidenceScore: item.fixConfidenceScore,
+      confidence:
+        (item as unknown as { confidence?: number }).confidence ??
+        item.fixConfidenceScore ??
+        item.sceneMatchScore,
       categoryVisibility: item.categoryVisibility,
       reason: item.reason,
       latencyMs: item.latencyMs,

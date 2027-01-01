@@ -48,6 +48,7 @@ export interface AiAuditEntity {
   modelProvider?: string; // e.g. bedrock-nova-lite | gemini-2.0-flash
   sceneMatchScore?: number;
   fixConfidenceScore?: number;
+  confidence?: number;
   categoryVisibility?: string;
   reason?: string;
   latencyMs?: number;
@@ -159,6 +160,7 @@ export interface AiAuditItemDto {
   modelProvider?: string;
   sceneMatchScore?: number;
   fixConfidenceScore?: number;
+  confidence?: number;
   categoryVisibility?: string;
   reason?: string;
   latencyMs?: number;

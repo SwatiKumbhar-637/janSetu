@@ -140,6 +140,12 @@ function resolveRoleFromApiPath(apiPathOrRole?: string): PortalSessionRole | nul
     return apiPathOrRole;
   }
   if (apiPathOrRole.startsWith("/v1/admin")) return "ADMIN";
+  if (
+    apiPathOrRole.startsWith("/v1/dept/districts") ||
+    apiPathOrRole.startsWith("/v1/dept/issue-categories")
+  ) {
+    return resolveRoleFromLocation() ?? "DEPT_HEAD";
+  }
   if (apiPathOrRole.startsWith("/v1/dept")) return "DEPT_HEAD";
   if (apiPathOrRole.startsWith("/v1/office")) return "OFFICE_HEAD";
   if (apiPathOrRole.startsWith("/v1/je")) return "FIELD_JE";
@@ -281,7 +287,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   if (response.status === 401 && !skipAuthRedirect) {
     clearAuthSession(resolveRoleFromApiPath(path) ?? undefined);
     const currentPath = window.location.pathname;
-    const loginPath = currentPath.startsWith("/admin") ? "/admin/login" : "/dept/login";
+    const loginPath = currentPath.startsWith("/ops") ? "/ops/login" : "/login";
     if (currentPath !== loginPath) {
       window.location.assign(loginPath);
     }
